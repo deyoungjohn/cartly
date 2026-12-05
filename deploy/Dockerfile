@@ -23,4 +23,4 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/src ./src
 RUN mkdir -p /app/storage/blobs
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma db push --skip-generate && npm run start"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && npm run start"]

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { CartlyLogo } from "@/components/ui/primitives";
+import { FaqAccordion } from "@/components/marketing/faq-accordion";
 
 const SHOWCASE_TABS = [
   { id: "overview", label: "Dashboard Overview" },
@@ -124,7 +125,6 @@ function PrimaryPillCta({
 export function LandingPage() {
   const [activeTab, setActiveTab] =
     useState<(typeof SHOWCASE_TABS)[number]["id"]>("overview");
-  const [openFaq, setOpenFaq] = useState<number>(0);
 
   return (
     <div className="min-h-screen bg-bg text-fg">
@@ -686,74 +686,13 @@ export function LandingPage() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mx-auto max-w-xl text-center">
-            <h2 className="font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-              Got Questions? We&apos;ve Got Answers
-            </h2>
-            <p className="mt-2 text-[15px] text-muted">
-              Everything you need to know about selling with Cartly on Nervos
-              Fiber Network.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="flex flex-col justify-between rounded-[22px] border border-line bg-gradient-to-b from-accent/15 to-crypto-accent/15 p-6">
-              <div>
-                <span className="grid size-10 place-items-center rounded-full bg-surface text-accent shadow-sm">
-                  ?
-                </span>
-                <h3 className="mt-4 font-heading text-xl font-semibold text-fg">
-                  Ready to see it live?
-                </h3>
-                <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                  Run a real digital pay-to-decrypt or physical order checkout
-                  in our seeded Nusantara Studio storefront.
-                </p>
-              </div>
-              <Link
-                href="/demo"
-                className="mt-6 inline-flex h-10 items-center justify-center rounded-xl bg-surface px-4 text-[13px] font-semibold text-fg shadow-sm hover:bg-surface-2"
-              >
-                Open Demo Store →
-              </Link>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              {FAQS.map((item, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div
-                    key={item.q}
-                    className={`rounded-[16px] border transition-colors ${
-                      isOpen
-                        ? "border-accent/40 bg-accent-container/60"
-                        : "border-line bg-surface"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-[15px] font-semibold text-fg"
-                    >
-                      <span>{item.q}</span>
-                      <span className="text-lg text-muted">
-                        {isOpen ? "−" : "+"}
-                      </span>
-                    </button>
-                    {isOpen ? (
-                      <p className="px-5 pb-4 text-[14px] leading-relaxed text-muted">
-                        {item.a}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
+      <FaqAccordion
+        id="faq"
+        heading="Got Questions? We've Got Answers"
+        subheading="Everything you need to know about selling with Cartly on Nervos Fiber Network."
+        items={FAQS.map((item) => ({ question: item.q, answer: item.a }))}
+        defaultOpenIndex={null}
+      />
 
       {/* Bottom Footer */}
       <footer className="border-t border-line bg-surface py-12">
