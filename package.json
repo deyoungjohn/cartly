@@ -12,7 +12,8 @@
     "spike:fiber": "tsx scripts/spike-fiber-crypto.ts",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",

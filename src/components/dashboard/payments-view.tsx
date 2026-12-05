@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
+import { OrdersTable } from "@/components/dashboard/orders-table";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   Card,
@@ -153,13 +154,7 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
               {snapshot.latestPayments.length === 1 ? "payment" : "payments"}
             </p>
           </div>
-          <div className="flex min-h-[200px] flex-col items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/25 px-6 py-12 text-center">
-            <p className="text-[14px] font-semibold text-fg">No payments yet</p>
-            <p className="mt-1 max-w-md text-[13px] text-muted">
-              Create a payment link or call the API; payments appear here as
-              soon as a customer opens the checkout.
-            </p>
-          </div>
+          <OrdersTable initialRows={snapshot.latestPayments} />
         </Card>
       </div>
     </>

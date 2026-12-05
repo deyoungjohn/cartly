@@ -27,10 +27,10 @@ export default function HomePage() {
           Open Merchant Dashboard
         </Link>
         <Link
-          href="/app/payments"
+          href="/demo"
           className="inline-flex h-11 items-center rounded-control border border-line bg-surface px-5 text-sm font-semibold text-fg transition-colors hover:bg-surface-2"
         >
-          View Payments
+          Try Live Demo Store
         </Link>
       </div>
     </main>
