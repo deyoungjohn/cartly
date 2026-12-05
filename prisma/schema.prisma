@@ -37,6 +37,7 @@ model Merchant {
   email           String   @unique
   passwordHash    String
   slug            String   @unique
+  walletAddress   String?  @unique
   fiberNodePubkey String?
   webhookUrl      String?
   webhookSecret   String
