@@ -60,6 +60,16 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const merchant = await getOrCreateDefaultMerchant();
+    if (!merchant.walletAddress && merchant.slug !== "nusantara-studio") {
+      return NextResponse.json(
+        {
+          error:
+            "Set a payout wallet address before creating your first product.",
+          code: "WALLET_REQUIRED",
+        },
+        { status: 400 }
+      );
+    }
     const contentType = req.headers.get("content-type") ?? "";
 
     let type: string;

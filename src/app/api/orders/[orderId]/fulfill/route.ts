@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { sendOrderShippedEmail } from "@/lib/email";
 import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
@@ -18,6 +19,7 @@ export async function POST(
     const merchant = await getOrCreateDefaultMerchant();
     const order = await db.order.findFirst({
       where: { id: orderId, merchantId: merchant.id },
+      include: { product: { select: { title: true } } },
     });
 
     if (!order) {
@@ -52,6 +54,15 @@ export async function POST(
         trackingNumber: parsed.data.trackingNumber || null,
         shippedAt: new Date(),
       },
+    });
+
+    void sendOrderShippedEmail({
+      merchantId: merchant.id,
+      merchantName: merchant.name,
+      orderId: updated.id,
+      productTitle: order.product.title,
+      buyerEmail: updated.buyerEmail,
+      trackingNumber: updated.trackingNumber,
     });
 
     return NextResponse.json({ order: updated });
