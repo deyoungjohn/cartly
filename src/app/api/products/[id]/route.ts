@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+
+export const runtime = "nodejs";
+
+const patchProductSchema = z.object({
+  active: z.boolean().optional(),
+  stockCount: z.number().int().min(0).optional(),
+  title: z.string().trim().min(2).max(120).optional(),
+  description: z.string().trim().min(2).max(2000).optional(),
+});
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const merchant = await getOrCreateDefaultMerchant();
+    const existing = await db.product.findFirst({
+      where: { id, merchantId: merchant.id },
+    });
+
+    if (!existing) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+    const parsed = patchProductSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid update payload" },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.stockCount !== undefined && existing.type !== "PHYSICAL") {
+      return NextResponse.json(
+        { error: "Only PHYSICAL products have stockCount" },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db.product.update({
+      where: { id: existing.id },
+      data: {
+        active: parsed.data.active,
+        stockCount: parsed.data.stockCount,
+        title: parsed.data.title,
+        description: parsed.data.description,
+      },
+    });
+
+    return NextResponse.json({ product: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to update product";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

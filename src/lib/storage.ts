@@ -1,0 +1,54 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+const DEFAULT_LOCAL_DIR = path.join(process.cwd(), "storage", "blobs");
+
+function resolveSafeBlobPath(key: string, baseDir = DEFAULT_LOCAL_DIR): string {
+  if (!/^[a-zA-Z0-9._-]+$/.test(key)) {
+    throw new Error("Invalid blob storage key");
+  }
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, key);
+  if (!resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)) {
+    throw new Error("Path traversal detected in blob key");
+  }
+  return resolvedTarget;
+}
+
+export function generateBlobKey(productSlug: string): string {
+  const safePrefix = productSlug.replace(/[^a-z0-9-]/gi, "").slice(0, 32) || "asset";
+  const nonce = randomBytes(8).toString("hex");
+  return `${safePrefix}-${nonce}.enc`;
+}
+
+export async function putEncryptedBlob(
+  key: string,
+  bytes: Buffer | Uint8Array,
+  baseDir = DEFAULT_LOCAL_DIR
+): Promise<string> {
+  const driver = process.env.BLOB_STORAGE_DRIVER ?? "local";
+  if (driver !== "local") {
+    throw new Error(
+      `BLOB_STORAGE_DRIVER="${driver}" is not configured yet; use "local" for MVP`
+    );
+  }
+  const targetPath = resolveSafeBlobPath(key, baseDir);
+  await mkdir(path.dirname(targetPath), { recursive: true });
+  await writeFile(targetPath, bytes);
+  return key;
+}
+
+export async function getEncryptedBlob(
+  key: string,
+  baseDir = DEFAULT_LOCAL_DIR
+): Promise<Buffer> {
+  const driver = process.env.BLOB_STORAGE_DRIVER ?? "local";
+  if (driver !== "local") {
+    throw new Error(
+      `BLOB_STORAGE_DRIVER="${driver}" is not configured yet; use "local" for MVP`
+    );
+  }
+  const targetPath = resolveSafeBlobPath(key, baseDir);
+  return readFile(targetPath);
+}

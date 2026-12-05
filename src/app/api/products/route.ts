@@ -1,0 +1,254 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import {
+  encryptFilePayload,
+  parseMasterKey,
+  wrapFekForStorage,
+} from "@/lib/crypto/envelope";
+import {
+  getAppBaseUrl,
+  getOrCreateDefaultMerchant,
+} from "@/lib/merchant-session";
+import { createProductSchema } from "@/lib/product-rules";
+import {
+  buildUniqueProductSlug,
+  decimalPriceToMinorUnits,
+} from "@/lib/slug";
+import { generateBlobKey, putEncryptedBlob } from "@/lib/storage";
+
+export const runtime = "nodejs";
+
+export async function GET() {
+  try {
+    const merchant = await getOrCreateDefaultMerchant();
+    const products = await db.product.findMany({
+      where: { merchantId: merchant.id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        _count: { select: { orders: true } },
+      },
+    });
+
+    const baseUrl = getAppBaseUrl();
+    const items = products.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      type: p.type,
+      title: p.title,
+      description: p.description,
+      priceDisplay: p.priceDisplay,
+      priceAmount: p.priceAmount,
+      asset: p.asset,
+      active: p.active,
+      fileName: p.fileName,
+      fileSizeBytes: p.fileSizeBytes,
+      fileSha256: p.fileSha256,
+      stockCount: p.stockCount,
+      collectShippingAddress: p.collectShippingAddress,
+      orderCount: p._count.orders,
+      paymentLink: `${baseUrl}/pay/${p.slug}`,
+      createdAt: p.createdAt.toISOString(),
+    }));
+
+    return NextResponse.json({ products: items });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to load products";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const merchant = await getOrCreateDefaultMerchant();
+    const contentType = req.headers.get("content-type") ?? "";
+
+    let type: string;
+    let title: string;
+    let description: string;
+    let priceDisplay: string;
+    let asset: "RUSD" | "CKB";
+    let customSuffix: string | undefined;
+    let stockCountRaw: string | number | undefined;
+    let uploadedFile: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      type = String(form.get("type") ?? "").toUpperCase();
+      title = String(form.get("title") ?? "");
+      description = String(form.get("description") ?? "");
+      priceDisplay = String(form.get("priceDisplay") ?? "");
+      asset = (String(form.get("asset") ?? "RUSD").toUpperCase() === "CKB"
+        ? "CKB"
+        : "RUSD") as "RUSD" | "CKB";
+      const suffixField = form.get("slugSuffix");
+      customSuffix = suffixField ? String(suffixField) : undefined;
+      const stockField = form.get("stockCount");
+      stockCountRaw = stockField ? String(stockField) : undefined;
+      const fileField = form.get("file");
+      uploadedFile = fileField instanceof File && fileField.size > 0 ? fileField : null;
+    } else {
+      const body = (await req.json()) as Record<string, unknown>;
+      type = String(body.type ?? "").toUpperCase();
+      title = String(body.title ?? "");
+      description = String(body.description ?? "");
+      priceDisplay = String(body.priceDisplay ?? "");
+      asset = (String(body.asset ?? "RUSD").toUpperCase() === "CKB"
+        ? "CKB"
+        : "RUSD") as "RUSD" | "CKB";
+      customSuffix = typeof body.slugSuffix === "string" ? body.slugSuffix : undefined;
+      stockCountRaw =
+        typeof body.stockCount === "number" || typeof body.stockCount === "string"
+          ? body.stockCount
+          : undefined;
+    }
+
+    if (type !== "DIGITAL" && type !== "PHYSICAL") {
+      return NextResponse.json(
+        { error: "Product type must be explicitly chosen: DIGITAL or PHYSICAL" },
+        { status: 400 }
+      );
+    }
+
+    const priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
+    const slug = await buildUniqueProductSlug(
+      title,
+      async (candidate) =>
+        Boolean(await db.product.findUnique({ where: { slug: candidate }, select: { id: true } })),
+      customSuffix
+    );
+
+    if (type === "DIGITAL") {
+      if (!uploadedFile) {
+        return NextResponse.json(
+          { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
+          { status: 400 }
+        );
+      }
+
+      const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
+      const { fek, encryptedBlob, fileSha256 } = encryptFilePayload(rawBytes);
+
+      const parsed = createProductSchema.safeParse({
+        type: "DIGITAL",
+        title,
+        description,
+        slug,
+        priceDisplay,
+        priceAmount,
+        asset,
+        fileName: uploadedFile.name,
+        fileSizeBytes: rawBytes.byteLength,
+        fileMimeType: uploadedFile.type || "application/octet-stream",
+        fileSha256,
+      });
+
+      if (!parsed.success || parsed.data.type !== "DIGITAL") {
+        return NextResponse.json(
+          { error: !parsed.success ? (parsed.error.issues[0]?.message ?? "Invalid DIGITAL product") : "Invalid DIGITAL product" },
+          { status: 400 }
+        );
+      }
+
+      const masterKey = parseMasterKey(
+        process.env.CARTLY_MASTER_KEY ??
+          "0000000000000000000000000000000000000000000000000000000000000000"
+      );
+      const encryptedFek = wrapFekForStorage(fek, masterKey);
+      const blobKey = generateBlobKey(slug);
+      await putEncryptedBlob(blobKey, encryptedBlob);
+
+      const created = await db.product.create({
+        data: {
+          merchantId: merchant.id,
+          slug: parsed.data.slug,
+          type: "DIGITAL",
+          title: parsed.data.title,
+          description: parsed.data.description,
+          priceDisplay: parsed.data.priceDisplay,
+          priceAmount: parsed.data.priceAmount,
+          asset: parsed.data.asset,
+          encryptedBlobKey: blobKey,
+          encryptedFek,
+          fileName: parsed.data.fileName,
+          fileSizeBytes: parsed.data.fileSizeBytes,
+          fileMimeType: parsed.data.fileMimeType,
+          fileSha256: parsed.data.fileSha256,
+          stockCount: null,
+          collectShippingAddress: false,
+        },
+      });
+
+      return NextResponse.json(
+        {
+          product: {
+            id: created.id,
+            slug: created.slug,
+            type: created.type,
+            title: created.title,
+            priceDisplay: created.priceDisplay,
+            asset: created.asset,
+            fileName: created.fileName,
+            fileSha256: created.fileSha256,
+            paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
+          },
+        },
+        { status: 201 }
+      );
+    }
+
+    // PHYSICAL product flow
+    const stockCount = Number(stockCountRaw);
+    const parsed = createProductSchema.safeParse({
+      type: "PHYSICAL",
+      title,
+      description,
+      slug,
+      priceDisplay,
+      priceAmount,
+      asset,
+      stockCount,
+      collectShippingAddress: true,
+    });
+
+    if (!parsed.success || parsed.data.type !== "PHYSICAL") {
+      return NextResponse.json(
+        { error: !parsed.success ? (parsed.error.issues[0]?.message ?? "Invalid PHYSICAL product") : "Invalid PHYSICAL product" },
+        { status: 400 }
+      );
+    }
+
+    const created = await db.product.create({
+      data: {
+        merchantId: merchant.id,
+        slug: parsed.data.slug,
+        type: "PHYSICAL",
+        title: parsed.data.title,
+        description: parsed.data.description,
+        priceDisplay: parsed.data.priceDisplay,
+        priceAmount: parsed.data.priceAmount,
+        asset: parsed.data.asset,
+        stockCount: parsed.data.stockCount,
+        collectShippingAddress: true,
+      },
+    });
+
+    return NextResponse.json(
+      {
+        product: {
+          id: created.id,
+          slug: created.slug,
+          type: created.type,
+          title: created.title,
+          priceDisplay: created.priceDisplay,
+          asset: created.asset,
+          stockCount: created.stockCount,
+          paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to create product";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

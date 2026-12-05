@@ -6,11 +6,11 @@ const baseFields = {
   description: "Figma + React component pack for modern commerce.",
   slug: "sea-fintech-ui-kit",
   priceDisplay: "2.00",
-  priceAmount: "200000000",
+  priceAmount: "2000000",
   asset: "RUSD" as const,
 };
 
-describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate)", () => {
+describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate & product-name slug)", () => {
   it("accepts a valid DIGITAL product with cryptographic file metadata", () => {
     const result = createProductSchema.safeParse({
       ...baseFields,
@@ -49,12 +49,16 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate)", () => {
   it("rejects a PHYSICAL product with zero stock or missing shipping flag", () => {
     const zeroStock = createProductSchema.safeParse({
       ...baseFields,
+      title: "Studio Tee",
+      slug: "studio-tee",
       type: "PHYSICAL",
       stockCount: 0,
       collectShippingAddress: true,
     });
     const noShipping = createProductSchema.safeParse({
       ...baseFields,
+      title: "Studio Tee",
+      slug: "studio-tee",
       type: "PHYSICAL",
       stockCount: 5,
       collectShippingAddress: false,
@@ -66,6 +70,17 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate)", () => {
 
   it("rejects products without an explicit type choice", () => {
     const result = createProductSchema.safeParse(baseFields);
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a slug that does not include the product name", () => {
+    const result = createProductSchema.safeParse({
+      ...baseFields,
+      slug: "opaque-link-1234",
+      type: "PHYSICAL",
+      stockCount: 10,
+      collectShippingAddress: true,
+    });
     expect(result.success).toBe(false);
   });
 });
