@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { CartlyLogo } from "@/components/ui/primitives";
+import { ExternalNav } from "@/components/marketing/external-nav";
 import { FaqAccordion } from "@/components/marketing/faq-accordion";
 
 const SHOWCASE_TABS = [
@@ -60,38 +61,6 @@ const ECOSYSTEM_PILLS = [
   "Sub-Second Finality",
 ];
 
-function CompactThemeButton() {
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    const attr = document.documentElement.getAttribute("data-theme");
-    setDark(attr === "dark");
-  }, []);
-
-  const toggle = () => {
-    const next = !dark;
-    setDark(next);
-    const theme = next ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", theme);
-    try {
-      localStorage.setItem("cartly-theme", theme);
-    } catch {
-      // ignore
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="grid size-9 place-items-center rounded-xl border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-    >
-      <Icon name={dark ? "sun" : "moon"} className="size-4" />
-    </button>
-  );
-}
-
 function PrimaryPillCta({
   href,
   children,
@@ -139,50 +108,14 @@ export function LandingPage() {
         </span>
       </div>
 
+      {/* Floating Liquid Glass Navbar (external pages only) */}
+      <ExternalNav />
+
       {/* Hero Atmospheric Wrapper */}
-      <section className="relative overflow-hidden bg-[radial-gradient(80%_60%_at_15%_15%,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_65%),radial-gradient(70%_60%_at_85%_20%,color-mix(in_srgb,var(--crypto-accent)_12%,transparent),transparent_60%)] pb-16 pt-5 sm:pb-24">
+      <section className="relative -mt-20 overflow-hidden bg-[radial-gradient(80%_60%_at_15%_15%,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_65%),radial-gradient(70%_60%_at_85%_20%,color-mix(in_srgb,var(--crypto-accent)_12%,transparent),transparent_60%)] pb-16 pt-28 sm:pb-24 sm:pt-32">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          {/* Floating Pill Navbar */}
-          <header className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface/95 px-4 py-2.5 shadow-card backdrop-blur">
-            <Link href="/" className="flex items-center gap-2.5">
-              <CartlyLogo className="size-8" />
-              <span className="font-heading text-[18px] font-bold tracking-tight text-fg">
-                Cartly
-              </span>
-            </Link>
-
-            <nav className="hidden items-center gap-7 text-[14px] font-medium text-muted md:flex">
-              <a href="#features" className="transition-colors hover:text-fg">
-                Features
-              </a>
-              <a
-                href="#how-it-works"
-                className="transition-colors hover:text-fg"
-              >
-                How It Works
-              </a>
-              <Link href="/demo" className="transition-colors hover:text-fg">
-                Live Demo
-              </Link>
-              <a href="#faq" className="transition-colors hover:text-fg">
-                FAQ
-              </a>
-            </nav>
-
-            <div className="flex items-center gap-2.5">
-              <CompactThemeButton />
-              <Link
-                href="/app/overview"
-                className="hidden px-3 text-[14px] font-medium text-fg transition-colors hover:text-accent-text sm:inline-block"
-              >
-                Dashboard
-              </Link>
-              <PrimaryPillCta href="/demo">Try Live Demo</PrimaryPillCta>
-            </div>
-          </header>
-
           {/* Hero 2-Column Split (exact hero.jpg layout) */}
-          <div className="mt-12 grid items-center gap-10 lg:mt-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
             {/* Left Copy + CTAs + 3 Stats */}
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted shadow-sm">

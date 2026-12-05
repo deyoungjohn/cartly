@@ -120,6 +120,7 @@ export async function GET(
             merchantId: order.merchantId,
             merchantName: order.merchant.name,
             merchantEmail: order.merchant.email,
+            notifyMerchantOnSale: order.merchant.notifyOnSale,
             orderId: order.id,
             productTitle: order.product.title,
             productType: order.productType,

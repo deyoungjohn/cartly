@@ -50,6 +50,14 @@
   --heat-4: #f04e13;
   --heat-5: #0f766e;
 
+  --radius-card: 16px;
+  --pop-bg: rgb(255 255 255 / 0.35);
+  --pop-blur: blur(6px);
+  --pop-bg-fallback: rgb(255 255 255 / 0.96);
+  --edge: rgb(15 23 42 / 0.14);
+  --pop-top-light: rgb(255 255 255 / 0.7);
+  --pop-drop: rgb(15 23 42 / 0.22);
+
   color-scheme: light;
 }
 
@@ -95,6 +103,13 @@
   --heat-4: #f04e13;
   --heat-5: #2dd4bf;
 
+  --pop-bg: rgb(255 255 255 / 0.008);
+  --pop-blur: blur(4px);
+  --pop-bg-fallback: rgb(0 0 0 / 0.88);
+  --edge: rgb(255 255 255 / 0.14);
+  --pop-top-light: rgb(255 255 255 / 0.1);
+  --pop-drop: rgb(0 0 0 / 0.7);
+
   color-scheme: dark;
 }
 
@@ -102,12 +117,14 @@
   html {
     background-color: var(--bg);
     color: var(--text);
+    overflow-x: clip;
   }
 
   body {
     background-color: var(--bg);
     color: var(--text);
     font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+    overflow-x: clip;
   }
 
   h1,
@@ -115,5 +132,27 @@
   h3,
   h4 {
     font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+/*
+ * Pop-up / floating liquid glass (Openrail formula):
+ * almost clear fill + light blur + top specular 1px inset + soft drop shadow.
+ * Write plain backdrop-filter only.
+ */
+.glass {
+  position: relative;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--edge);
+  background: var(--pop-bg);
+  backdrop-filter: var(--pop-blur);
+  box-shadow:
+    inset 0 1px 0 var(--pop-top-light),
+    0 24px 60px -28px var(--pop-drop);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--pop-bg-fallback);
   }
 }
