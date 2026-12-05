@@ -4,7 +4,7 @@ import {
   parseMasterKey,
   wrapFekForStorage,
 } from "@/lib/crypto/envelope";
-import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { getDemoMerchant } from "@/lib/merchant-session";
 import { decimalPriceToMinorUnits, slugifyProductName } from "@/lib/slug";
 import { generateBlobKey, putEncryptedBlob } from "@/lib/storage";
 
@@ -36,7 +36,7 @@ export const DEMO_PHYSICAL_SPEC = {
  * (AES-256-GCM encrypted) product and 1 PHYSICAL product.
  */
 export async function seedDemoStore() {
-  const merchant = await getOrCreateDefaultMerchant();
+  const merchant = await getDemoMerchant();
   const masterKey = parseMasterKey(
     process.env.CARTLY_MASTER_KEY ??
       "0000000000000000000000000000000000000000000000000000000000000000"

@@ -5,6 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { CartlyLogo, ThemeToggle } from "@/components/ui/primitives";
+import {
+  WalletConnectModal,
+  type MerchantSessionSummary,
+} from "@/components/dashboard/wallet-connect-modal";
 
 interface NavItem {
   label: string;
@@ -29,6 +33,19 @@ function isNavActive(pathname: string, item: NavItem): boolean {
     return true;
   }
   return pathname === item.href || (!!item.matchPrefix && pathname.startsWith(`${item.matchPrefix}/`));
+}
+
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "CT";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+function shortAddress(address: string | null): string {
+  if (!address) return "Demo · Connect Wallet";
+  if (address.length <= 14) return address;
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 function SidebarNavList({
@@ -72,10 +89,14 @@ function SidebarBody({
   collapsed,
   onToggle,
   onNavigate,
+  session,
+  onOpenWalletModal,
 }: {
   collapsed: boolean;
   onToggle?: () => void;
   onNavigate?: () => void;
+  session: MerchantSessionSummary;
+  onOpenWalletModal: () => void;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -110,7 +131,9 @@ function SidebarBody({
               <span className="truncate font-heading text-[15px] font-semibold tracking-tight text-fg">
                 Cartly
               </span>
-              <span className="truncate text-xs text-muted">Nusantara Studio</span>
+              <span className="truncate text-xs text-muted">
+                {session.merchant.name}
+              </span>
             </span>
           )}
         </Link>
@@ -184,22 +207,26 @@ function SidebarBody({
           onNavigate={onNavigate}
         />
         <div className="mt-2">
-          <div
-            className={`flex items-center gap-2.5 rounded-[14px] border border-line bg-surface-2/60 p-2 ${
+          <button
+            type="button"
+            onClick={onOpenWalletModal}
+            className={`flex w-full items-center gap-2.5 rounded-[14px] border border-line bg-surface-2/60 p-2 text-left transition-colors hover:border-accent/50 hover:bg-surface-2 ${
               collapsed ? "justify-center" : ""
             }`}
           >
             <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-container font-heading text-xs font-bold text-accent-text">
-              NS
+              {getInitials(session.merchant.name)}
             </span>
             {collapsed ? null : (
               <>
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="truncate text-[13px] font-semibold text-fg">
-                    Nusantara Studio
+                    {session.authenticated
+                      ? session.merchant.name
+                      : "Connect Wallet"}
                   </span>
                   <span className="truncate text-[11px] text-muted">
-                    Owner · ckt1q...9f2a
+                    {shortAddress(session.merchant.walletAddress)}
                   </span>
                 </span>
                 <Icon
@@ -208,61 +235,113 @@ function SidebarBody({
                 />
               </>
             )}
-          </div>
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-export function DashboardSidebar() {
+export function DashboardShell({
+  initialSession,
+  children,
+}: {
+  initialSession: MerchantSessionSummary;
+  children: React.ReactNode;
+}) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [session, setSession] = useState<MerchantSessionSummary>(initialSession);
 
   return (
-    <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 md:block">
-      <div
-        className={`h-full rounded-card border border-line bg-surface p-3 shadow-card transition-[width] duration-200 ${
-          collapsed ? "w-[72px]" : "w-60"
-        }`}
-      >
-        <SidebarBody
-          collapsed={collapsed}
-          onToggle={() => setCollapsed((c) => !c)}
-        />
-      </div>
-    </aside>
-  );
-}
-
-export function MobileTopBar() {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="sticky top-0 z-30 md:hidden">
-      <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2.5 shadow-card">
-        <Link href="/app/overview" className="flex min-w-0 items-center gap-2.5">
-          <CartlyLogo className="size-8 shrink-0" />
-          <span className="flex min-w-0 flex-col leading-tight">
-            <span className="truncate font-heading text-[15px] font-semibold text-fg">
-              Cartly
-            </span>
-            <span className="truncate text-xs text-muted">Nusantara Studio</span>
-          </span>
-        </Link>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-label="Toggle menu"
-          className="grid size-10 place-items-center rounded-control border border-line text-fg hover:bg-surface-2"
+    <div className="flex min-h-dvh bg-bg text-fg">
+      <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 md:block">
+        <div
+          className={`h-full rounded-card border border-line bg-surface p-3 shadow-card transition-[width] duration-200 ${
+            collapsed ? "w-[72px]" : "w-60"
+          }`}
         >
-          <Icon name={open ? "close" : "menu"} className="size-[18px]" />
-        </button>
-      </div>
-      {open ? (
-        <div className="mt-2 rounded-card border border-line bg-surface p-3 shadow-card">
-          <SidebarBody collapsed={false} onNavigate={() => setOpen(false)} />
+          <SidebarBody
+            collapsed={collapsed}
+            onToggle={() => setCollapsed((c) => !c)}
+            session={session}
+            onOpenWalletModal={() => setWalletModalOpen(true)}
+          />
         </div>
-      ) : null}
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4">
+        <div className="sticky top-0 z-30 md:hidden">
+          <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2.5 shadow-card">
+            <Link href="/app/overview" className="flex min-w-0 items-center gap-2.5">
+              <CartlyLogo className="size-8 shrink-0" />
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate font-heading text-[15px] font-semibold text-fg">
+                  Cartly
+                </span>
+                <span className="truncate text-xs text-muted">
+                  {session.merchant.name}
+                </span>
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              aria-label="Toggle menu"
+              className="grid size-10 place-items-center rounded-control border border-line text-fg hover:bg-surface-2"
+            >
+              <Icon name={mobileOpen ? "close" : "menu"} className="size-[18px]" />
+            </button>
+          </div>
+          {mobileOpen ? (
+            <div className="mt-2 rounded-card border border-line bg-surface p-3 shadow-card">
+              <SidebarBody
+                collapsed={false}
+                onNavigate={() => setMobileOpen(false)}
+                session={session}
+                onOpenWalletModal={() => {
+                  setMobileOpen(false);
+                  setWalletModalOpen(true);
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-4 lg:px-4">
+          {session.isDemo ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/30 bg-accent-container/70 px-4 py-3 text-[13px]">
+              <div className="flex items-center gap-2.5">
+                <span className="size-2 shrink-0 rounded-full bg-accent" />
+                <p className="text-fg">
+                  Viewing the shared{" "}
+                  <strong className="font-semibold">Nusantara Studio</strong>{" "}
+                  demo workspace. Connect your wallet to create your own store,
+                  products, and checkout links.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalletModalOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12px] font-semibold text-accent-ink shadow-sm hover:bg-accent-hover"
+              >
+                <Icon name="wallet" className="size-3.5" />
+                Connect Wallet
+              </button>
+            </div>
+          ) : null}
+
+          <main className="min-w-0">{children}</main>
+        </div>
+      </div>
+
+      <WalletConnectModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        session={session}
+        onSessionChange={setSession}
+      />
     </div>
   );
 }

@@ -1,23 +1,42 @@
 import type { ReactNode } from "react";
-import {
-  DashboardSidebar,
-  MobileTopBar,
-} from "@/components/dashboard/sidebar";
+import { DashboardShell } from "@/components/dashboard/sidebar";
+import { getActiveMerchant } from "@/lib/merchant-session";
 
-export default function AppDashboardLayout({
+export const dynamic = "force-dynamic";
+
+export default async function AppDashboardLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  return (
-    <div className="flex min-h-dvh bg-bg text-fg">
-      <DashboardSidebar />
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4">
-        <MobileTopBar />
-        <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col lg:px-4">
-          <main className="min-w-0">{children}</main>
-        </div>
-      </div>
-    </div>
-  );
+  let initialSession = {
+    authenticated: false,
+    isDemo: true,
+    merchant: {
+      id: "demo",
+      name: "Nusantara Studio",
+      slug: "nusantara-studio",
+      walletAddress: null as string | null,
+      fiberNodePubkey: null as string | null,
+    },
+  };
+
+  try {
+    const { merchant, isDemo } = await getActiveMerchant();
+    initialSession = {
+      authenticated: !isDemo,
+      isDemo,
+      merchant: {
+        id: merchant.id,
+        name: merchant.name,
+        slug: merchant.slug,
+        walletAddress: merchant.walletAddress,
+        fiberNodePubkey: merchant.fiberNodePubkey,
+      },
+    };
+  } catch {
+    // Fallback when rendered without a database connection (e.g. build time)
+  }
+
+  return <DashboardShell initialSession={initialSession}>{children}</DashboardShell>;
 }
