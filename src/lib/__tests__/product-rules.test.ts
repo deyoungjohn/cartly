@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { createProductSchema } from "@/lib/product-rules";
+
+const baseFields = {
+  title: "SEA Fintech UI Kit",
+  description: "Figma + React component pack for modern commerce.",
+  slug: "sea-fintech-ui-kit",
+  priceDisplay: "2.00",
+  priceAmount: "200000000",
+  asset: "RUSD" as const,
+};
+
+describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate)", () => {
+  it("accepts a valid DIGITAL product with cryptographic file metadata", () => {
+    const result = createProductSchema.safeParse({
+      ...baseFields,
+      type: "DIGITAL",
+      fileName: "ui-kit.zip",
+      fileSizeBytes: 1024 * 512,
+      fileMimeType: "application/zip",
+      fileSha256: "a".repeat(64),
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a DIGITAL product missing file metadata", () => {
+    const result = createProductSchema.safeParse({
+      ...baseFields,
+      type: "DIGITAL",
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts a valid PHYSICAL product with stock and shipping collection", () => {
+    const result = createProductSchema.safeParse({
+      ...baseFields,
+      title: "Studio Tee",
+      slug: "studio-tee",
+      type: "PHYSICAL",
+      stockCount: 25,
+      collectShippingAddress: true,
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a PHYSICAL product with zero stock or missing shipping flag", () => {
+    const zeroStock = createProductSchema.safeParse({
+      ...baseFields,
+      type: "PHYSICAL",
+      stockCount: 0,
+      collectShippingAddress: true,
+    });
+    const noShipping = createProductSchema.safeParse({
+      ...baseFields,
+      type: "PHYSICAL",
+      stockCount: 5,
+      collectShippingAddress: false,
+    });
+
+    expect(zeroStock.success).toBe(false);
+    expect(noShipping.success).toBe(false);
+  });
+
+  it("rejects products without an explicit type choice", () => {
+    const result = createProductSchema.safeParse(baseFields);
+    expect(result.success).toBe(false);
+  });
+});

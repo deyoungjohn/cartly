@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductType {
+  DIGITAL
+  PHYSICAL
+}
+
+enum AssetType {
+  RUSD
+  CKB
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  FAILED
+}
+
+enum FulfillmentStatus {
+  AWAITING_PAYMENT
+  DELIVERED_CRYPTOGRAPHICALLY
+  AWAITING_SHIPMENT
+  SHIPPED
+}
+
+model Merchant {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  passwordHash    String
+  slug            String   @unique
+  fiberNodePubkey String?
+  webhookUrl      String?
+  webhookSecret   String
+  createdAt       DateTime @default(now())
+
+  products Product[]
+  orders   Order[]
+}
+
+model Product {
+  id           String      @id @default(cuid())
+  merchantId   String
+  merchant     Merchant    @relation(fields: [merchantId], references: [id])
+  slug         String      @unique
+  type         ProductType
+  title        String
+  description  String
+  imageUrl     String?
+  priceAmount  String
+  priceDisplay String
+  asset        AssetType   @default(RUSD)
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // DIGITAL-only fields (required when type == DIGITAL, null when PHYSICAL)
+  encryptedBlobKey String?
+  encryptedFek     String?
+  fileName         String?
+  fileSizeBytes    Int?
+  fileMimeType     String?
+  fileSha256       String?
+
+  // PHYSICAL-only fields (required when type == PHYSICAL, null when DIGITAL)
+  stockCount             Int?
+  collectShippingAddress Boolean @default(false)
+
+  orders Order[]
+
+  @@index([merchantId, createdAt])
+}
+
+model Order {
+  id                String            @id @default(cuid())
+  merchantId        String
+  merchant          Merchant          @relation(fields: [merchantId], references: [id])
+  productId         String
+  product           Product           @relation(fields: [productId], references: [id])
+  productType       ProductType
+  status            OrderStatus       @default(PENDING)
+  fulfillmentStatus FulfillmentStatus @default(AWAITING_PAYMENT)
+
+  amount            String
+  amountDisplay     String
+  asset             AssetType
+
+  paymentHash       String            @unique
+  invoiceString     String
+  encryptedPreimage String
+  customRecordsJson Json
+  expiresAt         DateTime
+  paidAt            DateTime?
+
+  // DIGITAL fulfillment
+  wrappedFek        String?
+
+  // PHYSICAL fulfillment
+  buyerName         String?
+  buyerEmail        String?
+  shippingAddress   Json?
+  trackingNumber    String?
+  shippedAt         DateTime?
+
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  webhookDeliveries WebhookDelivery[]
+
+  @@index([merchantId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model WebhookDelivery {
+  id          String    @id @default(cuid())
+  orderId     String
+  order       Order     @relation(fields: [orderId], references: [id])
+  event       String
+  targetUrl   String
+  payloadJson Json
+  statusCode  Int?
+  attempts    Int       @default(0)
+  lastError   String?
+  deliveredAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([orderId])
+}
