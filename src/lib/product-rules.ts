@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { slugIncludesProductName } from "@/lib/slug";
 
 const baseProductSchema = z.object({
   title: z.string().trim().min(2).max(120),
@@ -35,9 +36,19 @@ export const createPhysicalProductSchema = baseProductSchema.extend({
   collectShippingAddress: z.literal(true),
 });
 
-export const createProductSchema = z.discriminatedUnion("type", [
-  createDigitalProductSchema,
-  createPhysicalProductSchema,
-]);
+export const createProductSchema = z
+  .discriminatedUnion("type", [
+    createDigitalProductSchema,
+    createPhysicalProductSchema,
+  ])
+  .superRefine((data, ctx) => {
+    if (!slugIncludesProductName(data.slug, data.title)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["slug"],
+        message: "Product slug must include the normalized product name",
+      });
+    }
+  });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
