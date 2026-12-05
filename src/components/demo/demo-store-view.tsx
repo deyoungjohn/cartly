@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/ui/icons";
-import { Card, CartlyLogo, Chip, IconBox, ThemeToggle } from "@/components/ui/primitives";
+import { ExternalNav } from "@/components/marketing/external-nav";
+import { Card, Chip, IconBox } from "@/components/ui/primitives";
 
 export interface DemoProductCard {
   slug: string;
@@ -62,31 +63,8 @@ export function DemoStoreView({
         </Link>
       </div>
 
-      {/* Storefront Header */}
-      <header className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-6">
-        <Link href="/" className="flex items-center gap-3">
-          <CartlyLogo className="size-9" />
-          <div className="leading-tight">
-            <p className="font-heading text-base font-semibold text-fg">
-              Nusantara Studio
-            </p>
-            <p className="text-xs text-muted">
-              Sample Storefront · Cartly Checkout
-            </p>
-          </div>
-        </Link>
-        <div className="flex items-center gap-3">
-          <div className="w-40">
-            <ThemeToggle />
-          </div>
-          <Link
-            href="/app/overview"
-            className="inline-flex h-9 items-center rounded-control border border-line bg-surface px-3.5 text-[13px] font-semibold text-fg hover:bg-surface-2"
-          >
-            Dashboard
-          </Link>
-        </div>
-      </header>
+      {/* Floating Liquid Glass Navbar (external pages only) */}
+      <ExternalNav />
 
       <main className="mx-auto max-w-5xl px-6 pt-4 pb-20">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
