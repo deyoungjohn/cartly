@@ -25,14 +25,14 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "${CARTLY_WEB_PORT:-34180}:3000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-cartly}
       CARTLY_MASTER_KEY: ${CARTLY_MASTER_KEY}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
-      # Point to your host/VPS Merchant FNN & Demo Buyer FNN (never exposed publicly)
-      MERCHANT_FNN_RPC_URL: ${MERCHANT_FNN_RPC_URL:-http://host.docker.internal:8227}
-      DEMO_BUYER_FNN_RPC_URL: ${DEMO_BUYER_FNN_RPC_URL:-http://host.docker.internal:8228}
+      # Uncommon localhost FNN ports (never exposed publicly)
+      MERCHANT_FNN_RPC_URL: ${MERCHANT_FNN_RPC_URL:-http://host.docker.internal:18227}
+      DEMO_BUYER_FNN_RPC_URL: ${DEMO_BUYER_FNN_RPC_URL:-http://host.docker.internal:18237}
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       FIBER_RUSD_UDT_TYPE_SCRIPT_JSON: ${FIBER_RUSD_UDT_TYPE_SCRIPT_JSON:-}
       BLOB_STORAGE_DRIVER: local
