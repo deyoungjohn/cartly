@@ -89,6 +89,10 @@ model Order {
   status            OrderStatus       @default(PENDING)
   fulfillmentStatus FulfillmentStatus @default(AWAITING_PAYMENT)
 
+  // Idempotency guards (prevent duplicate invoices and double payments on retries)
+  idempotencyKey    String?           @unique
+  paymentAttemptKey String?           @unique
+
   amount            String
   amountDisplay     String
   asset             AssetType

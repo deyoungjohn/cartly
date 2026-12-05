@@ -1,0 +1,163 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import {
+  parseMasterKey,
+  unwrapPreimageFromStorage,
+} from "@/lib/crypto/envelope";
+import { createMerchantFiberClient } from "@/lib/fiber/client";
+import { getAppBaseUrl } from "@/lib/merchant-session";
+import { dispatchOrderPaidWebhook } from "@/lib/webhooks";
+
+export const runtime = "nodejs";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ orderId: string }> }
+) {
+  try {
+    const { orderId } = await context.params;
+    const order = await db.order.findUnique({
+      where: { id: orderId },
+      include: { product: true, merchant: true },
+    });
+
+    if (!order) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    let status = order.status;
+    let fulfillmentStatus = order.fulfillmentStatus;
+    let paidAt = order.paidAt;
+    let paymentDetected = Boolean(order.paymentAttemptKey);
+
+    if (status === "PENDING") {
+      let settledNow = false;
+
+      if (process.env.MERCHANT_FNN_RPC_URL) {
+        const merchantFnn = createMerchantFiberClient();
+        const inv = await merchantFnn.getInvoice(order.paymentHash);
+        if (inv.status === "Paid") {
+          settledNow = true;
+          paymentDetected = true;
+        } else if (inv.status === "Received") {
+          paymentDetected = true;
+        } else if (inv.status === "Expired") {
+          await db.order.updateMany({
+            where: { id: order.id, status: "PENDING" },
+            data: { status: "EXPIRED" },
+          });
+          status = "EXPIRED";
+        } else if (inv.status === "Cancelled") {
+          await db.order.updateMany({
+            where: { id: order.id, status: "PENDING" },
+            data: { status: "FAILED" },
+          });
+          status = "FAILED";
+        }
+      } else if (order.paymentAttemptKey) {
+        // Explicit fallback when running without live FNN nodes
+        settledNow = true;
+        paymentDetected = true;
+      } else if (order.expiresAt.getTime() <= Date.now()) {
+        await db.order.updateMany({
+          where: { id: order.id, status: "PENDING" },
+          data: { status: "EXPIRED" },
+        });
+        status = "EXPIRED";
+      }
+
+      if (settledNow) {
+        const nextFulfillment =
+          order.productType === "DIGITAL"
+            ? "DELIVERED_CRYPTOGRAPHICALLY"
+            : "AWAITING_SHIPMENT";
+        const now = new Date();
+
+        // Idempotent transition guard: only ONE request wins PENDING -> PAID
+        const transitioned = await db.order.updateMany({
+          where: { id: order.id, status: "PENDING" },
+          data: {
+            status: "PAID",
+            fulfillmentStatus: nextFulfillment,
+            paidAt: now,
+          },
+        });
+
+        status = "PAID";
+        fulfillmentStatus = nextFulfillment;
+        paidAt = now;
+
+        if (transitioned.count === 1) {
+          if (order.productType === "PHYSICAL") {
+            await db.product.updateMany({
+              where: { id: order.productId, stockCount: { gt: 0 } },
+              data: { stockCount: { decrement: 1 } },
+            });
+          }
+
+          const receiptUrl = `${getAppBaseUrl()}/receipt/${order.id}`;
+          void dispatchOrderPaidWebhook({
+            orderId: order.id,
+            targetUrl: order.merchant.webhookUrl,
+            secret: order.merchant.webhookSecret,
+            payload: {
+              event: "order.paid",
+              orderId: order.id,
+              productId: order.productId,
+              productType: order.productType,
+              amount: order.amount,
+              amountDisplay: order.amountDisplay,
+              asset: order.asset,
+              paymentHash: order.paymentHash,
+              paidAt: now.toISOString(),
+              receiptUrl,
+              shippingAddress: order.shippingAddress ?? undefined,
+            },
+          });
+        }
+      }
+    }
+
+    const baseResponse = {
+      orderId: order.id,
+      productType: order.productType,
+      status,
+      fulfillmentStatus,
+      paymentDetected,
+      paymentHash: order.paymentHash,
+      amountDisplay: order.amountDisplay,
+      asset: order.asset,
+      expiresAt: order.expiresAt.toISOString(),
+      paidAt: paidAt?.toISOString() ?? null,
+      receiptUrl: `/receipt/${order.id}`,
+    };
+
+    if (status === "PAID" && order.productType === "DIGITAL") {
+      const masterKey = parseMasterKey(
+        process.env.CARTLY_MASTER_KEY ??
+          "0000000000000000000000000000000000000000000000000000000000000000"
+      );
+      const preimage = unwrapPreimageFromStorage(
+        order.encryptedPreimage,
+        masterKey
+      );
+      return NextResponse.json({
+        ...baseResponse,
+        digitalUnlock: {
+          preimage,
+          wrappedFek: order.wrappedFek,
+          blobUrl: `/api/orders/${order.id}/blob`,
+          fileName: order.product.fileName,
+          fileMimeType: order.product.fileMimeType,
+          fileSha256: order.product.fileSha256,
+        },
+      });
+    }
+
+    return NextResponse.json(baseResponse);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to check order status";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
