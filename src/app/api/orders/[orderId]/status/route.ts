@@ -34,32 +34,39 @@ export async function GET(
     if (status === "PENDING") {
       let settledNow = false;
 
+      let fnnChecked = false;
       if (process.env.MERCHANT_FNN_RPC_URL) {
-        const merchantFnn = createMerchantFiberClient();
-        const inv = await merchantFnn.getInvoice(order.paymentHash);
-        if (inv.status === "Paid") {
-          settledNow = true;
-          paymentDetected = true;
-        } else if (inv.status === "Received") {
-          paymentDetected = true;
-        } else if (inv.status === "Expired") {
-          await db.order.updateMany({
-            where: { id: order.id, status: "PENDING" },
-            data: { status: "EXPIRED" },
-          });
-          status = "EXPIRED";
-        } else if (inv.status === "Cancelled") {
-          await db.order.updateMany({
-            where: { id: order.id, status: "PENDING" },
-            data: { status: "FAILED" },
-          });
-          status = "FAILED";
+        try {
+          const merchantFnn = createMerchantFiberClient();
+          const inv = await merchantFnn.getInvoice(order.paymentHash);
+          fnnChecked = true;
+          if (inv.status === "Paid") {
+            settledNow = true;
+            paymentDetected = true;
+          } else if (inv.status === "Received") {
+            paymentDetected = true;
+          } else if (inv.status === "Expired") {
+            await db.order.updateMany({
+              where: { id: order.id, status: "PENDING" },
+              data: { status: "EXPIRED" },
+            });
+            status = "EXPIRED";
+          } else if (inv.status === "Cancelled") {
+            await db.order.updateMany({
+              where: { id: order.id, status: "PENDING" },
+              data: { status: "FAILED" },
+            });
+            status = "FAILED";
+          }
+        } catch {
+          // FNN daemon offline — fall through to demo/expiry handling below
         }
-      } else if (order.paymentAttemptKey) {
+      }
+      if (!fnnChecked && order.paymentAttemptKey) {
         // Explicit fallback when running without live FNN nodes
         settledNow = true;
         paymentDetected = true;
-      } else if (order.expiresAt.getTime() <= Date.now()) {
+      } else if (!fnnChecked && order.expiresAt.getTime() <= Date.now()) {
         await db.order.updateMany({
           where: { id: order.id, status: "PENDING" },
           data: { status: "EXPIRED" },
