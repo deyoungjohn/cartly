@@ -1,11 +1,27 @@
 import type { Metadata } from "next";
+import { dmSans, figtree } from "@/app/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Cartly — Instant Hosted Checkout on Fiber Network",
+  title: {
+    template: "%s · Cartly",
+    default: "Cartly — Instant Hosted Checkout on Fiber Network",
+  },
   description:
     "Accept sub-second RUSD and CKB payments on Nervos Fiber Network with instant payment links, cryptographic pay-to-decrypt digital delivery, and storefront checkout.",
 };
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var saved = localStorage.getItem('cartly-theme');
+    var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -13,8 +29,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
+    <html
+      lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${figtree.variable} ${dmSans.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-bg font-sans text-fg antialiased">
         {children}
       </body>
     </html>
