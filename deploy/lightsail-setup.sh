@@ -150,6 +150,8 @@ MERCHANT_FNN_RPC_URL=http://host.docker.internal:18227
 DEMO_BUYER_FNN_RPC_URL=http://host.docker.internal:18237
 FIBER_CURRENCY=Fibt
 FIBER_RUSD_UDT_TYPE_SCRIPT_JSON=
+RESEND_API_KEY=
+EMAIL_FROM="Cartly <receipts@cartly.incepture.dev>"
 EOF
     echo "Created .env (Domain: ${PUBLIC_URL}, Web port: ${CARTLY_WEB_PORT}, Merchant FNN: 18227, Demo Buyer FNN: 18237)"
   else

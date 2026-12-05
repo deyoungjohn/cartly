@@ -43,7 +43,7 @@ function getInitials(name: string): string {
 }
 
 function shortAddress(address: string | null): string {
-  if (!address) return "Demo · Connect Wallet";
+  if (!address) return "No payout wallet yet";
   if (address.length <= 14) return address;
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
@@ -317,8 +317,8 @@ export function DashboardShell({
                 <p className="text-fg">
                   Viewing the shared{" "}
                   <strong className="font-semibold">Nusantara Studio</strong>{" "}
-                  demo workspace. Connect your wallet to create your own store,
-                  products, and checkout links.
+                  demo workspace. Sign up with email or connect your wallet to
+                  launch your own store.
                 </p>
               </div>
               <button
@@ -327,7 +327,26 @@ export function DashboardShell({
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12px] font-semibold text-accent-ink shadow-sm hover:bg-accent-hover"
               >
                 <Icon name="wallet" className="size-3.5" />
-                Connect Wallet
+                Sign In / Connect Wallet
+              </button>
+            </div>
+          ) : !session.merchant.walletAddress ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/40 bg-warn-bg/80 px-4 py-3 text-[13px]">
+              <div className="flex items-center gap-2.5">
+                <span className="size-2 shrink-0 rounded-full bg-warn" />
+                <p className="text-fg">
+                  <strong className="font-semibold">Action required:</strong>{" "}
+                  Link a payout wallet address before creating your first
+                  product.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalletModalOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12px] font-semibold text-accent-ink shadow-sm hover:bg-accent-hover"
+              >
+                <Icon name="wallet" className="size-3.5" />
+                Link Payout Wallet
               </button>
             </div>
           ) : null}

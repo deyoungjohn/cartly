@@ -43,8 +43,9 @@ model Merchant {
   webhookSecret   String
   createdAt       DateTime @default(now())
 
-  products Product[]
-  orders   Order[]
+  products  Product[]
+  orders    Order[]
+  emailLogs EmailLog[]
 }
 
 model Product {
@@ -138,4 +139,20 @@ model WebhookDelivery {
   createdAt   DateTime  @default(now())
 
   @@index([orderId])
+}
+
+model EmailLog {
+  id          String   @id @default(cuid())
+  merchantId  String
+  merchant    Merchant @relation(fields: [merchantId], references: [id])
+  orderId     String?
+  toEmail     String
+  subject     String
+  template    String
+  status      String   // SENT | PREVIEW | FAILED
+  providerId  String?
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([merchantId, createdAt])
 }

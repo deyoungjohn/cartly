@@ -29,9 +29,25 @@ interface DeliveryRow {
   createdAt: string;
 }
 
+interface EmailLogRow {
+  id: string;
+  orderId: string | null;
+  toEmail: string;
+  subject: string;
+  template: string;
+  status: string;
+  providerId: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
 export function SettingsView() {
   const [name, setName] = useState("Nusantara Studio");
+  const [walletAddress, setWalletAddress] = useState("");
   const [fiberNodePubkey, setFiberNodePubkey] = useState("");
+  const [emailConfigured, setEmailConfigured] = useState(false);
+  const [emailFrom, setEmailFrom] = useState("Cartly <receipts@cartly.incepture.dev>");
+  const [emailLogs, setEmailLogs] = useState<EmailLogRow[]>([]);
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
@@ -53,11 +69,17 @@ export function SettingsView() {
           const s = await settingsRes.json();
           if (s.merchant) {
             setName(s.merchant.name ?? "Nusantara Studio");
+            setWalletAddress(s.merchant.walletAddress ?? "");
             setFiberNodePubkey(s.merchant.fiberNodePubkey ?? "");
             setWebhookUrl(s.merchant.webhookUrl ?? "");
             setWebhookSecret(s.merchant.webhookSecret ?? "");
           }
           setDeliveries(s.deliveries ?? []);
+          setEmailLogs(s.emailLogs ?? []);
+          if (s.emailProvider) {
+            setEmailConfigured(Boolean(s.emailProvider.configured));
+            setEmailFrom(s.emailProvider.fromAddress ?? "Cartly <receipts@cartly.incepture.dev>");
+          }
         }
         if (healthRes.ok) {
           setHealth(await healthRes.json());
@@ -79,6 +101,7 @@ export function SettingsView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          walletAddress,
           fiberNodePubkey,
           webhookUrl,
           rotateWebhookSecret,
@@ -239,6 +262,18 @@ export function SettingsView() {
           <div className="mt-4 flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg">
+                Payout wallet address (required before creating products)
+              </span>
+              <input
+                value={walletAddress}
+                onChange={(e) => setWalletAddress(e.target.value)}
+                placeholder="ckt1... / ckb1... / Fiber pubkey / 0x..."
+                className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-fg">
                 Webhook endpoint URL
               </span>
               <input
@@ -298,6 +333,72 @@ export function SettingsView() {
               </button>
             </div>
           </div>
+        </Card>
+
+        {/* Transactional Email Outbox */}
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold text-fg">
+                Transactional emails
+              </h2>
+              <p className="text-[13px] text-muted">
+                Sender: <span className="font-mono">{emailFrom}</span> ·{" "}
+                {emailLogs.length}{" "}
+                {emailLogs.length === 1 ? "email" : "emails"} logged
+              </p>
+            </div>
+            <Chip tone={emailConfigured ? "success" : "warn"}>
+              {emailConfigured ? "Resend Live" : "Preview Outbox (RESEND_API_KEY unset)"}
+            </Chip>
+          </div>
+
+          {emailLogs.length === 0 ? (
+            <div className="mt-4 flex min-h-[110px] items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/25 text-[13px] text-muted">
+              Buyer receipts, merchant sale alerts, and shipping notifications appear here automatically.
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-line text-[12px] text-muted">
+                  <tr>
+                    <th className="py-2 pr-4 font-medium">Template</th>
+                    <th className="py-2 pr-4 font-medium">Recipient</th>
+                    <th className="py-2 pr-4 font-medium">Subject</th>
+                    <th className="py-2 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {emailLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-2.5 pr-4 font-mono text-[12px] text-fg">
+                        {log.template}
+                      </td>
+                      <td className="py-2.5 pr-4 text-muted">
+                        {log.toEmail}
+                      </td>
+                      <td className="py-2.5 pr-4 text-fg">
+                        {log.subject}
+                      </td>
+                      <td className="py-2.5">
+                        <Chip
+                          tone={
+                            log.status === "SENT"
+                              ? "success"
+                              : log.status === "PREVIEW"
+                                ? "teal"
+                                : "danger"
+                          }
+                        >
+                          {log.status}
+                        </Chip>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
 
         {/* Recent Webhook Deliveries */}

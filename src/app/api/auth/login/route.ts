@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { verifyPassword } from "@/lib/auth/password";
+import { db } from "@/lib/db";
+import {
+  SESSION_COOKIE_NAME,
+  signMerchantSessionToken,
+} from "@/lib/merchant-session";
+
+export const dynamic = "force-dynamic";
+
+const LoginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address").toLowerCase(),
+  password: z.string().min(1, "Password is required"),
+});
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const parsed = LoginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid credentials" },
+        { status: 400 }
+      );
+    }
+
+    const merchant = await db.merchant.findUnique({
+      where: { email: parsed.data.email },
+    });
+
+    if (!merchant || !verifyPassword(parsed.data.password, merchant.passwordHash)) {
+      return NextResponse.json(
+        { error: "Invalid email or password" },
+        { status: 401 }
+      );
+    }
+
+    const token = signMerchantSessionToken(merchant.id);
+    const res = NextResponse.json({
+      authenticated: true,
+      isDemo: false,
+      merchant: {
+        id: merchant.id,
+        name: merchant.name,
+        email: merchant.email,
+        slug: merchant.slug,
+        walletAddress: merchant.walletAddress,
+        fiberNodePubkey: merchant.fiberNodePubkey,
+      },
+    });
+
+    res.cookies.set(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+
+    return res;
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Sign in failed" },
+      { status: 500 }
+    );
+  }
+}

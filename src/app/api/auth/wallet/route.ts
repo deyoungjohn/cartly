@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { db } from "@/lib/db";
 import {
   SESSION_COOKIE_NAME,
   findOrCreateWalletMerchant,
+  getActiveMerchant,
   isValidWalletAddress,
+  normalizeWalletAddress,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
 
@@ -19,6 +22,7 @@ const ConnectWalletSchema = z.object({
         "Enter a valid EVM (0x...), CKB (ckt1.../ckb1...), or Fiber pubkey address",
     }),
   storeName: z.string().trim().max(80).optional(),
+  bindToCurrent: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -28,17 +32,49 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: "Invalid wallet address",
-          details: parsed.error.flatten().fieldErrors,
+          error:
+            parsed.error.issues[0]?.message ?? "Invalid wallet address",
         },
         { status: 400 }
       );
     }
 
-    const merchant = await findOrCreateWalletMerchant({
-      walletAddress: parsed.data.walletAddress,
-      storeName: parsed.data.storeName,
-    });
+    const normalized = normalizeWalletAddress(parsed.data.walletAddress);
+    const active = await getActiveMerchant();
+
+    let merchant;
+
+    // If an email-authenticated merchant is linking a payout wallet to their account
+    if (!active.isDemo && (parsed.data.bindToCurrent || !active.merchant.walletAddress)) {
+      const taken = await db.merchant.findUnique({
+        where: { walletAddress: normalized },
+      });
+      if (taken && taken.id !== active.merchant.id) {
+        return NextResponse.json(
+          {
+            error:
+              "This wallet address is already linked to another merchant workspace.",
+          },
+          { status: 409 }
+        );
+      }
+
+      merchant = await db.merchant.update({
+        where: { id: active.merchant.id },
+        data: {
+          walletAddress: normalized,
+          fiberNodePubkey:
+            /^(0x)?0[23][0-9a-fA-F]{64}$/.test(normalized)
+              ? normalized
+              : active.merchant.fiberNodePubkey,
+        },
+      });
+    } else {
+      merchant = await findOrCreateWalletMerchant({
+        walletAddress: normalized,
+        storeName: parsed.data.storeName,
+      });
+    }
 
     const token = signMerchantSessionToken(merchant.id);
     const res = NextResponse.json({
@@ -47,6 +83,7 @@ export async function POST(request: Request) {
       merchant: {
         id: merchant.id,
         name: merchant.name,
+        email: merchant.email,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,

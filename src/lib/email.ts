@@ -1,0 +1,302 @@
+import { db } from "@/lib/db";
+import { getAppBaseUrl } from "@/lib/merchant-session";
+
+export type EmailTemplate =
+  | "welcome"
+  | "buyer_receipt"
+  | "merchant_sale"
+  | "shipping_update";
+
+interface SendTransactionalEmailInput {
+  merchantId: string;
+  orderId?: string | null;
+  toEmail: string;
+  subject: string;
+  template: EmailTemplate;
+  html: string;
+}
+
+export function isEmailProviderConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim());
+}
+
+export function getEmailFromAddress(): string {
+  return (
+    process.env.EMAIL_FROM?.trim() || "Cartly <receipts@cartly.incepture.dev>"
+  );
+}
+
+function wrapEmailLayout(title: string, bodyHtml: string): string {
+  const appUrl = getAppBaseUrl();
+  return `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#fcfbfa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1c1917;">
+    <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e6e1da;border-radius:16px;overflow:hidden;">
+      <div style="padding:20px 24px;border-bottom:1px solid #e6e1da;background:#121110;color:#faf8f5;">
+        <strong style="font-size:16px;letter-spacing:-0.02em;">Cartly</strong>
+        <span style="margin-left:8px;font-size:12px;color:#f04e13;">Nervos Fiber Commerce</span>
+      </div>
+      <div style="padding:24px;">
+        <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#1c1917;">${title}</h1>
+        ${bodyHtml}
+      </div>
+      <div style="padding:16px 24px;border-top:1px solid #e6e1da;background:#f5f2ee;font-size:12px;color:#78716c;">
+        Powered by <a href="${appUrl}" style="color:#f04e13;text-decoration:none;font-weight:600;">Cartly</a> · Non-custodial checkout on Nervos Fiber Network.
+      </div>
+    </div>
+  </body>
+</html>`;
+}
+
+/**
+ * Dispatches a transactional email using the single platform-wide RESEND_API_KEY.
+ * When RESEND_API_KEY is unset, records the email cleanly in EmailLog with status "PREVIEW".
+ * Never throws so checkout and fulfillment flows stay resilient.
+ */
+export async function sendTransactionalEmail(
+  input: SendTransactionalEmailInput
+): Promise<{ status: "SENT" | "PREVIEW" | "FAILED"; providerId?: string }> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = getEmailFromAddress();
+
+  if (!input.toEmail || !input.toEmail.includes("@") || input.toEmail.endsWith("@wallet.cartly.app") || input.toEmail.endsWith("@cartly.demo")) {
+    try {
+      await db.emailLog.create({
+        data: {
+          merchantId: input.merchantId,
+          orderId: input.orderId ?? null,
+          toEmail: input.toEmail || "unset",
+          subject: input.subject,
+          template: input.template,
+          status: "PREVIEW",
+          error: "Skipped live delivery for demo/wallet placeholder email",
+        },
+      });
+    } catch {
+      // Ignore logging errors
+    }
+    return { status: "PREVIEW" };
+  }
+
+  if (!apiKey) {
+    try {
+      await db.emailLog.create({
+        data: {
+          merchantId: input.merchantId,
+          orderId: input.orderId ?? null,
+          toEmail: input.toEmail,
+          subject: input.subject,
+          template: input.template,
+          status: "PREVIEW",
+        },
+      });
+    } catch {
+      // Ignore logging errors
+    }
+    return { status: "PREVIEW" };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [input.toEmail],
+        subject: input.subject,
+        html: input.html,
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      message?: string;
+    };
+
+    if (!res.ok) {
+      await db.emailLog.create({
+        data: {
+          merchantId: input.merchantId,
+          orderId: input.orderId ?? null,
+          toEmail: input.toEmail,
+          subject: input.subject,
+          template: input.template,
+          status: "FAILED",
+          error: data.message ?? `Resend HTTP ${res.status}`,
+        },
+      });
+      return { status: "FAILED" };
+    }
+
+    await db.emailLog.create({
+      data: {
+        merchantId: input.merchantId,
+        orderId: input.orderId ?? null,
+        toEmail: input.toEmail,
+        subject: input.subject,
+        template: input.template,
+        status: "SENT",
+        providerId: data.id ?? null,
+      },
+    });
+    return { status: "SENT", providerId: data.id };
+  } catch (err) {
+    try {
+      await db.emailLog.create({
+        data: {
+          merchantId: input.merchantId,
+          orderId: input.orderId ?? null,
+          toEmail: input.toEmail,
+          subject: input.subject,
+          template: input.template,
+          status: "FAILED",
+          error: err instanceof Error ? err.message : "Email dispatch failed",
+        },
+      });
+    } catch {
+      // Ignore
+    }
+    return { status: "FAILED" };
+  }
+}
+
+export async function sendMerchantWelcomeEmail(params: {
+  merchantId: string;
+  storeName: string;
+  toEmail: string;
+}) {
+  const appUrl = getAppBaseUrl();
+  const html = wrapEmailLayout(
+    `Welcome to Cartly, ${params.storeName}!`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+      Your merchant workspace is ready. Next step: add your payout wallet address (CKB, Fiber pubkey, or EVM) so payments settle directly to you with 0% platform custody, then publish your first Digital or Physical product.
+    </p>
+    <p style="margin:20px 0 0;">
+      <a href="${appUrl}/app/products/new" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Set Payout Wallet &amp; Create Product →</a>
+    </p>`
+  );
+
+  return sendTransactionalEmail({
+    merchantId: params.merchantId,
+    toEmail: params.toEmail,
+    subject: `Welcome to Cartly — ${params.storeName} is ready`,
+    template: "welcome",
+    html,
+  });
+}
+
+export async function sendOrderPaidEmails(params: {
+  merchantId: string;
+  merchantName: string;
+  merchantEmail: string;
+  orderId: string;
+  productTitle: string;
+  productType: "DIGITAL" | "PHYSICAL";
+  amountDisplay: string;
+  asset: string;
+  paymentHash: string;
+  buyerEmail?: string | null;
+  buyerName?: string | null;
+}) {
+  const appUrl = getAppBaseUrl();
+  const receiptUrl = `${appUrl}/receipt/${params.orderId}`;
+
+  // 1. Merchant sale notification
+  const merchantHtml = wrapEmailLayout(
+    `New ${params.amountDisplay} ${params.asset} Sale!`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+      <strong>${params.productTitle}</strong> (${params.productType}) just settled on Nervos Fiber Network.
+    </p>
+    <div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
+      <div><strong>Amount:</strong> ${params.amountDisplay} ${params.asset}</div>
+      <div><strong>Order ID:</strong> ${params.orderId}</div>
+      <div><strong>Payment Hash:</strong> <code>${params.paymentHash.slice(0, 18)}…</code></div>
+      ${params.buyerName ? `<div><strong>Buyer:</strong> ${params.buyerName}</div>` : ""}
+    </div>
+    <p style="margin:18px 0 0;">
+      <a href="${appUrl}/app/payments" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
+    </p>`
+  );
+
+  await sendTransactionalEmail({
+    merchantId: params.merchantId,
+    orderId: params.orderId,
+    toEmail: params.merchantEmail,
+    subject: `New sale: ${params.productTitle} (${params.amountDisplay} ${params.asset})`,
+    template: "merchant_sale",
+    html: merchantHtml,
+  });
+
+  // 2. Buyer receipt email (if buyer provided an email)
+  if (params.buyerEmail) {
+    const buyerHtml = wrapEmailLayout(
+      `Payment Confirmed — ${params.productTitle}`,
+      `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+        Thanks for your purchase from <strong>${params.merchantName}</strong>. Your payment of <strong>${params.amountDisplay} ${params.asset}</strong> settled on Nervos Fiber Network.
+      </p>
+      <div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
+        <div><strong>Order ID:</strong> ${params.orderId}</div>
+        <div><strong>Fulfillment:</strong> ${
+          params.productType === "DIGITAL"
+            ? "Cryptographically unlocked via Fiber HTLC preimage"
+            : "Awaiting shipment from merchant"
+        }</div>
+        <div><strong>Payment Hash:</strong> <code>${params.paymentHash.slice(0, 18)}…</code></div>
+      </div>
+      <p style="margin:18px 0 0;">
+        <a href="${receiptUrl}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Verifiable Receipt →</a>
+      </p>`
+    );
+
+    await sendTransactionalEmail({
+      merchantId: params.merchantId,
+      orderId: params.orderId,
+      toEmail: params.buyerEmail,
+      subject: `Receipt from ${params.merchantName} — ${params.productTitle}`,
+      template: "buyer_receipt",
+      html: buyerHtml,
+    });
+  }
+}
+
+export async function sendOrderShippedEmail(params: {
+  merchantId: string;
+  merchantName: string;
+  orderId: string;
+  productTitle: string;
+  buyerEmail?: string | null;
+  trackingNumber?: string | null;
+}) {
+  if (!params.buyerEmail) return;
+  const appUrl = getAppBaseUrl();
+  const receiptUrl = `${appUrl}/receipt/${params.orderId}`;
+
+  const html = wrapEmailLayout(
+    `Your order has shipped!`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+      <strong>${params.merchantName}</strong> marked your order for <strong>${params.productTitle}</strong> as shipped.
+    </p>
+    ${
+      params.trackingNumber
+        ? `<div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
+             <strong>Tracking Number:</strong> <code>${params.trackingNumber}</code>
+           </div>`
+        : ""
+    }
+    <p style="margin:18px 0 0;">
+      <a href="${receiptUrl}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order Receipt →</a>
+    </p>`
+  );
+
+  return sendTransactionalEmail({
+    merchantId: params.merchantId,
+    orderId: params.orderId,
+    toEmail: params.buyerEmail,
+    subject: `Your ${params.productTitle} order has shipped`,
+    template: "shipping_update",
+    html,
+  });
+}

@@ -6,6 +6,7 @@ import {
 } from "@/lib/crypto/envelope";
 import { createMerchantFiberClient } from "@/lib/fiber/client";
 import { getAppBaseUrl } from "@/lib/merchant-session";
+import { sendOrderPaidEmails } from "@/lib/email";
 import { dispatchOrderPaidWebhook } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
@@ -113,6 +114,20 @@ export async function GET(
               receiptUrl,
               shippingAddress: order.shippingAddress ?? undefined,
             },
+          });
+
+          void sendOrderPaidEmails({
+            merchantId: order.merchantId,
+            merchantName: order.merchant.name,
+            merchantEmail: order.merchant.email,
+            orderId: order.id,
+            productTitle: order.product.title,
+            productType: order.productType,
+            amountDisplay: order.amountDisplay,
+            asset: order.asset,
+            paymentHash: order.paymentHash,
+            buyerEmail: order.buyerEmail,
+            buyerName: order.buyerName,
           });
         }
       }

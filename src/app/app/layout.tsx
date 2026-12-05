@@ -15,6 +15,7 @@ export default async function AppDashboardLayout({
     merchant: {
       id: "demo",
       name: "Nusantara Studio",
+      email: "merchant@cartly.demo",
       slug: "nusantara-studio",
       walletAddress: null as string | null,
       fiberNodePubkey: null as string | null,
@@ -29,6 +30,7 @@ export default async function AppDashboardLayout({
       merchant: {
         id: merchant.id,
         name: merchant.name,
+        email: merchant.email,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
