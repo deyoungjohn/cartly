@@ -1,3 +1,119 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/**
+ * Cartly Design System Tokens — Light & Dark Paired Palette
+ * Primary Brand Color: Signal Vermilion (#f04e13)
+ */
+:root {
+  --bg: #fcfbfa;
+  --surface: #ffffff;
+  --surface-2: #f5f2ee;
+  --text: #1c1917;
+  --muted: #57534e;
+  --muted-soft: #8a8179;
+  --border: #e6e1da;
+
+  --accent: #f04e13;
+  --accent-hover: #d4400b;
+  --accent-ink: #ffffff;
+  --accent-text: #d4400b;
+  --accent-container: #fff1eb;
+
+  --crypto-accent: #0f766e;
+  --crypto-bg: #f0fdfa;
+
+  --success: #15803d;
+  --success-bg: #ecfdf3;
+  --warn: #b45309;
+  --warn-bg: #fef7e6;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --info: #0f766e;
+  --info-bg: #f0fdfa;
+
+  --control-radius: 10px;
+  --card-radius: 22px;
+  --card-shadow: 0 1px 2px rgb(28 25 23 / 0.05);
+
+  --chart-1: #0f766e;
+  --chart-2: #f04e13;
+  --chart-3: #15803d;
+  --chart-4: #b45309;
+  --chart-muted: #e6e1da;
+
+  --heat-0: #efeae4;
+  --heat-1: #ffd8c7;
+  --heat-2: #ffb08e;
+  --heat-3: #f97e4c;
+  --heat-4: #f04e13;
+  --heat-5: #0f766e;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #121110;
+  --surface: #1c1917;
+  --surface-2: #262320;
+  --text: #faf8f5;
+  --muted: #b8b0a6;
+  --muted-soft: #877f76;
+  --border: #332f2b;
+
+  --accent: #f04e13;
+  --accent-hover: #ff6b35;
+  --accent-ink: #ffffff;
+  --accent-text: #ff6b35;
+  --accent-container: #2e1710;
+
+  --crypto-accent: #2dd4bf;
+  --crypto-bg: rgb(45 212 191 / 0.14);
+
+  --success: #4ade80;
+  --success-bg: rgb(74 222 128 / 0.15);
+  --warn: #fbbf24;
+  --warn-bg: rgb(251 191 36 / 0.14);
+  --danger: #f87171;
+  --danger-bg: rgb(248 113 113 / 0.15);
+  --info: #2dd4bf;
+  --info-bg: rgb(45 212 191 / 0.14);
+
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+
+  --chart-1: #2dd4bf;
+  --chart-2: #f04e13;
+  --chart-3: #4ade80;
+  --chart-4: #fbbf24;
+  --chart-muted: #332f2b;
+
+  --heat-0: #262320;
+  --heat-1: #3b1d12;
+  --heat-2: #632814;
+  --heat-3: #9a3712;
+  --heat-4: #f04e13;
+  --heat-5: #2dd4bf;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+}

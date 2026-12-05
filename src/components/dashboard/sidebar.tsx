@@ -1,0 +1,267 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { Icon, type IconName } from "@/components/ui/icons";
+import { CartlyLogo, ThemeToggle } from "@/components/ui/primitives";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: IconName;
+  matchPrefix?: string;
+}
+
+const MAIN_NAV: NavItem[] = [
+  { label: "Overview", href: "/app/overview", icon: "overview", matchPrefix: "/app/overview" },
+  { label: "Payments", href: "/app/payments", icon: "payments", matchPrefix: "/app/payments" },
+  { label: "Payouts", href: "/app/payouts", icon: "payouts", matchPrefix: "/app/payouts" },
+];
+
+const FOOTER_NAV: NavItem[] = [
+  { label: "Settings", href: "/app/settings", icon: "settings", matchPrefix: "/app/settings" },
+];
+
+function isNavActive(pathname: string, item: NavItem): boolean {
+  if (item.href === "/app/overview" && (pathname === "/app" || pathname === "/app/overview")) {
+    return true;
+  }
+  return pathname === item.href || (!!item.matchPrefix && pathname.startsWith(`${item.matchPrefix}/`));
+}
+
+function SidebarNavList({
+  items,
+  collapsed,
+  onNavigate,
+}: {
+  items: NavItem[];
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const pathname = usePathname();
+  return (
+    <nav className="flex flex-col gap-1">
+      {items.map((item) => {
+        const active = isNavActive(pathname, item);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            title={collapsed ? item.label : undefined}
+            className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-[14px] font-medium transition-colors ${
+              collapsed ? "justify-center px-0" : ""
+            } ${
+              active
+                ? "bg-accent text-accent-ink shadow-sm"
+                : "text-muted hover:bg-surface-2 hover:text-fg"
+            }`}
+          >
+            <Icon name={item.icon} className="size-[17px] shrink-0" />
+            {collapsed ? null : <span className="truncate">{item.label}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function SidebarBody({
+  collapsed,
+  onToggle,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onToggle?: () => void;
+  onNavigate?: () => void;
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = term
+    ? [...MAIN_NAV, ...FOOTER_NAV].filter((item) =>
+        item.label.toLowerCase().includes(term)
+      )
+    : MAIN_NAV;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (matches.length > 0) {
+      router.push(matches[0].href);
+      setQuery("");
+      onNavigate?.();
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col gap-4">
+      <div className={`flex items-center gap-2.5 ${collapsed ? "flex-col" : "px-1"}`}>
+        <Link
+          href="/app/overview"
+          onClick={onNavigate}
+          aria-label="Cartly Overview"
+          className="flex min-w-0 flex-1 items-center gap-2.5"
+        >
+          <CartlyLogo className="size-8 shrink-0" />
+          {collapsed ? null : (
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate font-heading text-[15px] font-semibold tracking-tight text-fg">
+                Cartly
+              </span>
+              <span className="truncate text-xs text-muted">Nusantara Studio</span>
+            </span>
+          )}
+        </Link>
+        {onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="grid size-8 shrink-0 place-items-center rounded-[8px] border border-line text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <Icon name="sidebar" className="size-4" />
+          </button>
+        ) : null}
+      </div>
+
+      {collapsed ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label="Search"
+          className="mx-auto grid size-10 place-items-center rounded-[12px] bg-surface-2 text-muted hover:text-fg"
+        >
+          <Icon name="search" className="size-[18px]" />
+        </button>
+      ) : (
+        <form
+          role="search"
+          onSubmit={handleSubmit}
+          className="flex h-10 items-center gap-2 rounded-[12px] bg-surface-2 px-3 text-muted transition-shadow focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent"
+        >
+          <Icon name="search" className="size-4 shrink-0" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search pages or payment..."
+            aria-label="Search pages or payment ID"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-muted"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="grid size-5 shrink-0 place-items-center rounded-full bg-line/70 text-muted hover:text-fg"
+            >
+              <Icon name="close" className="size-3" />
+            </button>
+          ) : null}
+        </form>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {matches.length === 0 ? (
+          <p className="px-3 py-2 text-[13px] text-muted">
+            No page matches your search.
+          </p>
+        ) : (
+          <SidebarNavList
+            items={matches}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+          />
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <ThemeToggle collapsed={collapsed} />
+        <SidebarNavList
+          items={FOOTER_NAV}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
+        <div className="mt-2">
+          <div
+            className={`flex items-center gap-2.5 rounded-[14px] border border-line bg-surface-2/60 p-2 ${
+              collapsed ? "justify-center" : ""
+            }`}
+          >
+            <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-container font-heading text-xs font-bold text-accent-text">
+              NS
+            </span>
+            {collapsed ? null : (
+              <>
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span className="truncate text-[13px] font-semibold text-fg">
+                    Nusantara Studio
+                  </span>
+                  <span className="truncate text-[11px] text-muted">
+                    Owner · ckt1q...9f2a
+                  </span>
+                </span>
+                <Icon
+                  name="chevronsUpDown"
+                  className="size-3.5 shrink-0 text-muted"
+                />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardSidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 md:block">
+      <div
+        className={`h-full rounded-card border border-line bg-surface p-3 shadow-card transition-[width] duration-200 ${
+          collapsed ? "w-[72px]" : "w-60"
+        }`}
+      >
+        <SidebarBody
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((c) => !c)}
+        />
+      </div>
+    </aside>
+  );
+}
+
+export function MobileTopBar() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="sticky top-0 z-30 md:hidden">
+      <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2.5 shadow-card">
+        <Link href="/app/overview" className="flex min-w-0 items-center gap-2.5">
+          <CartlyLogo className="size-8 shrink-0" />
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate font-heading text-[15px] font-semibold text-fg">
+              Cartly
+            </span>
+            <span className="truncate text-xs text-muted">Nusantara Studio</span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-label="Toggle menu"
+          className="grid size-10 place-items-center rounded-control border border-line text-fg hover:bg-surface-2"
+        >
+          <Icon name={open ? "close" : "menu"} className="size-[18px]" />
+        </button>
+      </div>
+      {open ? (
+        <div className="mt-2 rounded-card border border-line bg-surface p-3 shadow-card">
+          <SidebarBody collapsed={false} onNavigate={() => setOpen(false)} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
