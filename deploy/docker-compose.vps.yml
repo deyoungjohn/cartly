@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cartly-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-cartly}
+    volumes:
+      - cartly_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: cartly-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-cartly}
+      CARTLY_MASTER_KEY: ${CARTLY_MASTER_KEY}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      # Point to your host/VPS Merchant FNN & Demo Buyer FNN (never exposed publicly)
+      MERCHANT_FNN_RPC_URL: ${MERCHANT_FNN_RPC_URL:-http://host.docker.internal:8227}
+      DEMO_BUYER_FNN_RPC_URL: ${DEMO_BUYER_FNN_RPC_URL:-http://host.docker.internal:8228}
+      FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
+      FIBER_RUSD_UDT_TYPE_SCRIPT_JSON: ${FIBER_RUSD_UDT_TYPE_SCRIPT_JSON:-}
+      BLOB_STORAGE_DRIVER: local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - cartly_blobs:/app/storage/blobs
+
+volumes:
+  cartly_pgdata:
+  cartly_blobs:
