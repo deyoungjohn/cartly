@@ -63,9 +63,8 @@ export function HostedCheckout({
 }) {
   const storageKey = checkoutStorageKey(product.slug);
 
-  const [stage, setStage] = useState<CheckoutStage>(
-    product.type === "PHYSICAL" ? "shipping" : "awaiting_payment"
-  );
+  const [stage, setStage] = useState<CheckoutStage>("shipping");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [session, setSession] = useState<PersistedCheckoutSession | null>(null);
   const [restoredFromCrash, setRestoredFromCrash] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,10 +157,10 @@ export function HostedCheckout({
 
   // Create a new Fiber order with an Idempotency-Key
   const createOrder = useCallback(
-    async (shippingPayload?: {
+    async (buyerPayload: {
       buyerName: string;
       buyerEmail: string;
-      shippingAddress: {
+      shippingAddress?: {
         line1: string;
         city: string;
         postalCode: string;
@@ -180,7 +179,7 @@ export function HostedCheckout({
             "Content-Type": "application/json",
             "Idempotency-Key": orderIdempotencyKey,
           },
-          body: JSON.stringify(shippingPayload ?? {}),
+          body: JSON.stringify(buyerPayload),
         });
 
         const data = await res.json();
@@ -294,9 +293,7 @@ export function HostedCheckout({
       // ignore malformed local storage
     }
 
-    if (product.type === "DIGITAL") {
-      void createOrder();
-    }
+    // Both DIGITAL (name + email) and PHYSICAL (name + email + shipping) collect buyer details first.
   }, [createOrder, pollOrderStatus, product.slug, product.type, storageKey]);
 
   // Periodic server status reconciliation while checkout is active
@@ -375,13 +372,55 @@ export function HostedCheckout({
     }
   };
 
+  const validateBuyerForm = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (buyerName.trim().length < 2) {
+      errs.buyerName = "Enter your full name (at least 2 characters).";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(buyerEmail.trim())) {
+      errs.buyerEmail = "Enter a valid email address for your payment receipt.";
+    }
+    if (product.type === "PHYSICAL") {
+      if (line1.trim().length < 5) {
+        errs.line1 = "Enter a complete street address (at least 5 characters).";
+      }
+      if (city.trim().length < 2) {
+        errs.city = "Enter your city.";
+      }
+      if (!/^[A-Za-z0-9\s-]{3,16}$/.test(postalCode.trim())) {
+        errs.postalCode = "Enter a valid postal / ZIP code (3–16 characters).";
+      }
+      if (country.trim().length < 2) {
+        errs.country = "Enter your country.";
+      }
+    }
+    return errs;
+  };
+
   const handleShippingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await createOrder({
-      buyerName,
-      buyerEmail,
-      shippingAddress: { line1, city, postalCode, country },
-    });
+    const errs = validateBuyerForm();
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      return;
+    }
+    if (product.type === "PHYSICAL") {
+      await createOrder({
+        buyerName: buyerName.trim(),
+        buyerEmail: buyerEmail.trim(),
+        shippingAddress: {
+          line1: line1.trim(),
+          city: city.trim(),
+          postalCode: postalCode.trim(),
+          country: country.trim(),
+        },
+      });
+    } else {
+      await createOrder({
+        buyerName: buyerName.trim(),
+        buyerEmail: buyerEmail.trim(),
+      });
+    }
   };
 
   const handleResetCheckout = () => {
@@ -390,12 +429,9 @@ export function HostedCheckout({
     setVerifiedSha256(null);
     setUnlockStep("idle");
     setRestoredFromCrash(false);
+    setFieldErrors({});
     persistSession(null);
-    if (product.type === "PHYSICAL") {
-      setStage("shipping");
-    } else {
-      void createOrder();
-    }
+    setStage("shipping");
   };
 
   const copyInvoice = async () => {
@@ -487,95 +523,140 @@ export function HostedCheckout({
             </div>
           ) : null}
 
-          {/* STAGE: SHIPPING (PHYSICAL PRODUCTS ONLY) */}
-          {stage === "shipping" && product.type === "PHYSICAL" ? (
-            <form onSubmit={handleShippingSubmit} className="flex flex-col gap-4">
+          {/* STAGE: BUYER DETAILS (DIGITAL: NAME+EMAIL | PHYSICAL: NAME+EMAIL+VALIDATED SHIPPING) */}
+          {stage === "shipping" ? (
+            <form onSubmit={handleShippingSubmit} noValidate className="flex flex-col gap-4">
               <div>
                 <h2 className="font-heading text-lg font-semibold text-fg">
-                  Shipping details
+                  {product.type === "PHYSICAL"
+                    ? "Shipping & receipt details"
+                    : "Delivery & receipt details"}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-muted">
-                  Enter where {product.merchantName} should ship{" "}
-                  <strong className="text-fg">{product.title}</strong>.
+                  {product.type === "PHYSICAL"
+                    ? `Enter where ${product.merchantName} should ship ${product.title} and where to send your receipt & tracking updates.`
+                    : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
                 </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span className="text-[12px] font-medium text-muted">
-                    Full name
+                    Full name <span className="text-accent">*</span>
                   </span>
                   <input
                     required
                     value={buyerName}
-                    onChange={(e) => setBuyerName(e.target.value)}
+                    onChange={(e) => {
+                      setBuyerName(e.target.value);
+                      setFieldErrors((f) => ({ ...f, buyerName: "" }));
+                    }}
                     placeholder="Budi Santoso"
                     className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                   />
+                  {fieldErrors.buyerName ? (
+                    <span className="text-[11px] text-danger">{fieldErrors.buyerName}</span>
+                  ) : null}
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-[12px] font-medium text-muted">
-                    Email for receipt
+                    Email for receipt <span className="text-accent">*</span>
                   </span>
                   <input
                     type="email"
                     required
                     value={buyerEmail}
-                    onChange={(e) => setBuyerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setBuyerEmail(e.target.value);
+                      setFieldErrors((f) => ({ ...f, buyerEmail: "" }));
+                    }}
                     placeholder="budi@example.com"
                     className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                   />
+                  {fieldErrors.buyerEmail ? (
+                    <span className="text-[11px] text-danger">{fieldErrors.buyerEmail}</span>
+                  ) : null}
                 </label>
               </div>
 
-              <label className="flex flex-col gap-1">
-                <span className="text-[12px] font-medium text-muted">
-                  Street address
-                </span>
-                <input
-                  required
-                  value={line1}
-                  onChange={(e) => setLine1(e.target.value)}
-                  placeholder="Jl. Jenderal Sudirman No. 45"
-                  className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                />
-              </label>
+              {product.type === "PHYSICAL" ? (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-medium text-muted">
+                      Street address <span className="text-accent">*</span>
+                    </span>
+                    <input
+                      required
+                      value={line1}
+                      onChange={(e) => {
+                        setLine1(e.target.value);
+                        setFieldErrors((f) => ({ ...f, line1: "" }));
+                      }}
+                      placeholder="Jl. Jenderal Sudirman No. 45"
+                      className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                    />
+                    {fieldErrors.line1 ? (
+                      <span className="text-[11px] text-danger">{fieldErrors.line1}</span>
+                    ) : null}
+                  </label>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-muted">City</span>
-                  <input
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Jakarta"
-                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-muted">
-                    Postal code
-                  </span>
-                  <input
-                    required
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    placeholder="12190"
-                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-muted">
-                    Country
-                  </span>
-                  <input
-                    required
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                  />
-                </label>
-              </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[12px] font-medium text-muted">
+                        City <span className="text-accent">*</span>
+                      </span>
+                      <input
+                        required
+                        value={city}
+                        onChange={(e) => {
+                          setCity(e.target.value);
+                          setFieldErrors((f) => ({ ...f, city: "" }));
+                        }}
+                        placeholder="Jakarta"
+                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                      />
+                      {fieldErrors.city ? (
+                        <span className="text-[11px] text-danger">{fieldErrors.city}</span>
+                      ) : null}
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[12px] font-medium text-muted">
+                        Postal code <span className="text-accent">*</span>
+                      </span>
+                      <input
+                        required
+                        value={postalCode}
+                        onChange={(e) => {
+                          setPostalCode(e.target.value);
+                          setFieldErrors((f) => ({ ...f, postalCode: "" }));
+                        }}
+                        placeholder="12190"
+                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                      />
+                      {fieldErrors.postalCode ? (
+                        <span className="text-[11px] text-danger">{fieldErrors.postalCode}</span>
+                      ) : null}
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[12px] font-medium text-muted">
+                        Country <span className="text-accent">*</span>
+                      </span>
+                      <input
+                        required
+                        value={country}
+                        onChange={(e) => {
+                          setCountry(e.target.value);
+                          setFieldErrors((f) => ({ ...f, country: "" }));
+                        }}
+                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                      />
+                      {fieldErrors.country ? (
+                        <span className="text-[11px] text-danger">{fieldErrors.country}</span>
+                      ) : null}
+                    </label>
+                  </div>
+                </>
+              ) : null}
 
               <button
                 type="submit"

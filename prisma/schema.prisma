@@ -39,9 +39,11 @@ model Merchant {
   slug            String   @unique
   walletAddress   String?  @unique
   fiberNodePubkey String?
-  webhookUrl      String?
-  webhookSecret   String
-  createdAt       DateTime @default(now())
+  webhookUrl         String?
+  webhookSecret      String
+  notifyOnSale       Boolean   @default(true)
+  welcomeEmailSentAt DateTime?
+  createdAt          DateTime  @default(now())
 
   products  Product[]
   orders    Order[]

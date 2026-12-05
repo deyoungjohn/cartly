@@ -2,7 +2,11 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getEmailFromAddress, isEmailProviderConfigured } from "@/lib/email";
+import {
+  getEmailFromAddress,
+  isEmailProviderConfigured,
+  sendNotificationEmailConfirmed,
+} from "@/lib/email";
 import {
   getOrCreateDefaultMerchant,
   isValidWalletAddress,
@@ -13,6 +17,14 @@ export const runtime = "nodejs";
 
 const updateSettingsSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid notification email address")
+    .toLowerCase()
+    .or(z.literal(""))
+    .optional(),
+  notifyOnSale: z.boolean().optional(),
   walletAddress: z
     .string()
     .trim()
@@ -32,6 +44,10 @@ const updateSettingsSchema = z.object({
     .optional(),
   rotateWebhookSecret: z.boolean().optional(),
 });
+
+function isPlaceholderEmail(email: string): boolean {
+  return email.endsWith("@wallet.cartly.app") || email.endsWith("@cartly.demo");
+}
 
 export async function GET() {
   try {
@@ -53,7 +69,9 @@ export async function GET() {
       merchant: {
         id: merchant.id,
         name: merchant.name,
-        email: merchant.email,
+        email: isPlaceholderEmail(merchant.email) ? "" : merchant.email,
+        hasRealEmail: !isPlaceholderEmail(merchant.email),
+        notifyOnSale: merchant.notifyOnSale,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
@@ -121,10 +139,31 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    let nextEmail: string | undefined = undefined;
+    let newlyAddedRealEmail = false;
+    if (parsed.data.email !== undefined && parsed.data.email !== "") {
+      const candidate = parsed.data.email;
+      if (candidate !== merchant.email) {
+        const taken = await db.merchant.findUnique({
+          where: { email: candidate },
+        });
+        if (taken && taken.id !== merchant.id) {
+          return NextResponse.json(
+            { error: "That email is already registered to another merchant." },
+            { status: 409 }
+          );
+        }
+        nextEmail = candidate;
+        newlyAddedRealEmail = true;
+      }
+    }
+
     const updated = await db.merchant.update({
       where: { id: merchant.id },
       data: {
         name: parsed.data.name ?? undefined,
+        email: nextEmail,
+        notifyOnSale: parsed.data.notifyOnSale ?? undefined,
         walletAddress: nextWallet,
         fiberNodePubkey:
           parsed.data.fiberNodePubkey !== undefined
@@ -140,11 +179,23 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    // Edge case: existing wallet-first merchant adds a real email later.
+    // Do NOT send a "Welcome new user!" email; send a concise confirmation instead.
+    if (newlyAddedRealEmail && nextEmail && !isPlaceholderEmail(nextEmail)) {
+      void sendNotificationEmailConfirmed({
+        merchantId: updated.id,
+        storeName: updated.name,
+        toEmail: nextEmail,
+      });
+    }
+
     return NextResponse.json({
       merchant: {
         id: updated.id,
         name: updated.name,
-        email: updated.email,
+        email: isPlaceholderEmail(updated.email) ? "" : updated.email,
+        hasRealEmail: !isPlaceholderEmail(updated.email),
+        notifyOnSale: updated.notifyOnSale,
         slug: updated.slug,
         walletAddress: updated.walletAddress,
         fiberNodePubkey: updated.fiberNodePubkey,

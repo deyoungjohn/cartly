@@ -24,16 +24,21 @@ export const runtime = "nodejs";
 
 const INVOICE_TTL_SEC = 900;
 
+const digitalBuyerSchema = z.object({
+  buyerName: z.string().trim().min(2, "Full name is required (at least 2 characters)").max(120),
+  buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
+});
+
 const shippingSchema = z.object({
-  buyerName: z.string().trim().min(2).max(120),
-  buyerEmail: z.string().trim().email(),
+  buyerName: z.string().trim().min(2, "Full name is required").max(120),
+  buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
   shippingAddress: z.object({
-    line1: z.string().trim().min(2).max(200),
+    line1: z.string().trim().min(5, "Street address must be at least 5 characters").max(200),
     line2: z.string().trim().max(200).optional(),
-    city: z.string().trim().min(2).max(100),
+    city: z.string().trim().min(2, "City is required").max(100),
     state: z.string().trim().max(100).optional(),
-    postalCode: z.string().trim().min(2).max(32),
-    country: z.string().trim().min(2).max(64),
+    postalCode: z.string().trim().min(3, "Postal / ZIP code must be at least 3 characters").max(32),
+    country: z.string().trim().min(2, "Country is required").max(64),
     phone: z.string().trim().max(32).optional(),
   }),
 });
@@ -115,6 +120,19 @@ export async function POST(
       shippingAddress = parsedShipping.data.shippingAddress;
       commitment = hashShippingAddress(shippingAddress);
     } else {
+      const parsedBuyer = digitalBuyerSchema.safeParse(body);
+      if (!parsedBuyer.success) {
+        return NextResponse.json(
+          {
+            error:
+              parsedBuyer.error.issues[0]?.message ??
+              "Name and email are required for digital checkout",
+          },
+          { status: 400 }
+        );
+      }
+      buyerName = parsedBuyer.data.buyerName;
+      buyerEmail = parsedBuyer.data.buyerEmail;
       if (!product.encryptedFek || !product.fileSha256) {
         return NextResponse.json(
           { error: "Digital product encryption metadata is incomplete" },

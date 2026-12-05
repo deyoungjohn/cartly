@@ -5,7 +5,8 @@ export type EmailTemplate =
   | "welcome"
   | "buyer_receipt"
   | "merchant_sale"
-  | "shipping_update";
+  | "shipping_update"
+  | "email_confirmed";
 
 interface SendTransactionalEmailInput {
   merchantId: string;
@@ -192,6 +193,7 @@ export async function sendOrderPaidEmails(params: {
   merchantId: string;
   merchantName: string;
   merchantEmail: string;
+  notifyMerchantOnSale?: boolean;
   orderId: string;
   productTitle: string;
   productType: "DIGITAL" | "PHYSICAL";
@@ -204,7 +206,8 @@ export async function sendOrderPaidEmails(params: {
   const appUrl = getAppBaseUrl();
   const receiptUrl = `${appUrl}/receipt/${params.orderId}`;
 
-  // 1. Merchant sale notification
+  // 1. Merchant sale notification (respects merchant opt-out; buyers can never opt out)
+  if (params.notifyMerchantOnSale !== false) {
   const merchantHtml = wrapEmailLayout(
     `New ${params.amountDisplay} ${params.asset} Sale!`,
     `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
@@ -229,6 +232,7 @@ export async function sendOrderPaidEmails(params: {
     template: "merchant_sale",
     html: merchantHtml,
   });
+  }
 
   // 2. Buyer receipt email (if buyer provided an email)
   if (params.buyerEmail) {
@@ -297,6 +301,31 @@ export async function sendOrderShippedEmail(params: {
     toEmail: params.buyerEmail,
     subject: `Your ${params.productTitle} order has shipped`,
     template: "shipping_update",
+    html,
+  });
+}
+
+export async function sendNotificationEmailConfirmed(params: {
+  merchantId: string;
+  storeName: string;
+  toEmail: string;
+}) {
+  const appUrl = getAppBaseUrl();
+  const html = wrapEmailLayout(
+    `Sale notifications enabled for ${params.storeName}`,
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+      This email address is now linked to your existing Cartly merchant workspace. You can toggle per-sale email alerts on or off anytime in Settings.
+    </p>
+    <p style="margin:18px 0 0;">
+      <a href="${appUrl}/app/settings" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Manage Notification Preferences →</a>
+    </p>`
+  );
+
+  return sendTransactionalEmail({
+    merchantId: params.merchantId,
+    toEmail: params.toEmail,
+    subject: `Notification email confirmed for ${params.storeName}`,
+    template: "email_confirmed",
     html,
   });
 }

@@ -52,6 +52,7 @@ export async function POST(request: Request) {
         slug,
         walletAddress: null,
         webhookSecret: randomBytes(32).toString("hex"),
+        welcomeEmailSentAt: new Date(),
       },
     });
 

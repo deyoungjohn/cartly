@@ -43,6 +43,8 @@ interface EmailLogRow {
 
 export function SettingsView() {
   const [name, setName] = useState("Nusantara Studio");
+  const [email, setEmail] = useState("");
+  const [notifyOnSale, setNotifyOnSale] = useState(true);
   const [walletAddress, setWalletAddress] = useState("");
   const [fiberNodePubkey, setFiberNodePubkey] = useState("");
   const [emailConfigured, setEmailConfigured] = useState(false);
@@ -69,6 +71,8 @@ export function SettingsView() {
           const s = await settingsRes.json();
           if (s.merchant) {
             setName(s.merchant.name ?? "Nusantara Studio");
+            setEmail(s.merchant.email ?? "");
+            setNotifyOnSale(s.merchant.notifyOnSale !== false);
             setWalletAddress(s.merchant.walletAddress ?? "");
             setFiberNodePubkey(s.merchant.fiberNodePubkey ?? "");
             setWebhookUrl(s.merchant.webhookUrl ?? "");
@@ -101,6 +105,8 @@ export function SettingsView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          email,
+          notifyOnSale,
           walletAddress,
           fiberNodePubkey,
           webhookUrl,
@@ -260,6 +266,47 @@ export function SettingsView() {
           </div>
 
           <div className="mt-4 flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-fg">
+                  Notification email (optional for wallet accounts)
+                </span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="founder@yourstore.com"
+                  className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-3.5 py-2.5">
+                <div>
+                  <p className="text-[13px] font-medium text-fg">
+                    Email me on every sale
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    Buyers always receive receipts &amp; shipping updates.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notifyOnSale}
+                  onClick={() => setNotifyOnSale((v) => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    notifyOnSale ? "bg-accent" : "bg-line"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                      notifyOnSale ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
             <label className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg">
                 Payout wallet address (required before creating products)
