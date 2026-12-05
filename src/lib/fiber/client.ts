@@ -1,0 +1,156 @@
+import type {
+  FiberCurrency,
+  GetInvoiceResult,
+  JsonRpcResponse,
+  ListChannelsResult,
+  NewInvoiceParams,
+  NewInvoiceResult,
+  NodeInfoResult,
+  SendPaymentParams,
+  SendPaymentResult,
+  UdtTypeScript,
+} from "./types";
+
+export class FiberRpcError extends Error {
+  readonly code: number;
+  readonly data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(`Fiber RPC error (${code}): ${message}`);
+    this.name = "FiberRpcError";
+    this.code = code;
+    this.data = data;
+  }
+}
+
+export interface FiberRpcClientOptions {
+  rpcUrl: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+export function decimalToHexUint(amount: string | bigint | number): string {
+  const value = typeof amount === "bigint" ? amount : BigInt(amount);
+  if (value < BigInt(0)) {
+    throw new Error("Fiber uint amount cannot be negative");
+  }
+  return `0x${value.toString(16)}`;
+}
+
+export function getConfiguredFiberCurrency(): FiberCurrency {
+  const raw = process.env.FIBER_CURRENCY ?? "Fibt";
+  if (raw === "Fibb" || raw === "Fibt" || raw === "Fibd") {
+    return raw;
+  }
+  throw new Error(`Unsupported FIBER_CURRENCY: ${raw}`);
+}
+
+export function getConfiguredRusdUdtScript(): UdtTypeScript | undefined {
+  const raw = process.env.FIBER_RUSD_UDT_TYPE_SCRIPT_JSON?.trim();
+  if (!raw) return undefined;
+  return JSON.parse(raw) as UdtTypeScript;
+}
+
+/**
+ * Strictly server-side JSON-RPC 2.0 client for Nervos Fiber Network Node (FNN).
+ */
+export class FiberRpcClient {
+  private readonly rpcUrl: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+  private nextId = 1;
+
+  constructor(options: FiberRpcClientOptions) {
+    if (!options.rpcUrl) {
+      throw new Error("FiberRpcClient requires rpcUrl");
+    }
+    this.rpcUrl = options.rpcUrl;
+    this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  private async call<TResult>(
+    method: string,
+    params: unknown[] = []
+  ): Promise<TResult> {
+    const id = this.nextId++;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    try {
+      const response = await this.fetchImpl(this.rpcUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id,
+          method,
+          params,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          `Fiber RPC HTTP ${response.status} calling ${method}: ${await response.text()}`
+        );
+      }
+
+      const payload = (await response.json()) as JsonRpcResponse<TResult>;
+      if (payload.error) {
+        throw new FiberRpcError(
+          payload.error.code,
+          payload.error.message,
+          payload.error.data
+        );
+      }
+      if (payload.result === undefined) {
+        throw new Error(`Fiber RPC ${method} returned empty result`);
+      }
+      return payload.result;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async nodeInfo(): Promise<NodeInfoResult> {
+    return this.call<NodeInfoResult>("node_info", []);
+  }
+
+  async listChannels(params?: {
+    peer_id?: string;
+    include_closed?: boolean;
+  }): Promise<ListChannelsResult> {
+    return this.call<ListChannelsResult>("list_channels", [params ?? {}]);
+  }
+
+  async newInvoice(params: NewInvoiceParams): Promise<NewInvoiceResult> {
+    return this.call<NewInvoiceResult>("new_invoice", [params]);
+  }
+
+  async getInvoice(paymentHash: string): Promise<GetInvoiceResult> {
+    return this.call<GetInvoiceResult>("get_invoice", [
+      { payment_hash: paymentHash },
+    ]);
+  }
+
+  async sendPayment(params: SendPaymentParams): Promise<SendPaymentResult> {
+    return this.call<SendPaymentResult>("send_payment", [params]);
+  }
+}
+
+export function createMerchantFiberClient(): FiberRpcClient {
+  const rpcUrl = process.env.MERCHANT_FNN_RPC_URL;
+  if (!rpcUrl) {
+    throw new Error("MERCHANT_FNN_RPC_URL is not configured");
+  }
+  return new FiberRpcClient({ rpcUrl });
+}
+
+export function createDemoBuyerFiberClient(): FiberRpcClient {
+  const rpcUrl = process.env.DEMO_BUYER_FNN_RPC_URL;
+  if (!rpcUrl) {
+    throw new Error("DEMO_BUYER_FNN_RPC_URL is not configured");
+  }
+  return new FiberRpcClient({ rpcUrl });
+}
