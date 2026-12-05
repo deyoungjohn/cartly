@@ -1,0 +1,45 @@
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { HostedCheckout } from "@/components/checkout/hosted-checkout";
+
+export const dynamic = "force-dynamic";
+
+export default async function PayProductPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ embed?: string }>;
+}) {
+  const { slug } = await params;
+  const { embed } = await searchParams;
+
+  const product = await db.product.findUnique({
+    where: { slug },
+    include: { merchant: { select: { name: true } } },
+  });
+
+  if (!product || !product.active) {
+    notFound();
+  }
+
+  return (
+    <HostedCheckout
+      embedded={embed === "true"}
+      product={{
+        id: product.id,
+        slug: product.slug,
+        type: product.type,
+        title: product.title,
+        description: product.description,
+        priceDisplay: product.priceDisplay,
+        asset: product.asset,
+        fileName: product.fileName,
+        fileSizeBytes: product.fileSizeBytes,
+        fileSha256: product.fileSha256,
+        stockCount: product.stockCount,
+        merchantName: product.merchant.name,
+      }}
+    />
+  );
+}

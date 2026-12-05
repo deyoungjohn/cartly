@@ -1,0 +1,811 @@
+"use client";
+
+import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckoutStatusTrack } from "@/components/checkout/status-track";
+import { Icon } from "@/components/ui/icons";
+import { CartlyLogo, Chip } from "@/components/ui/primitives";
+import {
+  buildCheckoutTrack,
+  checkoutStorageKey,
+  reconcileCheckoutStage,
+  type CheckoutStage,
+  type PersistedCheckoutSession,
+} from "@/lib/checkout/state";
+import { unlockDigitalDelivery } from "@/lib/crypto/browser";
+
+export interface CheckoutProductData {
+  id: string;
+  slug: string;
+  type: "DIGITAL" | "PHYSICAL";
+  title: string;
+  description: string;
+  priceDisplay: string;
+  asset: "RUSD" | "CKB";
+  fileName: string | null;
+  fileSizeBytes: number | null;
+  fileSha256: string | null;
+  stockCount: number | null;
+  merchantName: string;
+}
+
+interface DigitalUnlockPayload {
+  preimage: string;
+  wrappedFek: string;
+  blobUrl: string;
+  fileName: string;
+  fileMimeType: string;
+  fileSha256: string;
+}
+
+function makeClientKey(prefix: string): string {
+  const rand =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID().replace(/-/g, "")
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}_${rand}`;
+}
+
+function formatCountdown(msRemaining: number): string {
+  const totalSec = Math.max(0, Math.floor(msRemaining / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+export function HostedCheckout({
+  product,
+  embedded = false,
+}: {
+  product: CheckoutProductData;
+  embedded?: boolean;
+}) {
+  const storageKey = checkoutStorageKey(product.slug);
+
+  const [stage, setStage] = useState<CheckoutStage>(
+    product.type === "PHYSICAL" ? "shipping" : "awaiting_payment"
+  );
+  const [session, setSession] = useState<PersistedCheckoutSession | null>(null);
+  const [restoredFromCrash, setRestoredFromCrash] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copiedInvoice, setCopiedInvoice] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Shipping form state for PHYSICAL products
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerEmail, setBuyerEmail] = useState("");
+  const [line1, setLine1] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [country, setCountry] = useState("Indonesia");
+
+  // Digital unlock state
+  const [decryptedUrl, setDecryptedUrl] = useState<string | null>(null);
+  const [decryptedFileName, setDecryptedFileName] = useState<string | null>(
+    product.fileName
+  );
+  const [verifiedSha256, setVerifiedSha256] = useState<string | null>(null);
+  const [unlockStep, setUnlockStep] = useState<
+    "idle" | "revealing" | "decrypting" | "verified"
+  >("idle");
+
+  const initAttempted = useRef(false);
+  const unlockStarted = useRef(false);
+
+  const persistSession = useCallback(
+    (next: PersistedCheckoutSession | null) => {
+      setSession(next);
+      try {
+        if (next) {
+          localStorage.setItem(storageKey, JSON.stringify(next));
+        } else {
+          localStorage.removeItem(storageKey);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [storageKey]
+  );
+
+  // Trigger browser AES-256-GCM unlock once DIGITAL payment settles
+  const runDigitalUnlock = useCallback(
+    async (unlock: DigitalUnlockPayload) => {
+      if (unlockStarted.current) return;
+      unlockStarted.current = true;
+      setUnlockStep("revealing");
+
+      try {
+        await new Promise((r) => setTimeout(r, 250));
+        setUnlockStep("decrypting");
+
+        const blobRes = await fetch(unlock.blobUrl);
+        if (!blobRes.ok) {
+          throw new Error("Could not fetch encrypted deliverable");
+        }
+        const encryptedBytes = new Uint8Array(await blobRes.arrayBuffer());
+        const { plaintext, sha256 } = await unlockDigitalDelivery({
+          encryptedBlob: encryptedBytes,
+          wrappedFek: unlock.wrappedFek,
+          preimageHex: unlock.preimage,
+          expectedSha256: unlock.fileSha256,
+        });
+
+        const copy = new Uint8Array(plaintext.byteLength);
+        copy.set(plaintext);
+        const blob = new Blob([copy.buffer], {
+          type: unlock.fileMimeType || "application/octet-stream",
+        });
+        const url = URL.createObjectURL(blob);
+        setDecryptedUrl(url);
+        setDecryptedFileName(unlock.fileName);
+        setVerifiedSha256(sha256);
+        setUnlockStep("verified");
+        setStage("paid");
+      } catch (err) {
+        unlockStarted.current = false;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to decrypt digital deliverable"
+        );
+      }
+    },
+    []
+  );
+
+  // Create a new Fiber order with an Idempotency-Key
+  const createOrder = useCallback(
+    async (shippingPayload?: {
+      buyerName: string;
+      buyerEmail: string;
+      shippingAddress: {
+        line1: string;
+        city: string;
+        postalCode: string;
+        country: string;
+      };
+    }) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const orderIdempotencyKey = makeClientKey("ordkey");
+        const paymentIdempotencyKey = makeClientKey("paykey");
+
+        const res = await fetch(`/api/checkout/${product.slug}/orders`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": orderIdempotencyKey,
+          },
+          body: JSON.stringify(shippingPayload ?? {}),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to create Fiber invoice");
+        }
+
+        const nextSession: PersistedCheckoutSession = {
+          orderId: data.orderId,
+          productSlug: product.slug,
+          orderIdempotencyKey,
+          paymentIdempotencyKey,
+          invoiceString: data.invoiceString,
+          paymentHash: data.paymentHash,
+          expiresAt: data.expiresAt,
+          stage: "awaiting_payment",
+          updatedAt: new Date().toISOString(),
+        };
+        persistSession(nextSession);
+        setStage("awaiting_payment");
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to initialize checkout"
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSession, product.slug]
+  );
+
+  // Poll authoritative server state and reconcile with local browser state
+  const pollOrderStatus = useCallback(
+    async (activeSession: PersistedCheckoutSession) => {
+      try {
+        const res = await fetch(`/api/orders/${activeSession.orderId}/status`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const reconciled = reconcileCheckoutStage(activeSession.stage, {
+          status: data.status,
+          paymentDetected: data.paymentDetected,
+          expiresAt: data.expiresAt,
+        });
+
+        if (reconciled === "paid") {
+          const updated: PersistedCheckoutSession = {
+            ...activeSession,
+            stage: "paid",
+            updatedAt: new Date().toISOString(),
+          };
+          persistSession(updated);
+
+          if (embedded && typeof window !== "undefined") {
+            window.parent.postMessage(
+              {
+                type: "cartly:paid",
+                orderId: activeSession.orderId,
+                paymentHash: activeSession.paymentHash,
+                receiptUrl: data.receiptUrl,
+              },
+              "*"
+            );
+          }
+
+          if (product.type === "DIGITAL" && data.digitalUnlock) {
+            setStage("unlocking");
+            void runDigitalUnlock(data.digitalUnlock as DigitalUnlockPayload);
+          } else {
+            setStage("paid");
+          }
+          return;
+        }
+
+        if (reconciled !== activeSession.stage) {
+          const updated: PersistedCheckoutSession = {
+            ...activeSession,
+            stage: reconciled,
+            updatedAt: new Date().toISOString(),
+          };
+          persistSession(updated);
+          setStage(reconciled);
+        }
+      } catch {
+        // transient network error; retry on next poll tick
+      }
+    },
+    [embedded, persistSession, product.type, runDigitalUnlock]
+  );
+
+  // Restore saved browser checkout session on mount (crash / tab-close recovery)
+  useEffect(() => {
+    if (initAttempted.current) return;
+    initAttempted.current = true;
+
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as PersistedCheckoutSession;
+        if (saved?.orderId && saved.productSlug === product.slug) {
+          setSession(saved);
+          setStage(saved.stage);
+          setRestoredFromCrash(true);
+          void pollOrderStatus(saved);
+          return;
+        }
+      }
+    } catch {
+      // ignore malformed local storage
+    }
+
+    if (product.type === "DIGITAL") {
+      void createOrder();
+    }
+  }, [createOrder, pollOrderStatus, product.slug, product.type, storageKey]);
+
+  // Periodic server status reconciliation while checkout is active
+  useEffect(() => {
+    if (
+      !session ||
+      stage === "shipping" ||
+      stage === "paid" ||
+      stage === "expired" ||
+      stage === "failed"
+    ) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      void pollOrderStatus(session);
+    }, 1500);
+    return () => clearInterval(interval);
+  }, [pollOrderStatus, session, stage]);
+
+  // Live 1-second countdown timer
+  useEffect(() => {
+    if (!session || stage === "paid" || stage === "expired" || stage === "failed") {
+      return;
+    }
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [session, stage]);
+
+  // Idempotent 1-click Demo Wallet payment
+  const handleDemoWalletPay = async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    setError(null);
+
+    // Smooth immediate transition to "sent"
+    const sentSession: PersistedCheckoutSession = {
+      ...session,
+      stage: "sent",
+      updatedAt: new Date().toISOString(),
+    };
+    persistSession(sentSession);
+    setStage("sent");
+
+    try {
+      const res = await fetch("/api/demo-wallet/pay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": session.paymentIdempotencyKey,
+        },
+        body: JSON.stringify({ orderId: session.orderId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Fiber payment dispatch failed");
+      }
+
+      // Smooth transition: sent -> detected
+      const detectedSession: PersistedCheckoutSession = {
+        ...sentSession,
+        stage: "detected",
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(detectedSession);
+      setStage("detected");
+
+      await new Promise((r) => setTimeout(r, 450));
+      await pollOrderStatus(detectedSession);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Payment failed");
+      setStage("awaiting_payment");
+      persistSession({ ...session, stage: "awaiting_payment" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleShippingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await createOrder({
+      buyerName,
+      buyerEmail,
+      shippingAddress: { line1, city, postalCode, country },
+    });
+  };
+
+  const handleResetCheckout = () => {
+    unlockStarted.current = false;
+    setDecryptedUrl(null);
+    setVerifiedSha256(null);
+    setUnlockStep("idle");
+    setRestoredFromCrash(false);
+    persistSession(null);
+    if (product.type === "PHYSICAL") {
+      setStage("shipping");
+    } else {
+      void createOrder();
+    }
+  };
+
+  const copyInvoice = async () => {
+    if (!session) return;
+    try {
+      await navigator.clipboard.writeText(session.invoiceString);
+      setCopiedInvoice(true);
+      setTimeout(() => setCopiedInvoice(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const track = useMemo(
+    () => buildCheckoutTrack(stage, product.type),
+    [product.type, stage]
+  );
+
+  const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
+
+  return (
+    <div className="min-h-dvh bg-bg text-fg">
+      {/* Top Signal Vermilion (#f04e13) Accent Band — ported from Solverr BandLayout */}
+      <div className="bg-accent px-4 pt-6 pb-20 text-white sm:pt-8 sm:pb-24">
+        <div className="mx-auto flex max-w-[600px] flex-col items-center">
+          {/* Two-tone Merchant + Amount Card */}
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] shadow-[0_20px_40px_-22px_rgba(0,0,0,0.45)]">
+            <div className="flex min-w-0 items-center gap-3 bg-black/15 px-4 py-4 sm:px-5">
+              <CartlyLogo className="size-9 shrink-0 ring-2 ring-white/25 rounded-[10px]" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate font-heading text-[16px] font-semibold tracking-tight text-white sm:text-[18px]">
+                    {product.merchantName}
+                  </h1>
+                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                    {product.type}
+                  </span>
+                </div>
+                <p className="truncate text-[13px] text-white/80">
+                  {product.title}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end justify-center bg-surface px-4 py-3.5 text-fg sm:px-6">
+              <span className="text-[12px] font-medium text-muted">
+                Amount due
+              </span>
+              <p className="font-heading text-2xl font-semibold leading-none tracking-tight tabular-nums sm:text-[32px]">
+                {product.priceDisplay}
+                <span className="ml-1 text-[0.45em] font-semibold text-muted">
+                  {product.asset}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          {/* 4-Step Animated Fiber Status Track */}
+          <div className="mt-6 flex w-full justify-center">
+            <CheckoutStatusTrack
+              steps={track.steps}
+              currentIndex={track.currentIndex}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Main Checkout Card overlapping the accent band */}
+      <main className="mx-auto -mt-12 max-w-[600px] px-4 pb-16">
+        <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-7">
+          {restoredFromCrash && stage !== "paid" ? (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-[12px] bg-crypto-bg px-3.5 py-2 text-[12px] text-crypto-accent">
+              <span>
+                Resumed your active Fiber checkout session automatically.
+              </span>
+              <button
+                type="button"
+                onClick={handleResetCheckout}
+                className="font-semibold underline"
+              >
+                Start fresh
+              </button>
+            </div>
+          ) : null}
+
+          {error ? (
+            <div className="mb-4 rounded-[12px] bg-danger-bg px-4 py-3 text-[13px] font-medium text-danger">
+              {error}
+            </div>
+          ) : null}
+
+          {/* STAGE: SHIPPING (PHYSICAL PRODUCTS ONLY) */}
+          {stage === "shipping" && product.type === "PHYSICAL" ? (
+            <form onSubmit={handleShippingSubmit} className="flex flex-col gap-4">
+              <div>
+                <h2 className="font-heading text-lg font-semibold text-fg">
+                  Shipping details
+                </h2>
+                <p className="mt-0.5 text-[13px] text-muted">
+                  Enter where {product.merchantName} should ship{" "}
+                  <strong className="text-fg">{product.title}</strong>.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium text-muted">
+                    Full name
+                  </span>
+                  <input
+                    required
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    placeholder="Budi Santoso"
+                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium text-muted">
+                    Email for receipt
+                  </span>
+                  <input
+                    type="email"
+                    required
+                    value={buyerEmail}
+                    onChange={(e) => setBuyerEmail(e.target.value)}
+                    placeholder="budi@example.com"
+                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-muted">
+                  Street address
+                </span>
+                <input
+                  required
+                  value={line1}
+                  onChange={(e) => setLine1(e.target.value)}
+                  placeholder="Jl. Jenderal Sudirman No. 45"
+                  className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                />
+              </label>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium text-muted">City</span>
+                  <input
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Jakarta"
+                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium text-muted">
+                    Postal code
+                  </span>
+                  <input
+                    required
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                    placeholder="12190"
+                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium text-muted">
+                    Country
+                  </span>
+                  <input
+                    required
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50"
+              >
+                {busy ? "Generating Fiber invoice…" : "Continue to Fiber payment"}
+              </button>
+            </form>
+          ) : null}
+
+          {/* STAGE: AWAITING PAYMENT / SENT / DETECTED / UNLOCKING */}
+          {(stage === "awaiting_payment" ||
+            stage === "sent" ||
+            stage === "detected" ||
+            stage === "unlocking") && (
+            <div className="flex flex-col items-center gap-5 text-center">
+              {/* Single-chain Fiber PayHero */}
+              <div className="flex flex-col items-center gap-2">
+                <span className="font-heading text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
+                  Send exact amount on Nervos Fiber
+                </span>
+                <p className="font-heading text-4xl font-bold tracking-tight tabular-nums text-fg sm:text-5xl">
+                  {product.priceDisplay}{" "}
+                  <span className="text-[0.45em] font-semibold text-muted">
+                    {product.asset}
+                  </span>
+                </p>
+                <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2/60 px-3 py-1 text-[12px] font-semibold text-fg">
+                  <span className="size-2 rounded-full bg-crypto-accent" />
+                  {product.asset} on Nervos Fiber Network
+                </div>
+              </div>
+
+              {product.type === "DIGITAL" && product.fileSha256 ? (
+                <div className="w-full rounded-[12px] bg-crypto-bg px-3.5 py-2.5 text-left text-[12px] text-crypto-accent">
+                  <p className="font-semibold">
+                    Atomic Pay-to-Decrypt: {product.fileName}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono opacity-85">
+                    SHA-256: {product.fileSha256}
+                  </p>
+                </div>
+              ) : null}
+
+              {/* Active Processing Transition Banner */}
+              {stage !== "awaiting_payment" ? (
+                <div className="w-full rounded-[16px] border border-line bg-surface-2/40 p-5 text-left">
+                  <div className="flex items-center gap-3">
+                    <span className="size-3 animate-ping rounded-full bg-accent" />
+                    <p className="font-heading text-[15px] font-semibold text-fg">
+                      {stage === "sent"
+                        ? "Payment sent to Fiber Network…"
+                        : stage === "detected"
+                          ? "Payment detected on Fiber channel…"
+                          : product.type === "DIGITAL"
+                            ? unlockStep === "decrypting"
+                              ? "Unwrapping FEK & decrypting file in-browser…"
+                              : "HTLC preimage revealed — unlocking file…"
+                            : "Settling order & firing merchant webhook…"}
+                    </p>
+                  </div>
+                  <p className="mt-1.5 text-[13px] text-muted">
+                    Safe to refresh or close — your checkout state is synced
+                    both locally and on the server.
+                  </p>
+                </div>
+              ) : session ? (
+                <>
+                  {/* Scannable Fiber Invoice QR */}
+                  <div className="rounded-[18px] border border-line bg-white p-4 shadow-sm">
+                    <QRCodeSVG
+                      value={session.invoiceString}
+                      size={188}
+                      level="M"
+                    />
+                  </div>
+
+                  {/* Copyable Invoice String */}
+                  <div className="flex w-full items-center gap-2 rounded-control border border-line bg-surface-2/40 px-3 py-2">
+                    <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                      {session.invoiceString}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={copyInvoice}
+                      className="shrink-0 rounded-md bg-surface px-2.5 py-1 text-[12px] font-semibold text-fg ring-1 ring-line hover:text-accent-text"
+                    >
+                      {copiedInvoice ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+
+                  {/* Primary 1-Click Demo Wallet CTA (Idempotent) */}
+                  <button
+                    type="button"
+                    onClick={handleDemoWalletPay}
+                    disabled={busy}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  >
+                    <Icon name="wallet" className="size-4" />
+                    Pay {product.priceDisplay} {product.asset} with Demo Wallet
+                  </button>
+
+                  <p className="text-[12px] text-muted tabular-nums">
+                    Invoice expires in{" "}
+                    <strong className="text-fg">
+                      {formatCountdown(msRemaining)}
+                    </strong>{" "}
+                    · Idempotent retry protection active
+                  </p>
+                </>
+              ) : (
+                <p className="py-8 text-[13px] text-muted">
+                  Creating Fiber invoice…
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* STAGE: PAID (PORTED STACKED RESULT) */}
+          {stage === "paid" && session ? (
+            <div className="flex flex-col items-center gap-5 text-center">
+              <span className="grid size-14 place-items-center rounded-full bg-success-bg text-success">
+                <Icon name="check" className="size-7 stroke-[2.4]" />
+              </span>
+
+              <div>
+                <h2 className="font-heading text-2xl font-semibold tracking-tight text-fg">
+                  Payment settled on Fiber
+                </h2>
+                <p className="mt-1 text-[14px] text-muted">
+                  {product.type === "DIGITAL"
+                    ? "HTLC preimage revealed and file decrypted cleanly in your browser."
+                    : `Order confirmed. Shipping details have been sent to ${product.merchantName}.`}
+                </p>
+              </div>
+
+              {product.type === "DIGITAL" && decryptedUrl ? (
+                <div className="flex w-full flex-col gap-3 rounded-[16px] border border-line bg-crypto-bg p-4 text-left">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-semibold text-crypto-accent">
+                      Cryptographic Integrity Verified
+                    </span>
+                    <Chip tone="success">SHA-256 Match</Chip>
+                  </div>
+                  <p className="truncate font-mono text-[11px] text-crypto-accent/90">
+                    {verifiedSha256}
+                  </p>
+                  <a
+                    href={decryptedUrl}
+                    download={decryptedFileName ?? "deliverable"}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-4 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                  >
+                    <Icon name="digital" className="size-4" />
+                    Download {decryptedFileName ?? "decrypted file"}
+                  </a>
+                </div>
+              ) : null}
+
+              <dl className="w-full divide-y divide-line rounded-[14px] border border-line bg-surface-2/30 px-4 text-left text-[13px]">
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-muted">Order ID</dt>
+                  <dd className="font-mono font-medium text-fg">
+                    {session.orderId}
+                  </dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-muted">Paid</dt>
+                  <dd className="font-semibold tabular-nums text-fg">
+                    {product.priceDisplay} {product.asset}
+                  </dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-muted">Payment hash</dt>
+                  <dd className="font-mono text-fg">
+                    {session.paymentHash.slice(0, 14)}…
+                    {session.paymentHash.slice(-8)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="flex w-full flex-col gap-2.5 sm:flex-row">
+                <Link
+                  href={`/receipt/${session.orderId}`}
+                  className="inline-flex h-11 flex-1 items-center justify-center rounded-control border border-line bg-surface px-4 text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                >
+                  View Verifiable Receipt
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleResetCheckout}
+                  className="inline-flex h-11 items-center justify-center rounded-control bg-surface-2 px-4 text-[14px] font-medium text-muted hover:text-fg"
+                >
+                  Buy again
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* STAGE: EXPIRED OR FAILED */}
+          {(stage === "expired" || stage === "failed") && (
+            <div className="flex flex-col items-center gap-4 py-4 text-center">
+              <span className="grid size-12 place-items-center rounded-full bg-warn-bg text-warn">
+                <Icon name="alert" className="size-6" />
+              </span>
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-fg">
+                  {stage === "expired" ? "Invoice expired" : "Payment failed"}
+                </h2>
+                <p className="mt-1 text-[13px] text-muted">
+                  Generate a fresh Fiber invoice to continue safely with no
+                  duplicate charges.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetCheckout}
+                className="inline-flex h-10 items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink hover:bg-accent-hover"
+              >
+                Refresh Fiber invoice
+              </button>
+            </div>
+          )}
+        </div>
+
+        <p className="mt-5 text-center text-[12px] text-muted">
+          Non-custodial checkout powered by{" "}
+          <strong className="text-fg">Cartly</strong> on Nervos Fiber Network
+        </p>
+      </main>
+    </div>
+  );
+}
