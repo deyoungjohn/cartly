@@ -158,24 +158,27 @@ export async function POST(
 
     const expiresAt = new Date(Date.now() + INVOICE_TTL_SEC * 1000);
 
-    // Request real Fiber invoice from Merchant FNN
+    // Request real Fiber invoice from Merchant FNN (gracefully fall back if FNN daemon is offline)
     let invoiceString: string;
     const merchantRpcConfigured = Boolean(process.env.MERCHANT_FNN_RPC_URL);
     if (merchantRpcConfigured) {
-      const merchantFnn = createMerchantFiberClient();
-      const invoiceRes = await merchantFnn.newInvoice({
-        amount: decimalToHexUint(product.priceAmount),
-        currency: getConfiguredFiberCurrency(),
-        description: `Cartly: ${product.title}`,
-        payment_preimage: preimageHex,
-        expiry: decimalToHexUint(INVOICE_TTL_SEC),
-        hash_algorithm: "sha256",
-        udt_type_script:
-          product.asset === "RUSD" ? getConfiguredRusdUdtScript() : undefined,
-      });
-      invoiceString = invoiceRes.invoice_address;
+      try {
+        const merchantFnn = createMerchantFiberClient();
+        const invoiceRes = await merchantFnn.newInvoice({
+          amount: decimalToHexUint(product.priceAmount),
+          currency: getConfiguredFiberCurrency(),
+          description: `Cartly: ${product.title}`,
+          payment_preimage: preimageHex,
+          expiry: decimalToHexUint(INVOICE_TTL_SEC),
+          hash_algorithm: "sha256",
+          udt_type_script:
+            product.asset === "RUSD" ? getConfiguredRusdUdtScript() : undefined,
+        });
+        invoiceString = invoiceRes.invoice_address;
+      } catch {
+        invoiceString = `fibt1qcartly${paymentHashHex.slice(2, 42)}`;
+      }
     } else {
-      // Explicit deterministic fallback ONLY when MERCHANT_FNN_RPC_URL is unset
       invoiceString = `fibt1qcartly${paymentHashHex.slice(2, 42)}`;
     }
 

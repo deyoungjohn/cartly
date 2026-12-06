@@ -60,3 +60,13 @@ describe("Checkout state machine & crash recovery", () => {
     expect(isValidIdempotencyKey(null)).toBe(false);
   });
 });
+
+describe("idempotency key validation", () => {
+  it("accepts underscore-prefixed client keys (ordkey_... / paykey_...)", async () => {
+    const { isValidIdempotencyKey } = await import("@/lib/checkout/state");
+    expect(isValidIdempotencyKey("ordkey_dig_1796506663_001")).toBe(true);
+    expect(isValidIdempotencyKey("paykey_abc123def456")).toBe(true);
+    expect(isValidIdempotencyKey("short")).toBe(false);
+    expect(isValidIdempotencyKey("has spaces in key 12345")).toBe(false);
+  });
+});

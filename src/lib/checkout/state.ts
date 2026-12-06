@@ -131,7 +131,7 @@ export function reconcileCheckoutStage(
 
 export function isValidIdempotencyKey(key: string | null | undefined): boolean {
   if (!key) return false;
-  return /^[a-zA-Z0-9._:-]{12,128}$/.test(key.trim());
+  return /^[a-zA-Z0-9._:_-]{12,128}$/.test(key.trim());
 }
 
 export function checkoutStorageKey(productSlug: string): string {

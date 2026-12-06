@@ -103,7 +103,8 @@ DIG_ORD="$(curl -sS -X POST "$BASE_URL/api/checkout/${DIG_SLUG}/orders" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: ordkey_dig_${RAND}_001" \
   -d "{\"buyerName\":\"Alice Buyer\",\"buyerEmail\":\"${TEST_EMAIL}\"}")"
-DIG_ORDER_ID="$(echo "$DIG_ORD" | python3 -c "import sys,json; print(json.load(sys.stdin)['orderId'])")"
+DIG_ORDER_ID="$(echo "$DIG_ORD" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('orderId',''))")"
+if [ -z "$DIG_ORDER_ID" ]; then echo "  RAW DIG_ORD RESPONSE: $DIG_ORD"; fi
 check "DIGITAL order created ($DIG_ORDER_ID)" '[ -n "$DIG_ORDER_ID" ]'
 
 PAY_KEY="paykey_dig_${RAND}_001"
@@ -126,7 +127,8 @@ PHY_ORD="$(curl -sS -X POST "$BASE_URL/api/checkout/${PHY_SLUG}/orders" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: ordkey_phy_${RAND}_001" \
   -d "{\"buyerName\":\"Bob Buyer\",\"buyerEmail\":\"${TEST_EMAIL}\",\"shippingAddress\":{\"line1\":\"123 Victoria Island Way\",\"city\":\"Lagos\",\"postalCode\":\"101241\",\"country\":\"Nigeria\"}}")"
-PHY_ORDER_ID="$(echo "$PHY_ORD" | python3 -c "import sys,json; print(json.load(sys.stdin)['orderId'])")"
+PHY_ORDER_ID="$(echo "$PHY_ORD" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('orderId',''))")"
+if [ -z "$PHY_ORDER_ID" ]; then echo "  RAW PHY_ORD RESPONSE: $PHY_ORD"; fi
 curl -sS -X POST "$BASE_URL/api/demo-wallet/pay" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: paykey_phy_${RAND}_001" \
