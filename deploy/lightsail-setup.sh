@@ -78,6 +78,7 @@ cmd_status() {
 cmd_restart() {
   echo "=== Restarting Cartly containers ==="
   compose restart
+  sudo docker network inspect cartly-fnn-net >/dev/null 2>&1 && sudo docker network connect cartly-fnn-net cartly-web >/dev/null 2>&1 || true
   wait_healthy
 }
 
@@ -105,6 +106,7 @@ cmd_update() {
   compose up -d --build
 
   echo "=== [3/3] Verifying health ==="
+  sudo docker network inspect cartly-fnn-net >/dev/null 2>&1 && sudo docker network connect cartly-fnn-net cartly-web >/dev/null 2>&1 || true
   wait_healthy
   echo "Updated Cartly successfully! (${PUBLIC_URL})"
 }
@@ -165,6 +167,7 @@ EOF
 
   echo "=== [5/5] Building & starting Cartly + PostgreSQL ==="
   compose up -d --build
+  sudo docker network inspect cartly-fnn-net >/dev/null 2>&1 && sudo docker network connect cartly-fnn-net cartly-web >/dev/null 2>&1 || true
   wait_healthy
   cmd_seed
 

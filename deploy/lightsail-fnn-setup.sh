@@ -3,15 +3,18 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/cartly}"
 FNN_DIR="${FNN_DIR:-$HOME/cartly-fnn}"
-FNN_VERSION="${FNN_VERSION:-v0.10.1}"
-FNN_IMAGE="${FNN_IMAGE:-nervos/fiber:${FNN_VERSION}}"
-CONFIG_URL="https://raw.githubusercontent.com/nervosnetwork/fiber/${FNN_VERSION}/config/testnet/config.yml"
+FNN_GIT_TAG="${FNN_GIT_TAG:-v0.10.1}"
+FNN_IMAGE="${FNN_IMAGE:-nervos/fiber:0.10.1}"
+CONFIG_URL="https://raw.githubusercontent.com/nervosnetwork/fiber/${FNN_GIT_TAG}/config/testnet/config.yml"
+
+FNN_NET="cartly-fnn-net"
+FNN_SUBNET="172.28.0.0/24"
+MERCHANT_IP="172.28.0.11"
+BUYER_IP="172.28.0.12"
 
 MERCHANT_CONTAINER="cartly-fnn-merchant"
 BUYER_CONTAINER="cartly-fnn-buyer"
-MERCHANT_RPC_HOST_PORT="${MERCHANT_RPC_HOST_PORT:-18227}"
 MERCHANT_P2P_HOST_PORT="${MERCHANT_P2P_HOST_PORT:-18228}"
-BUYER_RPC_HOST_PORT="${BUYER_RPC_HOST_PORT:-18237}"
 BUYER_P2P_HOST_PORT="${BUYER_P2P_HOST_PORT:-18238}"
 
 usage() {
@@ -19,43 +22,45 @@ usage() {
 Usage: $(basename "$0") [COMMAND]
 
 Commands:
-  --init                Download Fiber ${FNN_VERSION}, generate keys, start Merchant + Demo Buyer FNN nodes, wire Cartly .env, and print testnet faucet addresses [default]
+  --init                Download Fiber (${FNN_IMAGE}), generate keys, start Merchant + Demo Buyer FNN nodes on private subnet ${FNN_SUBNET}, wire Cartly .env, and print testnet faucet addresses [default]
   --addresses           Print both nodes' Pudge testnet ckt1... addresses for https://faucet.nervos.org/
   --open-channel [CKB]  Connect Demo Buyer FNN -> Merchant FNN and open a live CKB channel (default: 500 CKB)
   --status              Show container status, node_info, and channel list for both FNN nodes + Cartly health
   --logs [m|b] [N|-f]   Show logs for merchant (m, default) or buyer (b) node
-  --restart             Restart both FNN containers
+  --restart             Restart both FNN containers and ensure cartly-web is attached to ${FNN_NET}
   --down                Stop & remove both FNN containers (preserves keys & channel store in ${FNN_DIR})
   --help, -h            Show this help message
 EOF
 }
 
-detect_cartly_network() {
-  local net
-  net="$(sudo docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' cartly-web 2>/dev/null | awk '{print $1}' || true)"
-  if [ -z "$net" ]; then
-    net="cartly-fiber-net"
-    sudo docker network inspect "$net" >/dev/null 2>&1 || sudo docker network create "$net" >/dev/null
+ensure_fnn_network() {
+  if ! sudo docker network inspect "$FNN_NET" >/dev/null 2>&1; then
+    sudo docker network create --driver bridge --subnet "$FNN_SUBNET" "$FNN_NET" >/dev/null
   fi
-  echo "$net"
+}
+
+attach_web_to_fnn_net() {
+  if sudo docker inspect cartly-web >/dev/null 2>&1; then
+    sudo docker network connect "$FNN_NET" cartly-web >/dev/null 2>&1 || true
+  fi
 }
 
 rpc_call() {
-  local port="$1"
+  local ip="$1"
   local method="$2"
   local params="${3:-[]}"
-  curl -sSf -X POST "http://127.0.0.1:${port}" \
+  curl -sSf -X POST "http://${ip}:8227" \
     -H "Content-Type: application/json" \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"${method}\",\"params\":${params}}"
 }
 
 print_node_address() {
   local label="$1"
-  local port="$2"
+  local ip="$2"
   local info
-  info="$(rpc_call "$port" "node_info" "[]" 2>/dev/null || true)"
+  info="$(rpc_call "$ip" "node_info" "[]" 2>/dev/null || true)"
   if [ -z "$info" ]; then
-    echo "  ${label}: OFFLINE (127.0.0.1:${port})"
+    echo "  ${label}: OFFLINE (${ip}:8227)"
     return 1
   fi
   python3 - "$label" "$info" << 'PYEOF'
@@ -119,10 +124,10 @@ PYEOF
 
 wait_node_rpc() {
   local label="$1"
-  local port="$2"
-  echo -n "Waiting for ${label} RPC on 127.0.0.1:${port}..."
+  local ip="$2"
+  echo -n "Waiting for ${label} RPC on ${ip}:8227..."
   for _ in $(seq 1 30); do
-    if rpc_call "$port" "node_info" "[]" >/dev/null 2>&1; then
+    if rpc_call "$ip" "node_info" "[]" >/dev/null 2>&1; then
       echo " ready!"
       return 0
     fi
@@ -137,6 +142,7 @@ prepare_node_dir() {
   local name="$1"
   local dir="$2"
   local base_cfg="$3"
+  local private_ip="$4"
 
   mkdir -p "${dir}/ckb"
   if [ ! -f "${dir}/ckb/key" ]; then
@@ -146,12 +152,12 @@ prepare_node_dir() {
   fi
 
   cp "$base_cfg" "${dir}/config.yml"
-  python3 - "${dir}/config.yml" "$name" << 'PYEOF'
+  python3 - "${dir}/config.yml" "$name" "$private_ip" << 'PYEOF'
 import re, sys
-path, node_name = sys.argv[1], sys.argv[2]
+path, node_name, private_ip = sys.argv[1], sys.argv[2], sys.argv[3]
 txt = open(path, "r", encoding="utf-8").read()
-# Bind RPC on 0.0.0.0:8227 inside container (host maps strictly to 127.0.0.1:182x7)
-txt = re.sub(r'listening_addr:\s*"?127\.0\.0\.1:8227"?', 'listening_addr: "0.0.0.0:8227"', txt)
+# Bind RPC strictly to the container's RFC1918 private IP (passes fnn v0.10+ private-interface guard without biscuit key)
+txt = re.sub(r'listening_addr:\s*"?127\.0\.0\.1:8227"?', f'listening_addr: "{private_ip}:8227"', txt)
 # Ensure public Pudge testnet CKB RPC is set
 txt = re.sub(r'rpc_url:\s*"?https?://[^"\n]*"?', 'rpc_url: "https://testnet.ckbapp.dev/"', txt)
 # Set friendly node_name if present
@@ -163,17 +169,16 @@ PYEOF
 start_fnn_container() {
   local cname="$1"
   local dir="$2"
-  local rpc_port="$3"
+  local private_ip="$3"
   local p2p_port="$4"
-  local net="$5"
-  local secret="$6"
+  local secret="$5"
 
   sudo docker rm -f "$cname" >/dev/null 2>&1 || true
   sudo docker run -d \
     --name "$cname" \
     --restart unless-stopped \
-    --network "$net" \
-    -p "127.0.0.1:${rpc_port}:8227" \
+    --network "$FNN_NET" \
+    --ip "$private_ip" \
     -p "${p2p_port}:8228" \
     -e "FIBER_SECRET_KEY_PASSWORD=${secret}" \
     -e "RUST_LOG=info" \
@@ -196,26 +201,25 @@ cmd_init() {
   sudo docker pull "$FNN_IMAGE"
   curl -sSfL "$CONFIG_URL" -o "${FNN_DIR}/testnet-base.yml"
 
-  echo "=== [2/5] Preparing Merchant & Demo Buyer FNN directories ==="
-  prepare_node_dir "Cartly-Merchant-FNN" "${FNN_DIR}/merchant" "${FNN_DIR}/testnet-base.yml"
-  prepare_node_dir "Cartly-Demo-Buyer-FNN" "${FNN_DIR}/buyer" "${FNN_DIR}/testnet-base.yml"
+  echo "=== [2/5] Preparing Merchant (${MERCHANT_IP}) & Demo Buyer (${BUYER_IP}) FNN directories ==="
+  ensure_fnn_network
+  prepare_node_dir "Cartly-Merchant-FNN" "${FNN_DIR}/merchant" "${FNN_DIR}/testnet-base.yml" "$MERCHANT_IP"
+  prepare_node_dir "Cartly-Demo-Buyer-FNN" "${FNN_DIR}/buyer" "${FNN_DIR}/testnet-base.yml" "$BUYER_IP"
 
-  echo "=== [3/5] Starting both FNN containers on Cartly Docker network ==="
-  local net
-  net="$(detect_cartly_network)"
-  echo "Using Docker network: ${net}"
-  start_fnn_container "$MERCHANT_CONTAINER" "${FNN_DIR}/merchant" "$MERCHANT_RPC_HOST_PORT" "$MERCHANT_P2P_HOST_PORT" "$net" "$FIBER_SECRET_KEY_PASSWORD"
-  start_fnn_container "$BUYER_CONTAINER" "${FNN_DIR}/buyer" "$BUYER_RPC_HOST_PORT" "$BUYER_P2P_HOST_PORT" "$net" "$FIBER_SECRET_KEY_PASSWORD"
+  echo "=== [3/5] Starting both FNN containers on private Docker subnet ${FNN_SUBNET} ==="
+  start_fnn_container "$MERCHANT_CONTAINER" "${FNN_DIR}/merchant" "$MERCHANT_IP" "$MERCHANT_P2P_HOST_PORT" "$FIBER_SECRET_KEY_PASSWORD"
+  start_fnn_container "$BUYER_CONTAINER" "${FNN_DIR}/buyer" "$BUYER_IP" "$BUYER_P2P_HOST_PORT" "$FIBER_SECRET_KEY_PASSWORD"
 
-  wait_node_rpc "Merchant FNN" "$MERCHANT_RPC_HOST_PORT" || sudo docker logs --tail 30 "$MERCHANT_CONTAINER"
-  wait_node_rpc "Demo Buyer FNN" "$BUYER_RPC_HOST_PORT" || sudo docker logs --tail 30 "$BUYER_CONTAINER"
+  wait_node_rpc "Merchant FNN" "$MERCHANT_IP" || sudo docker logs --tail 30 "$MERCHANT_CONTAINER"
+  wait_node_rpc "Demo Buyer FNN" "$BUYER_IP" || sudo docker logs --tail 30 "$BUYER_CONTAINER"
 
-  echo "=== [4/5] Wiring Cartly .env to live FNN containers & restarting cartly-web ==="
+  echo "=== [4/5] Wiring Cartly .env to live FNN containers & restarting web service ==="
   if [ -f "${APP_DIR}/.env" ]; then
-    sed -i "s|^MERCHANT_FNN_RPC_URL=.*|MERCHANT_FNN_RPC_URL=http://${MERCHANT_CONTAINER}:8227|" "${APP_DIR}/.env"
-    sed -i "s|^DEMO_BUYER_FNN_RPC_URL=.*|DEMO_BUYER_FNN_RPC_URL=http://${BUYER_CONTAINER}:8227|" "${APP_DIR}/.env"
-    (cd "$APP_DIR" && sudo docker compose --env-file .env -f deploy/docker-compose.vps.yml up -d cartly-web)
+    sed -i "s|^MERCHANT_FNN_RPC_URL=.*|MERCHANT_FNN_RPC_URL=http://${MERCHANT_IP}:8227|" "${APP_DIR}/.env"
+    sed -i "s|^DEMO_BUYER_FNN_RPC_URL=.*|DEMO_BUYER_FNN_RPC_URL=http://${BUYER_IP}:8227|" "${APP_DIR}/.env"
+    (cd "$APP_DIR" && sudo docker compose --env-file .env -f deploy/docker-compose.vps.yml up -d web)
   fi
+  attach_web_to_fnn_net
 
   echo ""
   echo "=== [5/5] Fund both Pudge Testnet addresses at https://faucet.nervos.org/ ==="
@@ -226,8 +230,8 @@ cmd_init() {
 }
 
 cmd_addresses() {
-  print_node_address "Merchant FNN" "$MERCHANT_RPC_HOST_PORT" || true
-  print_node_address "Demo Buyer FNN" "$BUYER_RPC_HOST_PORT" || true
+  print_node_address "Merchant FNN" "$MERCHANT_IP" || true
+  print_node_address "Demo Buyer FNN" "$BUYER_IP" || true
 }
 
 cmd_open_channel() {
@@ -235,10 +239,9 @@ cmd_open_channel() {
   local shannons_hex
   shannons_hex="$(python3 -c "print(hex(int(${ckb_amount}) * 100_000_000))")"
 
-  echo "=== Reading Merchant FNN pubkey & container IP ==="
-  local m_info m_ip m_pubkey m_peer_id
-  m_info="$(rpc_call "$MERCHANT_RPC_HOST_PORT" "node_info" "[]")"
-  m_ip="$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$MERCHANT_CONTAINER")"
+  echo "=== Reading Merchant FNN pubkey & peer_id ==="
+  local m_info m_pubkey m_peer_id
+  m_info="$(rpc_call "$MERCHANT_IP" "node_info" "[]")"
 
   read -r m_pubkey m_peer_id < <(python3 - "$m_info" << 'PYEOF'
 import json, sys
@@ -258,21 +261,21 @@ PYEOF
     exit 1
   fi
 
-  local m_addr="/ip4/${m_ip}/tcp/8228/p2p/${m_peer_id}"
+  local m_addr="/ip4/${MERCHANT_IP}/tcp/8228/p2p/${m_peer_id}"
   echo "Connecting Demo Buyer FNN -> ${m_addr}..."
-  rpc_call "$BUYER_RPC_HOST_PORT" "connect_peer" "[{\"address\":\"${m_addr}\"}]"
+  rpc_call "$BUYER_IP" "connect_peer" "[{\"address\":\"${m_addr}\"}]"
   echo ""
 
   echo "Opening ${ckb_amount} CKB (${shannons_hex} shannons) channel to pubkey ${m_pubkey}..."
   local open_res
-  open_res="$(rpc_call "$BUYER_RPC_HOST_PORT" "open_channel" "[{\"pubkey\":\"${m_pubkey}\",\"funding_amount\":\"${shannons_hex}\",\"public\":true}]")"
+  open_res="$(rpc_call "$BUYER_IP" "open_channel" "[{\"pubkey\":\"${m_pubkey}\",\"funding_amount\":\"${shannons_hex}\",\"public\":true}]")"
   echo "$open_res"
 
   echo ""
   echo "Polling channel status (Pudge confirmation takes ~15-30s)..."
   for i in $(seq 1 20); do
     local chans
-    chans="$(rpc_call "$BUYER_RPC_HOST_PORT" "list_channels" "[{\"pubkey\":\"${m_pubkey}\"}]")"
+    chans="$(rpc_call "$BUYER_IP" "list_channels" "[{\"pubkey\":\"${m_pubkey}\"}]")"
     echo "  [${i}/20] $(echo "$chans" | python3 -c "import sys,json; cs=(json.load(sys.stdin).get('result') or {}).get('channels') or []; print([(c.get('channel_id','')[:12], (c.get('state') or {}).get('state_name')) for c in cs])")"
     if echo "$chans" | grep -qi "CHANNEL_READY\|ChannelReady"; then
       echo ""
@@ -292,7 +295,7 @@ cmd_status() {
   cmd_addresses
   echo ""
   echo "=== Merchant Channels ==="
-  rpc_call "$MERCHANT_RPC_HOST_PORT" "list_channels" "[{}]" 2>/dev/null || echo "  Merchant FNN unreachable"
+  rpc_call "$MERCHANT_IP" "list_channels" "[{}]" 2>/dev/null || echo "  Merchant FNN unreachable"
   echo ""
   echo "=== Cartly /api/fiber/health ==="
   curl -sS "http://127.0.0.1:${CARTLY_WEB_PORT:-34180}/api/fiber/health" 2>/dev/null && echo "" || echo "  Cartly web unreachable"
@@ -314,8 +317,9 @@ cmd_logs() {
 
 cmd_restart() {
   sudo docker restart "$MERCHANT_CONTAINER" "$BUYER_CONTAINER"
-  wait_node_rpc "Merchant FNN" "$MERCHANT_RPC_HOST_PORT"
-  wait_node_rpc "Demo Buyer FNN" "$BUYER_RPC_HOST_PORT"
+  attach_web_to_fnn_net
+  wait_node_rpc "Merchant FNN" "$MERCHANT_IP"
+  wait_node_rpc "Demo Buyer FNN" "$BUYER_IP"
 }
 
 cmd_down() {
