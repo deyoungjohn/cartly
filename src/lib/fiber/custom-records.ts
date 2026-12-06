@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 
 export const CARTLY_CUSTOM_RECORD_KEYS = {
-  ORDER_ID: "1001",
-  PRODUCT_TYPE: "1002",
-  COMMITMENT: "1003",
+  ORDER_ID: "0x3e9",
+  PRODUCT_TYPE: "0x3ea",
+  COMMITMENT: "0x3eb",
 } as const;
 
 export type CartlyProductType = "DIGITAL" | "PHYSICAL";
@@ -80,9 +80,9 @@ export function decodeCartlyCustomRecords(
   records: Record<string, string> | null | undefined
 ): CartlyCustomRecordInput | null {
   if (!records) return null;
-  const orderIdHex = records[CARTLY_CUSTOM_RECORD_KEYS.ORDER_ID];
-  const productTypeHex = records[CARTLY_CUSTOM_RECORD_KEYS.PRODUCT_TYPE];
-  const commitmentHex = records[CARTLY_CUSTOM_RECORD_KEYS.COMMITMENT];
+  const orderIdHex = records[CARTLY_CUSTOM_RECORD_KEYS.ORDER_ID] ?? records["1001"];
+  const productTypeHex = records[CARTLY_CUSTOM_RECORD_KEYS.PRODUCT_TYPE] ?? records["1002"];
+  const commitmentHex = records[CARTLY_CUSTOM_RECORD_KEYS.COMMITMENT] ?? records["1003"];
 
   if (!orderIdHex || !productTypeHex || !commitmentHex) {
     return null;
