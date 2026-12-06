@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isValidIdempotencyKey } from "@/lib/checkout/state";
-import { createDemoBuyerFiberClient } from "@/lib/fiber/client";
+import { createDemoBuyerFiberClient, FiberRpcError } from "@/lib/fiber/client";
 
 export const runtime = "nodejs";
 
@@ -132,8 +132,14 @@ export async function POST(req: NextRequest) {
           idempotencyReused: false,
           stage: payRes.status === "Success" ? "detected" : "sent",
         });
-      } catch {
-        // Fall through to simulated demo settlement when FNN node is unreachable
+      } catch (err) {
+        if (err instanceof FiberRpcError) {
+          return NextResponse.json(
+            { error: err.message, fiberError: err.message },
+            { status: 502 }
+          );
+        }
+        // Only fall through to simulated settlement when FNN daemon is unreachable
       }
     }
 
