@@ -36,6 +36,8 @@ services:
       FIBER_CURRENCY: ${FIBER_CURRENCY:-Fibt}
       FIBER_RUSD_UDT_TYPE_SCRIPT_JSON: ${FIBER_RUSD_UDT_TYPE_SCRIPT_JSON:-}
       BLOB_STORAGE_DRIVER: local
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Cartly <receipts@cartly.incepture.dev>}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
