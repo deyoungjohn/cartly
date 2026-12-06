@@ -79,7 +79,7 @@ DIG_PROD="$(curl -sS -b "$COOKIE_JAR" -X POST "$BASE_URL/api/products" \
   -F "title=E2E Digital Guide ${RAND}" \
   -F "description=Encrypted Fiber digital download test" \
   -F "priceDisplay=1.50" \
-  -F "asset=RUSD" \
+  -F "asset=CKB" \
   -F "file=@${TMP_FILE};filename=guide.txt;type=text/plain")"
 rm -f "$TMP_FILE"
 DIG_SLUG="$(echo "$DIG_PROD" | python3 -c "import sys,json; print(json.load(sys.stdin)['product']['slug'])")"
@@ -87,7 +87,7 @@ check "DIGITAL product created with product-name slug ($DIG_SLUG)" 'echo "$DIG_S
 
 PHY_PROD="$(curl -sS -b "$COOKIE_JAR" -X POST "$BASE_URL/api/products" \
   -H "Content-Type: application/json" \
-  -d "{\"type\":\"PHYSICAL\",\"title\":\"E2E Studio Tee ${RAND}\",\"description\":\"Physical shipping test\",\"priceDisplay\":\"12.00\",\"asset\":\"RUSD\",\"stockCount\":10}")"
+  -d "{\"type\":\"PHYSICAL\",\"title\":\"E2E Studio Tee ${RAND}\",\"description\":\"Physical shipping test\",\"priceDisplay\":\"2.00\",\"asset\":\"CKB\",\"stockCount\":10}")"
 PHY_SLUG="$(echo "$PHY_PROD" | python3 -c "import sys,json; print(json.load(sys.stdin)['product']['slug'])")"
 check "PHYSICAL product created with product-name slug ($PHY_SLUG)" 'echo "$PHY_SLUG" | grep -q "e2e-studio-tee"'
 
@@ -119,7 +119,14 @@ PAY2="$(curl -sS -X POST "$BASE_URL/api/demo-wallet/pay" \
 check "Demo wallet pay succeeded" 'echo "$PAY1" | grep -q "$DIG_ORDER_ID"'
 check "Retry with same Idempotency-Key reused safely" 'echo "$PAY2" | grep -q "\"idempotencyReused\":true"'
 
-DIG_STATUS="$(curl -sS "$BASE_URL/api/orders/${DIG_ORDER_ID}/status")"
+echo "  Pay1 response: $PAY1"
+DIG_STATUS=""
+for _ in $(seq 1 12); do
+  DIG_STATUS="$(curl -sS "$BASE_URL/api/orders/${DIG_ORDER_ID}/status")"
+  if echo "$DIG_STATUS" | grep -q '"status":"PAID"'; then break; fi
+  sleep 0.5
+done
+if ! echo "$DIG_STATUS" | grep -q '"status":"PAID"'; then echo "  RAW DIG_STATUS: $DIG_STATUS"; fi
 check "DIGITAL order settled PAID + digitalUnlock present" 'echo "$DIG_STATUS" | grep -q "\"status\":\"PAID\"" && echo "$DIG_STATUS" | grep -q "digitalUnlock"'
 
 echo "10. Checkout PHYSICAL with validated shipping -> pay -> mark shipped (triggers Shipping email)"
@@ -133,7 +140,13 @@ curl -sS -X POST "$BASE_URL/api/demo-wallet/pay" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: paykey_phy_${RAND}_001" \
   -d "{\"orderId\":\"${PHY_ORDER_ID}\"}" >/dev/null
-PHY_STATUS="$(curl -sS "$BASE_URL/api/orders/${PHY_ORDER_ID}/status")"
+PHY_STATUS=""
+for _ in $(seq 1 12); do
+  PHY_STATUS="$(curl -sS "$BASE_URL/api/orders/${PHY_ORDER_ID}/status")"
+  if echo "$PHY_STATUS" | grep -q '"status":"PAID"'; then break; fi
+  sleep 0.5
+done
+if ! echo "$PHY_STATUS" | grep -q '"status":"PAID"'; then echo "  RAW PHY_STATUS: $PHY_STATUS"; fi
 check "PHYSICAL order settled PAID" 'echo "$PHY_STATUS" | grep -q "\"status\":\"PAID\""'
 
 FULFILL="$(curl -sS -b "$COOKIE_JAR" -X POST "$BASE_URL/api/orders/${PHY_ORDER_ID}/fulfill" \
