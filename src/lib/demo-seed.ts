@@ -14,8 +14,8 @@ export const DEMO_DIGITAL_SPEC = {
   slug: slugifyProductName("SEA Fintech UI Kit"),
   description:
     "Production-ready Figma + React checkout components built for Southeast Asian commerce. Encrypted with AES-256-GCM and unlocked atomically by your Fiber payment preimage.",
-  priceDisplay: "2.00",
-  asset: "RUSD" as const,
+  priceDisplay: "10.00",
+  asset: "CKB" as const,
   fileName: "sea-fintech-ui-kit-manifest.json",
   fileMimeType: "application/json",
 };
@@ -26,8 +26,8 @@ export const DEMO_PHYSICAL_SPEC = {
   slug: slugifyProductName("Heavyweight Studio Tee"),
   description:
     "280gsm combed cotton Nusantara Studio limited-edition tee. Collects shipping details, decrements stock atomically on Fiber settlement, and fires a signed order.paid webhook.",
-  priceDisplay: "15.00",
-  asset: "RUSD" as const,
+  priceDisplay: "25.00",
+  asset: "CKB" as const,
   stockCount: 50,
 };
 
@@ -97,6 +97,18 @@ export async function seedDemoStore() {
         collectShippingAddress: false,
       },
     });
+  } else if (digital.asset !== DEMO_DIGITAL_SPEC.asset || digital.priceDisplay !== DEMO_DIGITAL_SPEC.priceDisplay) {
+    digital = await db.product.update({
+      where: { id: digital.id },
+      data: {
+        priceDisplay: DEMO_DIGITAL_SPEC.priceDisplay,
+        priceAmount: decimalPriceToMinorUnits(
+          DEMO_DIGITAL_SPEC.priceDisplay,
+          DEMO_DIGITAL_SPEC.asset
+        ),
+        asset: DEMO_DIGITAL_SPEC.asset,
+      },
+    });
   }
 
   // 2. Seed PHYSICAL product
@@ -120,6 +132,18 @@ export async function seedDemoStore() {
         asset: DEMO_PHYSICAL_SPEC.asset,
         stockCount: DEMO_PHYSICAL_SPEC.stockCount,
         collectShippingAddress: true,
+      },
+    });
+  } else if (physical.asset !== DEMO_PHYSICAL_SPEC.asset || physical.priceDisplay !== DEMO_PHYSICAL_SPEC.priceDisplay) {
+    physical = await db.product.update({
+      where: { id: physical.id },
+      data: {
+        priceDisplay: DEMO_PHYSICAL_SPEC.priceDisplay,
+        priceAmount: decimalPriceToMinorUnits(
+          DEMO_PHYSICAL_SPEC.priceDisplay,
+          DEMO_PHYSICAL_SPEC.asset
+        ),
+        asset: DEMO_PHYSICAL_SPEC.asset,
       },
     });
   }

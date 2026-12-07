@@ -52,7 +52,7 @@ export function NewProductForm() {
   const [slugSuffix, setSlugSuffix] = useState("");
   const [description, setDescription] = useState("");
   const [priceDisplay, setPriceDisplay] = useState("2.00");
-  const [asset, setAsset] = useState<"RUSD" | "CKB">("RUSD");
+  const [asset, setAsset] = useState<"RUSD" | "CKB">("CKB");
   const [stockCount, setStockCount] = useState("25");
   const [file, setFile] = useState<File | null>(null);
   const [fileHashPreview, setFileHashPreview] = useState<string | null>(null);
