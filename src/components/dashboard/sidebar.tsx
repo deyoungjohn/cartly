@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "@/components/ui/icons";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, ThemeToggle } from "@/components/ui/primitives";
 import {
   WalletConnectModal,
@@ -159,25 +160,21 @@ function SidebarBody({
           <Icon name="search" className="size-[18px]" />
         </button>
       ) : (
-        <form
-          role="search"
-          onSubmit={handleSubmit}
-          className="flex h-10 items-center gap-2 rounded-[12px] bg-surface-2 px-3 text-muted transition-shadow focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent"
-        >
-          <Icon name="search" className="size-4 shrink-0" />
-          <input
+        <form role="search" onSubmit={handleSubmit} className="relative">
+          <FloatingLabelInput
+            id="sidebar-nav-search"
+            label="Search pages..."
+            aria-label="Search pages or payment ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search pages or payment..."
-            aria-label="Search pages or payment ID"
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-muted"
+            className="h-10 pr-8 text-[13px]"
           />
           {query ? (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="grid size-5 shrink-0 place-items-center rounded-full bg-line/70 text-muted hover:text-fg"
+              className="absolute right-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-line/70 text-muted hover:text-fg"
             >
               <Icon name="close" className="size-3" />
             </button>

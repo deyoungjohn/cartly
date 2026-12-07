@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
 
 interface NodeHealth {
@@ -241,44 +242,31 @@ export function SettingsView() {
           />
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-fg">
-                Merchant display name
-              </span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-              />
-            </label>
+            <FloatingLabelInput
+              id="settings-merchant-name"
+              label="Merchant display name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-fg">
-                Merchant Fiber node pubkey (optional)
-              </span>
-              <input
-                value={fiberNodePubkey}
-                onChange={(e) => setFiberNodePubkey(e.target.value)}
-                placeholder="0x02..."
-                className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-              />
-            </label>
+            <FloatingLabelInput
+              id="settings-fiber-pubkey"
+              label="Merchant Fiber node pubkey (optional)"
+              value={fiberNodePubkey}
+              onChange={(e) => setFiberNodePubkey(e.target.value)}
+              className="font-mono text-[13px]"
+            />
           </div>
 
           <div className="mt-4 flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-fg">
-                  Notification email (optional for wallet accounts)
-                </span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="founder@yourstore.com"
-                  className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                />
-              </label>
+              <FloatingLabelInput
+                id="settings-notification-email"
+                label="Notification email (optional)"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
 
               <div className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-3.5 py-2.5">
                 <div>
@@ -307,29 +295,21 @@ export function SettingsView() {
               </div>
             </div>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-fg">
-                Payout wallet address (required before creating products)
-              </span>
-              <input
-                value={walletAddress}
-                onChange={(e) => setWalletAddress(e.target.value)}
-                placeholder="ckt1... / ckb1... / Fiber pubkey / 0x..."
-                className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-              />
-            </label>
+            <FloatingLabelInput
+              id="settings-payout-wallet"
+              label="Payout wallet address (ckt1 / 0x / Fiber pubkey)"
+              value={walletAddress}
+              onChange={(e) => setWalletAddress(e.target.value)}
+              className="font-mono text-[13px]"
+            />
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-fg">
-                Webhook endpoint URL
-              </span>
-              <input
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://yourstore.com/api/webhooks/cartly"
-                className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-              />
-            </label>
+            <FloatingLabelInput
+              id="settings-webhook-url"
+              label="Webhook endpoint URL"
+              value={webhookUrl}
+              onChange={(e) => setWebhookUrl(e.target.value)}
+              className="font-mono text-[13px]"
+            />
 
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-fg">

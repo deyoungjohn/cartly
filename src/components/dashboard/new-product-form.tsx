@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
+import { MorphSelect } from "@/components/ui/morph-select";
 import { Card, Chip, IconBox } from "@/components/ui/primitives";
 
 type ProductTypeChoice = "DIGITAL" | "PHYSICAL" | null;
@@ -322,35 +324,20 @@ export function NewProductForm() {
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg">
-                      Product name
-                    </span>
-                    <input
-                      required
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder={
-                        productType === "DIGITAL"
-                          ? "SEA Fintech UI Kit"
-                          : "Heavyweight Studio Tee"
-                      }
-                      className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                    />
-                  </label>
+                  <FloatingLabelInput
+                    id="product-title"
+                    label="Product name"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
 
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg">
-                      Optional slug suffix{" "}
-                      <span className="text-muted">(slug always includes name)</span>
-                    </span>
-                    <input
-                      value={slugSuffix}
-                      onChange={(e) => setSlugSuffix(e.target.value)}
-                      placeholder="e.g. v2 or 2026"
-                      className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                    />
-                  </label>
+                  <FloatingLabelInput
+                    id="product-slug-suffix"
+                    label="Optional slug suffix (e.g. v2)"
+                    value={slugSuffix}
+                    onChange={(e) => setSlugSuffix(e.target.value)}
+                  />
                 </div>
 
                 <div className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
@@ -375,30 +362,34 @@ export function NewProductForm() {
                 </label>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg">Price</span>
-                    <input
-                      required
-                      value={priceDisplay}
-                      onChange={(e) => setPriceDisplay(e.target.value)}
-                      placeholder="2.00"
-                      className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                    />
-                  </label>
+                  <FloatingLabelInput
+                    id="product-price"
+                    label="Price"
+                    required
+                    value={priceDisplay}
+                    onChange={(e) => setPriceDisplay(e.target.value)}
+                    className="font-mono"
+                  />
 
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[13px] font-medium text-fg">
-                      Fiber settlement asset
-                    </span>
-                    <select
-                      value={asset}
-                      onChange={(e) => setAsset(e.target.value as "RUSD" | "CKB")}
-                      className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                    >
-                      <option value="RUSD">RUSD (Stablecoin on Fiber)</option>
-                      <option value="CKB">CKB (Native on Fiber)</option>
-                    </select>
-                  </label>
+                  <MorphSelect
+                    id="product-asset"
+                    label="Fiber settlement asset"
+                    value={asset}
+                    onChange={(v) => setAsset(v as "RUSD" | "CKB")}
+                    options={[
+                      {
+                        value: "CKB",
+                        label: "CKB (Native on Fiber)",
+                        description: "Live Pudge testnet channel ready",
+                        badge: "Live",
+                      },
+                      {
+                        value: "RUSD",
+                        label: "RUSD (Stablecoin on Fiber)",
+                        description: "RGB++ USD stablecoin over UDT channel",
+                      },
+                    ]}
+                  />
                 </div>
 
                 {productType === "DIGITAL" ? (
@@ -426,19 +417,16 @@ export function NewProductForm() {
                   </div>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1.5">
-                      <span className="text-[13px] font-medium text-fg">
-                        Initial inventory (stock count)
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={stockCount}
-                        onChange={(e) => setStockCount(e.target.value)}
-                        className="h-10 rounded-control border border-line bg-bg/60 px-3 font-mono text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-                      />
-                    </label>
+                    <FloatingLabelInput
+                      id="product-stock-count"
+                      label="Initial inventory (stock count)"
+                      type="number"
+                      min={1}
+                      required
+                      value={stockCount}
+                      onChange={(e) => setStockCount(e.target.value)}
+                      className="font-mono"
+                    />
                     <div className="flex items-end">
                       <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
                         Shipping name, email, and address are automatically

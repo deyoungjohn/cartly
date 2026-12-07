@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { decodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
+import { CopyableHash } from "@/components/receipt/copyable-hash";
 import { Card, CartlyLogo, Chip } from "@/components/ui/primitives";
 
 export const dynamic = "force-dynamic";
@@ -85,19 +86,19 @@ export default async function PublicReceiptPage({
                 {order.fulfillmentStatus.replace(/_/g, " ")}
               </dd>
             </div>
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+            <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <dt className="text-muted">Fiber Payment Hash</dt>
-              <dd className="break-all font-mono text-[12px] text-fg">
-                {order.paymentHash}
+              <dd>
+                <CopyableHash value={order.paymentHash} />
               </dd>
             </div>
             {decodedRecords ? (
-              <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between">
+              <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <dt className="text-muted">
                   Fiber custom_records Commitment (SHA-256)
                 </dt>
-                <dd className="break-all font-mono text-[12px] text-crypto-accent">
-                  {decodedRecords.commitment}
+                <dd>
+                  <CopyableHash value={decodedRecords.commitment} tone="teal" />
                 </dd>
               </div>
             ) : null}
@@ -109,7 +110,7 @@ export default async function PublicReceiptPage({
             </div>
           </dl>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
               href={`/pay/${order.product.slug}`}
               className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"

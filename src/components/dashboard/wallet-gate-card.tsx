@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/ui/icons";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Card } from "@/components/ui/primitives";
 
 export function PayoutWalletGate({
@@ -105,13 +106,14 @@ export function PayoutWalletGate({
         </div>
 
         <form onSubmit={handleManual} className="space-y-3">
-          <input
+          <FloatingLabelInput
+            id="wallet-gate-address"
+            label="Payout address (ckt1 / ckb1 / Fiber pubkey / 0x)"
             type="text"
             required
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq..."
-            className="h-11 w-full rounded-xl border border-line bg-surface-2/50 px-3.5 font-mono text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
+            className="font-mono text-[12px]"
           />
           <button
             type="submit"
