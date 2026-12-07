@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckoutStatusTrack } from "@/components/checkout/status-track";
 import { Icon } from "@/components/ui/icons";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, Chip } from "@/components/ui/primitives";
 import {
   buildCheckoutTrack,
@@ -457,32 +458,32 @@ export function HostedCheckout({
       {/* Top Signal Vermilion (#f04e13) Accent Band — ported from Solverr BandLayout */}
       <div className="bg-accent px-4 pt-6 pb-20 text-white sm:pt-8 sm:pb-24">
         <div className="mx-auto flex max-w-[600px] flex-col items-center">
-          {/* Two-tone Merchant + Amount Card */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] shadow-[0_20px_40px_-22px_rgba(0,0,0,0.45)]">
-            <div className="flex min-w-0 items-center gap-3 bg-black/15 px-4 py-4 sm:px-5">
-              <CartlyLogo className="size-9 shrink-0 ring-2 ring-white/25 rounded-[10px]" />
+          {/* Two-tone High-Contrast Merchant + Amount Card */}
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-white/25 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.5)]">
+            <div className="flex min-w-0 items-center gap-3.5 bg-[#ffffff] px-4 py-4 text-[#1c1917] sm:px-5">
+              <CartlyLogo className="size-10 shrink-0 rounded-[11px] shadow-sm" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate font-heading text-[16px] font-semibold tracking-tight text-white sm:text-[18px]">
+                  <h1 className="truncate font-heading text-[16px] font-bold tracking-tight text-[#1c1917] sm:text-[18px]">
                     {product.merchantName}
                   </h1>
-                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  <span className="rounded-full bg-[#fff1eb] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#d4400b]">
                     {product.type}
                   </span>
                 </div>
-                <p className="truncate text-[13px] text-white/80">
+                <p className="mt-0.5 truncate text-[13px] font-medium text-[#57534e]">
                   {product.title}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col items-end justify-center bg-surface px-4 py-3.5 text-fg sm:px-6">
-              <span className="text-[12px] font-medium text-muted">
+            <div className="flex flex-col items-end justify-center bg-[#181615] px-4 py-3.5 text-[#faf8f5] sm:px-6">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#b8b0a6]">
                 Amount due
               </span>
-              <p className="font-heading text-2xl font-semibold leading-none tracking-tight tabular-nums sm:text-[32px]">
+              <p className="mt-0.5 font-heading text-2xl font-bold leading-none tracking-tight tabular-nums text-[#faf8f5] sm:text-[30px]">
                 {product.priceDisplay}
-                <span className="ml-1 text-[0.45em] font-semibold text-muted">
+                <span className="ml-1 text-[0.45em] font-semibold text-[#ff6b35]">
                   {product.asset}
                 </span>
               </p>
@@ -539,30 +540,26 @@ export function HostedCheckout({
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-muted">
-                    Full name <span className="text-accent">*</span>
-                  </span>
-                  <input
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <FloatingLabelInput
+                    id="checkout-buyer-name"
+                    label="Full name"
                     required
                     value={buyerName}
                     onChange={(e) => {
                       setBuyerName(e.target.value);
                       setFieldErrors((f) => ({ ...f, buyerName: "" }));
                     }}
-                    placeholder="Budi Santoso"
-                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                   />
                   {fieldErrors.buyerName ? (
                     <span className="text-[11px] text-danger">{fieldErrors.buyerName}</span>
                   ) : null}
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-muted">
-                    Email for receipt <span className="text-accent">*</span>
-                  </span>
-                  <input
+                </div>
+                <div className="flex flex-col gap-1">
+                  <FloatingLabelInput
+                    id="checkout-buyer-email"
+                    label="Email for receipt"
                     type="email"
                     required
                     value={buyerEmail}
@@ -570,90 +567,77 @@ export function HostedCheckout({
                       setBuyerEmail(e.target.value);
                       setFieldErrors((f) => ({ ...f, buyerEmail: "" }));
                     }}
-                    placeholder="budi@example.com"
-                    className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                   />
                   {fieldErrors.buyerEmail ? (
                     <span className="text-[11px] text-danger">{fieldErrors.buyerEmail}</span>
                   ) : null}
-                </label>
+                </div>
               </div>
 
               {product.type === "PHYSICAL" ? (
                 <>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-[12px] font-medium text-muted">
-                      Street address <span className="text-accent">*</span>
-                    </span>
-                    <input
+                  <div className="flex flex-col gap-1">
+                    <FloatingLabelInput
+                      id="checkout-line1"
+                      label="Street address"
                       required
                       value={line1}
                       onChange={(e) => {
                         setLine1(e.target.value);
                         setFieldErrors((f) => ({ ...f, line1: "" }));
                       }}
-                      placeholder="Jl. Jenderal Sudirman No. 45"
-                      className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                     />
                     {fieldErrors.line1 ? (
                       <span className="text-[11px] text-danger">{fieldErrors.line1}</span>
                     ) : null}
-                  </label>
+                  </div>
 
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-medium text-muted">
-                        City <span className="text-accent">*</span>
-                      </span>
-                      <input
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="flex flex-col gap-1">
+                      <FloatingLabelInput
+                        id="checkout-city"
+                        label="City"
                         required
                         value={city}
                         onChange={(e) => {
                           setCity(e.target.value);
                           setFieldErrors((f) => ({ ...f, city: "" }));
                         }}
-                        placeholder="Jakarta"
-                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                       />
                       {fieldErrors.city ? (
                         <span className="text-[11px] text-danger">{fieldErrors.city}</span>
                       ) : null}
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-medium text-muted">
-                        Postal code <span className="text-accent">*</span>
-                      </span>
-                      <input
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <FloatingLabelInput
+                        id="checkout-postal"
+                        label="Postal code"
                         required
                         value={postalCode}
                         onChange={(e) => {
                           setPostalCode(e.target.value);
                           setFieldErrors((f) => ({ ...f, postalCode: "" }));
                         }}
-                        placeholder="12190"
-                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                       />
                       {fieldErrors.postalCode ? (
                         <span className="text-[11px] text-danger">{fieldErrors.postalCode}</span>
                       ) : null}
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-medium text-muted">
-                        Country <span className="text-accent">*</span>
-                      </span>
-                      <input
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <FloatingLabelInput
+                        id="checkout-country"
+                        label="Country"
                         required
                         value={country}
                         onChange={(e) => {
                           setCountry(e.target.value);
                           setFieldErrors((f) => ({ ...f, country: "" }));
                         }}
-                        className="h-10 rounded-control border border-line bg-bg/60 px-3 text-[14px] text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                       />
                       {fieldErrors.country ? (
                         <span className="text-[11px] text-danger">{fieldErrors.country}</span>
                       ) : null}
-                    </label>
+                    </div>
                   </div>
                 </>
               ) : null}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
 
 export interface MerchantSessionSummary {
@@ -107,6 +108,10 @@ export function WalletConnectModal({
 
   async function handleBrowserWallet(bindToCurrent = false) {
     setError(null);
+    if (!bindToCurrent && storeName.trim().length < 2) {
+      setError("Please enter your business name (at least 2 characters) before connecting your wallet.");
+      return;
+    }
     setBusy(true);
     try {
       if (typeof window === "undefined" || !window.ethereum) {
@@ -145,6 +150,10 @@ export function WalletConnectModal({
   async function handleManualSubmit(e: React.FormEvent, bindToCurrent = false) {
     e.preventDefault();
     setError(null);
+    if (!bindToCurrent && storeName.trim().length < 2) {
+      setError("Please enter your business name (at least 2 characters) before continuing.");
+      return;
+    }
     setBusy(true);
     try {
       await completeWalletLogin(manualAddress.trim(), bindToCurrent);
@@ -199,7 +208,7 @@ export function WalletConnectModal({
               {session.authenticated
                 ? needsPayoutWallet
                   ? "Add a wallet address to receive non-custodial Fiber payments before creating your first product."
-                  : "Your products, payment links, orders, emails, and webhooks are isolated to this store."
+                  : "Your products, payment links, orders, and customer receipts are isolated to this store."
                 : "Create your own merchant store with email or connect a wallet directly."}
             </p>
           </div>
@@ -249,13 +258,14 @@ export function WalletConnectModal({
                   onSubmit={(e) => handleManualSubmit(e, true)}
                   className="space-y-2.5"
                 >
-                  <input
+                  <FloatingLabelInput
+                    id="modal-link-wallet"
+                    label="CKB, Fiber pubkey, or 0x address"
                     type="text"
                     required
                     value={manualAddress}
                     onChange={(e) => setManualAddress(e.target.value)}
-                    placeholder="ckt1... / ckb1... / Fiber pubkey / 0x..."
-                    className="h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 font-mono text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
+                    className="font-mono text-[12px]"
                   />
                   <button
                     type="submit"
@@ -337,62 +347,35 @@ export function WalletConnectModal({
             {authTab === "email" ? (
               <form onSubmit={handleEmailSubmit} className="space-y-3">
                 {emailMode === "signup" ? (
-                  <div>
-                    <label
-                      htmlFor="cartly-signup-name"
-                      className="block text-[12px] font-medium text-muted"
-                    >
-                      Store Name
-                    </label>
-                    <input
-                      id="cartly-signup-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      value={storeName}
-                      onChange={(e) => setStoreName(e.target.value)}
-                      placeholder="e.g. Acme Studio"
-                      className="mt-1 h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
-                    />
-                  </div>
+                  <FloatingLabelInput
+                    id="cartly-signup-name"
+                    label="Store Name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                  />
                 ) : null}
 
-                <div>
-                  <label
-                    htmlFor="cartly-auth-email"
-                    className="block text-[12px] font-medium text-muted"
-                  >
-                    Email Address
-                  </label>
-                  <input
-                    id="cartly-auth-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="founder@mystore.com"
-                    className="mt-1 h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
-                  />
-                </div>
+                <FloatingLabelInput
+                  id="cartly-auth-email"
+                  label="Email Address"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
 
-                <div>
-                  <label
-                    htmlFor="cartly-auth-password"
-                    className="block text-[12px] font-medium text-muted"
-                  >
-                    Password {emailMode === "signup" ? "(min 8 characters)" : ""}
-                  </label>
-                  <input
-                    id="cartly-auth-password"
-                    type="password"
-                    required
-                    minLength={emailMode === "signup" ? 8 : 1}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="mt-1 h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
-                  />
-                </div>
+                <FloatingLabelInput
+                  id="cartly-auth-password"
+                  label={emailMode === "signup" ? "Password (min 8 chars)" : "Password"}
+                  type="password"
+                  required
+                  minLength={emailMode === "signup" ? 8 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
 
                 <button
                   type="submit"
@@ -442,22 +425,15 @@ export function WalletConnectModal({
               </form>
             ) : (
               <div className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="cartly-store-name"
-                    className="block text-[12px] font-medium text-muted"
-                  >
-                    Store Name (optional)
-                  </label>
-                  <input
-                    id="cartly-store-name"
-                    type="text"
-                    value={storeName}
-                    onChange={(e) => setStoreName(e.target.value)}
-                    placeholder="e.g. Acme Digital Goods"
-                    className="mt-1.5 h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 text-[13px] text-fg outline-none focus:border-accent focus:bg-surface"
-                  />
-                </div>
+                <FloatingLabelInput
+                  id="cartly-store-name"
+                  label="Business / Store Name"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={storeName}
+                  onChange={(e) => setStoreName(e.target.value)}
+                />
 
                 <button
                   type="button"
@@ -481,23 +457,15 @@ export function WalletConnectModal({
                   onSubmit={(e) => handleManualSubmit(e, false)}
                   className="space-y-3"
                 >
-                  <div>
-                    <label
-                      htmlFor="cartly-wallet-address"
-                      className="block text-[12px] font-medium text-muted"
-                    >
-                      CKB Address (ckt1... / ckb1...), Fiber Pubkey, or 0x...
-                    </label>
-                    <input
-                      id="cartly-wallet-address"
-                      type="text"
-                      required
-                      value={manualAddress}
-                      onChange={(e) => setManualAddress(e.target.value)}
-                      placeholder="ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsq..."
-                      className="mt-1.5 h-10 w-full rounded-xl border border-line bg-surface-2/50 px-3 font-mono text-[12px] text-fg outline-none focus:border-accent focus:bg-surface"
-                    />
-                  </div>
+                  <FloatingLabelInput
+                    id="cartly-wallet-address"
+                    label="CKB, Fiber pubkey, or 0x address"
+                    type="text"
+                    required
+                    value={manualAddress}
+                    onChange={(e) => setManualAddress(e.target.value)}
+                    className="font-mono text-[12px]"
+                  />
                   <button
                     type="submit"
                     disabled={busy || !manualAddress.trim()}
