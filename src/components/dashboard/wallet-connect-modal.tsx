@@ -108,6 +108,10 @@ export function WalletConnectModal({
 
   async function handleBrowserWallet(bindToCurrent = false) {
     setError(null);
+    if (!bindToCurrent && storeName.trim().length < 2) {
+      setError("Please enter your business name (at least 2 characters) before connecting your wallet.");
+      return;
+    }
     setBusy(true);
     try {
       if (typeof window === "undefined" || !window.ethereum) {
@@ -146,6 +150,10 @@ export function WalletConnectModal({
   async function handleManualSubmit(e: React.FormEvent, bindToCurrent = false) {
     e.preventDefault();
     setError(null);
+    if (!bindToCurrent && storeName.trim().length < 2) {
+      setError("Please enter your business name (at least 2 characters) before continuing.");
+      return;
+    }
     setBusy(true);
     try {
       await completeWalletLogin(manualAddress.trim(), bindToCurrent);
@@ -200,7 +208,7 @@ export function WalletConnectModal({
               {session.authenticated
                 ? needsPayoutWallet
                   ? "Add a wallet address to receive non-custodial Fiber payments before creating your first product."
-                  : "Your products, payment links, orders, emails, and webhooks are isolated to this store."
+                  : "Your products, payment links, orders, and customer receipts are isolated to this store."
                 : "Create your own merchant store with email or connect a wallet directly."}
             </p>
           </div>
@@ -419,8 +427,10 @@ export function WalletConnectModal({
               <div className="space-y-4">
                 <FloatingLabelInput
                   id="cartly-store-name"
-                  label="Store Name (optional)"
+                  label="Business / Store Name"
                   type="text"
+                  required
+                  minLength={2}
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
                 />

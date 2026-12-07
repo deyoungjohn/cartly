@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
@@ -61,6 +61,27 @@ export function NewProductForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedProductResult | null>(null);
+
+  const hasUnsavedDraft =
+    !created &&
+    !submitting &&
+    Boolean(
+      productType ||
+        title.trim() ||
+        description.trim() ||
+        slugSuffix.trim() ||
+        file
+    );
+
+  useEffect(() => {
+    if (!hasUnsavedDraft) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedDraft]);
   const [copied, setCopied] = useState(false);
 
   const computedSlug = useMemo(

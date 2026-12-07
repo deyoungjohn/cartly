@@ -20,8 +20,8 @@ interface NavItem {
 
 const MAIN_NAV: NavItem[] = [
   { label: "Overview", href: "/app/overview", icon: "overview", matchPrefix: "/app/overview" },
-  { label: "Payments", href: "/app/payments", icon: "payments", matchPrefix: "/app/payments" },
   { label: "Products", href: "/app/products", icon: "links", matchPrefix: "/app/products" },
+  { label: "Payments", href: "/app/payments", icon: "payments", matchPrefix: "/app/payments" },
   { label: "Payouts", href: "/app/payouts", icon: "payouts", matchPrefix: "/app/payouts" },
 ];
 

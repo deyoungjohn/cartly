@@ -70,9 +70,19 @@ export async function POST(request: Request) {
         },
       });
     } else {
+      const existingWalletMerchant = await db.merchant.findUnique({
+        where: { walletAddress: normalized },
+      });
+      const trimmedStoreName = parsed.data.storeName?.trim() ?? "";
+      if (!existingWalletMerchant && trimmedStoreName.length < 2) {
+        return NextResponse.json(
+          { error: "Please enter your business name (at least 2 characters) to create your store." },
+          { status: 400 }
+        );
+      }
       merchant = await findOrCreateWalletMerchant({
         walletAddress: normalized,
-        storeName: parsed.data.storeName,
+        storeName: trimmedStoreName || undefined,
       });
     }
 
