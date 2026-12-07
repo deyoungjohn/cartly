@@ -18,7 +18,9 @@ describe("Demo store seed specifications", () => {
     ).toBe(true);
   });
 
-  it("defines valid positive RUSD prices and stock", () => {
+  it("defines valid positive CKB prices and stock for live testnet demo", () => {
+    expect(DEMO_DIGITAL_SPEC.asset).toBe("CKB");
+    expect(DEMO_PHYSICAL_SPEC.asset).toBe("CKB");
     expect(
       BigInt(
         decimalPriceToMinorUnits(
