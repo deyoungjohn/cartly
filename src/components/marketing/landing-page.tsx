@@ -649,7 +649,7 @@ export function LandingPage() {
             <Link href="/app/products/new" className="hover:text-fg">
               New Product
             </Link>
-            <Link href="/app/payments" className="hover:text-fg">
+            <Link href="/app/sales" className="hover:text-fg">
               Payments
             </Link>
             <Link href="/app/payouts" className="hover:text-fg">

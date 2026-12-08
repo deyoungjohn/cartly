@@ -156,7 +156,7 @@ export default async function PublicReceiptPage({
             />
             {isProductOwner ? (
               <Link
-                href="/app/payments"
+                href="/app/sales"
                 className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"
               >
                 Merchant dashboard
