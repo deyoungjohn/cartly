@@ -19,7 +19,7 @@ export default async function PayProductPage({
     include: { merchant: { select: { name: true, slug: true } } },
   });
 
-  if (!product || !product.active) {
+  if (!product) {
     notFound();
   }
 
@@ -40,6 +40,7 @@ export default async function PayProductPage({
         stockCount: product.stockCount,
         merchantName: product.merchant.name,
         isDemoProduct: product.merchant.slug === "nusantara-studio",
+        active: product.active,
       }}
     />
   );

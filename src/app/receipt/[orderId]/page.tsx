@@ -2,10 +2,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { decodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
+import { getActiveMerchant } from "@/lib/merchant-session";
 import { CopyableHash } from "@/components/receipt/copyable-hash";
+import { DownloadPdfButton } from "@/components/receipt/download-pdf-button";
 import { Card, CartlyLogo, Chip } from "@/components/ui/primitives";
 
 export const dynamic = "force-dynamic";
+
+function formatSettledTime(date: Date | null): string {
+  if (!date) return "Pending";
+  return `${new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+  }).format(date)} UTC`;
+}
 
 export default async function PublicReceiptPage({
   params,
@@ -18,12 +33,20 @@ export default async function PublicReceiptPage({
     where: { id: orderId },
     include: {
       product: true,
-      merchant: { select: { name: true } },
+      merchant: { select: { id: true, name: true } },
     },
   });
 
   if (!order) {
     notFound();
+  }
+
+  let isProductOwner = false;
+  try {
+    const { merchant, isDemo } = await getActiveMerchant();
+    isProductOwner = !isDemo && merchant.id === order.merchantId;
+  } catch {
+    isProductOwner = false;
   }
 
   const decodedRecords =
@@ -32,6 +55,9 @@ export default async function PublicReceiptPage({
           order.customRecordsJson as Record<string, string>
         )
       : null;
+
+  const settledAtDisplay = formatSettledTime(order.paidAt);
+  const fulfillmentDisplay = order.fulfillmentStatus.replace(/_/g, " ");
 
   return (
     <div className="min-h-dvh bg-bg px-4 py-12 text-fg">
@@ -82,9 +108,7 @@ export default async function PublicReceiptPage({
             </div>
             <div className="flex justify-between gap-4 py-3">
               <dt className="text-muted">Fulfillment</dt>
-              <dd className="font-medium text-fg">
-                {order.fulfillmentStatus.replace(/_/g, " ")}
-              </dd>
+              <dd className="font-medium text-fg">{fulfillmentDisplay}</dd>
             </div>
             <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <dt className="text-muted">Fiber Payment Hash</dt>
@@ -104,9 +128,7 @@ export default async function PublicReceiptPage({
             ) : null}
             <div className="flex justify-between gap-4 py-3">
               <dt className="text-muted">Settled At</dt>
-              <dd className="tabular-nums text-fg">
-                {order.paidAt ? order.paidAt.toISOString() : "Pending"}
-              </dd>
+              <dd className="tabular-nums text-fg">{settledAtDisplay}</dd>
             </div>
           </dl>
 
@@ -117,12 +139,29 @@ export default async function PublicReceiptPage({
             >
               Back to checkout
             </Link>
-            <Link
-              href="/app/payments"
-              className="inline-flex h-10 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover"
-            >
-              Merchant dashboard
-            </Link>
+            <DownloadPdfButton
+              data={{
+                orderId: order.id,
+                productTitle: order.product.title,
+                merchantName: order.merchant.name,
+                amountDisplay: order.amountDisplay,
+                asset: order.asset,
+                productType: order.productType,
+                status: order.status,
+                fulfillment: fulfillmentDisplay,
+                paymentHash: order.paymentHash,
+                commitment: decodedRecords?.commitment ?? null,
+                settledAt: settledAtDisplay,
+              }}
+            />
+            {isProductOwner ? (
+              <Link
+                href="/app/payments"
+                className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"
+              >
+                Merchant dashboard
+              </Link>
+            ) : null}
           </div>
         </Card>
       </div>

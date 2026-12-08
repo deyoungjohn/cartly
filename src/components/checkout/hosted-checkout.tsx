@@ -30,6 +30,7 @@ export interface CheckoutProductData {
   stockCount: number | null;
   merchantName: string;
   isDemoProduct?: boolean;
+  active?: boolean;
 }
 
 interface DigitalUnlockPayload {
@@ -73,6 +74,23 @@ export function HostedCheckout({
   const [busy, setBusy] = useState(false);
   const [copiedInvoice, setCopiedInvoice] = useState(false);
   const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
+
+  useEffect(() => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    if (cur === "light" || cur === "dark") setTheme(cur);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("cartly-theme", next);
+    } catch {
+      // ignore
+    }
+  };
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Shipping form state for PHYSICAL products
@@ -559,9 +577,26 @@ export function HostedCheckout({
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
-      {/* Top Signal Vermilion (#f04e13) Accent Band — ported from Solverr BandLayout */}
-      <div className="bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_26%,transparent),transparent_72%),linear-gradient(180deg,#231a10_0%,#181410_100%)] border-b border-line/60 px-4 pt-6 pb-20 text-white sm:pt-8 sm:pb-24">
+      {/* Top Accent Band — adapts cleanly to Light & Dark themes */}
+      <div
+        className={`border-b border-line/60 px-4 pt-5 pb-20 sm:pt-6 sm:pb-24 ${
+          theme === "light"
+            ? "bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_20%,transparent),transparent_72%),linear-gradient(180deg,#fff7e8_0%,#f7efe2_100%)] text-fg"
+            : "bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_26%,transparent),transparent_72%),linear-gradient(180deg,#231a10_0%,#181410_100%)] text-white"
+        }`}
+      >
         <div className="mx-auto flex max-w-[600px] flex-col items-center">
+          <div className="mb-4 flex w-full justify-end">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface/85 px-3 text-[12px] font-medium text-fg shadow-xs backdrop-blur transition-colors hover:bg-surface-2"
+            >
+              <Icon name={theme === "dark" ? "sun" : "moon"} className="size-3.5 text-accent-text" />
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
+          </div>
           {/* Two-tone High-Contrast Merchant + Amount Card */}
           <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-white/25 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.5)]">
             <div className="flex min-w-0 items-center gap-3.5 bg-[#ffffff] px-4 py-4 text-[#1c1917] sm:px-5">
@@ -595,18 +630,39 @@ export function HostedCheckout({
           </div>
 
           {/* 4-Step Animated Fiber Status Track */}
-          <div className="mt-6 flex w-full justify-center">
-            <CheckoutStatusTrack
-              steps={track.steps}
-              currentIndex={track.currentIndex}
-            />
-          </div>
+          {product.active !== false ? (
+            <div className="mt-6 flex w-full justify-center">
+              <CheckoutStatusTrack
+                steps={track.steps}
+                currentIndex={track.currentIndex}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
       {/* Main Checkout Card overlapping the accent band */}
       <main className="mx-auto -mt-12 max-w-[600px] px-4 pb-16">
         <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-7">
+          {product.active === false ? (
+            <div className="flex flex-col items-center gap-4 py-4 text-center">
+              <Chip tone="warn">Sales Paused</Chip>
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-fg">
+                  {product.title}
+                </h2>
+                <p className="mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+                  {product.description}
+                </p>
+              </div>
+              <div className="w-full rounded-[14px] border border-line bg-surface-2/40 p-4 text-[13px] text-muted">
+                This product is currently paused by{" "}
+                <strong className="text-fg">{product.merchantName}</strong>.
+                Checkout is disabled until the merchant resumes sales.
+              </div>
+            </div>
+          ) : (
+          <>
           {restoredFromCrash && stage !== "paid" ? (
             <div className="mb-4 flex items-center justify-between gap-2 rounded-[12px] bg-crypto-bg px-3.5 py-2 text-[12px] text-crypto-accent">
               <span>
@@ -773,8 +829,7 @@ export function HostedCheckout({
                     {product.asset}
                   </span>
                 </p>
-                <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2/60 px-3 py-1 text-[12px] font-semibold text-fg">
-                  <span className="size-2 rounded-full bg-crypto-accent" />
+                <div className="inline-flex items-center rounded-full border border-line bg-surface-2/60 px-3.5 py-1 text-[12px] font-semibold text-fg">
                   {product.asset} on Nervos Fiber Network
                 </div>
               </div>
@@ -861,8 +916,8 @@ export function HostedCheckout({
                         {busy
                           ? "Authorizing in Wallet…"
                           : connectedWallet
-                            ? `Pay ${product.priceDisplay} ${product.asset} (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
-                            : `Connect Wallet & Pay (${product.priceDisplay} ${product.asset})`}
+                            ? `Pay with Wallet (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
+                            : "Connect Wallet & Pay"}
                       </button>
                       <p className="text-[12px] text-muted">
                         Supports MetaMask, OKX, Rabby &amp; EVM wallets (EIP-191 signature settled live on Nervos Fiber) — or scan the QR with a native Fiber wallet.
@@ -989,6 +1044,8 @@ export function HostedCheckout({
                 Refresh Fiber invoice
               </button>
             </div>
+          )}
+          </>
           )}
         </div>
 
