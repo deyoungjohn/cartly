@@ -253,7 +253,7 @@ export function PayoutsView({ snapshot }: { snapshot: PayoutsSnapshot }) {
                 No refunds or payouts yet
               </p>
               <p className="mt-1 max-w-md text-[13px] text-muted">
-                Refund a paid payment from its page, or create batch Fiber
+                Refund a settled sale from its page, or create batch Fiber
                 payouts above.
               </p>
             </div>

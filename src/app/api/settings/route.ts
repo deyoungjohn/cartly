@@ -25,6 +25,10 @@ const updateSettingsSchema = z.object({
     .or(z.literal(""))
     .optional(),
   notifyOnSale: z.boolean().optional(),
+  webNotifySales: z.boolean().optional(),
+  webNotifyShipments: z.boolean().optional(),
+  webNotifyStock: z.boolean().optional(),
+  webNotifyAccount: z.boolean().optional(),
   walletAddress: z
     .string()
     .trim()
@@ -72,6 +76,10 @@ export async function GET() {
         email: isPlaceholderEmail(merchant.email) ? "" : merchant.email,
         hasRealEmail: !isPlaceholderEmail(merchant.email),
         notifyOnSale: merchant.notifyOnSale,
+        webNotifySales: merchant.webNotifySales,
+        webNotifyShipments: merchant.webNotifyShipments,
+        webNotifyStock: merchant.webNotifyStock,
+        webNotifyAccount: merchant.webNotifyAccount,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
@@ -164,6 +172,10 @@ export async function PATCH(req: NextRequest) {
         name: parsed.data.name ?? undefined,
         email: nextEmail,
         notifyOnSale: parsed.data.notifyOnSale ?? undefined,
+        webNotifySales: parsed.data.webNotifySales ?? undefined,
+        webNotifyShipments: parsed.data.webNotifyShipments ?? undefined,
+        webNotifyStock: parsed.data.webNotifyStock ?? undefined,
+        webNotifyAccount: parsed.data.webNotifyAccount ?? undefined,
         walletAddress: nextWallet,
         fiberNodePubkey:
           parsed.data.fiberNodePubkey !== undefined

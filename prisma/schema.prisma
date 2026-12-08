@@ -42,6 +42,10 @@ model Merchant {
   webhookUrl         String?
   webhookSecret      String
   notifyOnSale       Boolean   @default(true)
+  webNotifySales     Boolean   @default(true)
+  webNotifyShipments Boolean   @default(true)
+  webNotifyStock     Boolean   @default(true)
+  webNotifyAccount   Boolean   @default(true)
   welcomeEmailSentAt DateTime?
   createdAt          DateTime  @default(now())
 

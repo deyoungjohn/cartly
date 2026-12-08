@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/icons";
+import { applyThemeWithRectangleTransition } from "@/lib/theme-transition";
 
 export function CartlyLogo({ className = "size-8" }: { className?: string }) {
   return (
@@ -27,14 +28,17 @@ export function CartlyLogo({ className = "size-8" }: { className?: string }) {
 }
 
 export function Card({
+  id,
   children,
   className = "",
 }: {
+  id?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div
+      id={id}
       className={`rounded-card border border-line bg-surface shadow-card ${className}`}
     >
       {children}
@@ -183,14 +187,8 @@ export function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
 
   const toggle = () => {
     const next = !dark;
-    setDark(next);
     const theme = next ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", theme);
-    try {
-      localStorage.setItem("cartly-theme", theme);
-    } catch {
-      // ignore storage errors
-    }
+    applyThemeWithRectangleTransition(theme, () => setDark(next));
   };
 
   if (collapsed) {

@@ -7,6 +7,7 @@ import { CheckoutStatusTrack } from "@/components/checkout/status-track";
 import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, Chip } from "@/components/ui/primitives";
+import { applyThemeWithRectangleTransition } from "@/lib/theme-transition";
 import {
   buildCheckoutTrack,
   checkoutStorageKey,
@@ -83,13 +84,7 @@ export function HostedCheckout({
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem("cartly-theme", next);
-    } catch {
-      // ignore
-    }
+    applyThemeWithRectangleTransition(next, setTheme);
   };
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -577,12 +572,8 @@ export function HostedCheckout({
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
-      {/* Top Monochrome Band — pure white in light mode, pure dark in dark mode */}
-      <div
-        className={`border-b border-line px-4 pt-5 pb-20 sm:pt-6 sm:pb-24 ${
-          theme === "light" ? "bg-[#ffffff] text-fg" : "bg-[#0e0d0c] text-fg"
-        }`}
-      >
+      {/* Uniform Checkout Canvas — seamless background with no horizontal divider */}
+      <div className="bg-bg px-4 pt-5 pb-20 text-fg sm:pt-6 sm:pb-24">
         <div className="mx-auto flex max-w-[600px] flex-col items-center">
           <div className="mb-4 flex w-full justify-end">
             <button
