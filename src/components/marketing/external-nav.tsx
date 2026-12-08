@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { CartlyLogo } from "@/components/ui/primitives";
+import { applyThemeWithRectangleTransition } from "@/lib/theme-transition";
 
 interface NavMenuItem {
   label: string;
@@ -61,13 +62,7 @@ function NavThemeToggle() {
 
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem("cartly-theme", next);
-    } catch {
-      // ignore storage errors
-    }
+    applyThemeWithRectangleTransition(next, setTheme);
   };
 
   return (

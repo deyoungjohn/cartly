@@ -170,7 +170,7 @@ export function NotificationBell() {
             ) : null}
           </div>
 
-          <div className="max-h-[360px] overflow-y-auto divide-y divide-line">
+          <div className="max-h-[320px] overflow-y-auto divide-y divide-line">
             {loading ? (
               <p className="px-4 py-6 text-center text-[12px] text-muted">
                 Loading notifications…
@@ -185,7 +185,7 @@ export function NotificationBell() {
                 </p>
               </div>
             ) : (
-              items.map((item) => {
+              items.slice(0, 6).map((item) => {
                 const meta = kindMeta(item.kind);
                 return (
                   <Link
@@ -216,6 +216,16 @@ export function NotificationBell() {
                 );
               })
             )}
+          </div>
+
+          <div className="border-t border-line bg-surface-2/40 p-2.5">
+            <Link
+              href="/app/notifications"
+              onClick={() => setOpen(false)}
+              className="flex h-9 w-full items-center justify-center rounded-xl bg-accent px-3 text-[12px] font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover"
+            >
+              View all notifications
+            </Link>
           </div>
         </div>
       ) : null}

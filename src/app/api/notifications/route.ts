@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getActiveMerchant } from "@/lib/merchant-session";
 
@@ -13,12 +13,22 @@ export interface DashboardNotification {
   createdAt: string;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const { merchant, isDemo } = await getActiveMerchant();
+    const { searchParams } = new URL(request.url);
+    const all = searchParams.get("limit") === "all";
+
+    const prefs = {
+      webNotifySales: merchant.webNotifySales,
+      webNotifyShipments: merchant.webNotifyShipments,
+      webNotifyStock: merchant.webNotifyStock,
+      webNotifyAccount: merchant.webNotifyAccount,
+    };
+
     const notifications: DashboardNotification[] = [];
 
-    if (!isDemo && !merchant.walletAddress) {
+    if (prefs.webNotifyAccount && !isDemo && !merchant.walletAddress) {
       notifications.push({
         id: `setup-wallet-${merchant.id}`,
         kind: "setup",
@@ -30,33 +40,39 @@ export async function GET() {
     }
 
     const [recentSales, pendingShipments, lowStockProducts] = await Promise.all([
-      db.order.findMany({
-        where: { merchantId: merchant.id, status: "PAID" },
-        orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
-        take: 8,
-        include: { product: { select: { title: true } } },
-      }),
-      db.order.findMany({
-        where: {
-          merchantId: merchant.id,
-          status: "PAID",
-          productType: "PHYSICAL",
-          fulfillmentStatus: "AWAITING_SHIPMENT",
-        },
-        orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
-        take: 5,
-        include: { product: { select: { title: true } } },
-      }),
-      db.product.findMany({
-        where: {
-          merchantId: merchant.id,
-          active: true,
-          type: "PHYSICAL",
-          stockCount: { lte: 3 },
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-      }),
+      prefs.webNotifySales
+        ? db.order.findMany({
+            where: { merchantId: merchant.id, status: "PAID" },
+            orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+            take: all ? 80 : 8,
+            include: { product: { select: { title: true } } },
+          })
+        : Promise.resolve([]),
+      prefs.webNotifyShipments
+        ? db.order.findMany({
+            where: {
+              merchantId: merchant.id,
+              status: "PAID",
+              productType: "PHYSICAL",
+              fulfillmentStatus: "AWAITING_SHIPMENT",
+            },
+            orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+            take: all ? 40 : 5,
+            include: { product: { select: { title: true } } },
+          })
+        : Promise.resolve([]),
+      prefs.webNotifyStock
+        ? db.product.findMany({
+            where: {
+              merchantId: merchant.id,
+              active: true,
+              type: "PHYSICAL",
+              stockCount: { lte: 3 },
+            },
+            orderBy: { updatedAt: "desc" },
+            take: all ? 30 : 5,
+          })
+        : Promise.resolve([]),
     ]);
 
     for (const order of pendingShipments) {
@@ -104,11 +120,18 @@ export async function GET() {
       (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
     );
 
+    const sliced = all ? notifications : notifications.slice(0, 8);
+
     return NextResponse.json({
-      notifications: notifications.slice(0, 15),
+      notifications: sliced,
+      totalCount: notifications.length,
+      preferences: prefs,
     });
   } catch (err) {
     console.error("[GET /api/notifications] failed:", err);
-    return NextResponse.json({ notifications: [] }, { status: 200 });
+    return NextResponse.json(
+      { notifications: [], totalCount: 0 },
+      { status: 200 },
+    );
   }
 }

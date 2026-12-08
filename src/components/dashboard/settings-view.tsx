@@ -49,6 +49,12 @@ export function SettingsView() {
   const [name, setName] = useState("Nusantara Studio");
   const [email, setEmail] = useState("");
   const [notifyOnSale, setNotifyOnSale] = useState(true);
+  const [webNotifySales, setWebNotifySales] = useState(true);
+  const [webNotifyShipments, setWebNotifyShipments] = useState(true);
+  const [webNotifyStock, setWebNotifyStock] = useState(true);
+  const [webNotifyAccount, setWebNotifyAccount] = useState(true);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
   const [walletAddress, setWalletAddress] = useState("");
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [emailFrom, setEmailFrom] = useState(
@@ -73,6 +79,10 @@ export function SettingsView() {
             setName(s.merchant.name ?? "Nusantara Studio");
             setEmail(s.merchant.email ?? "");
             setNotifyOnSale(s.merchant.notifyOnSale !== false);
+            setWebNotifySales(s.merchant.webNotifySales !== false);
+            setWebNotifyShipments(s.merchant.webNotifyShipments !== false);
+            setWebNotifyStock(s.merchant.webNotifyStock !== false);
+            setWebNotifyAccount(s.merchant.webNotifyAccount !== false);
             setWalletAddress(s.merchant.walletAddress ?? "");
           }
           setEmailLogs(s.emailLogs ?? []);
@@ -95,6 +105,31 @@ export function SettingsView() {
   }, []);
 
   const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+
+  const handleSaveWebPrefs = async () => {
+    setSavingPrefs(true);
+    setError(null);
+    setPrefsNotice(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          webNotifySales,
+          webNotifyShipments,
+          webNotifyStock,
+          webNotifyAccount,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save notification preferences");
+      setPrefsNotice("Web notification preferences saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save notification preferences");
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
 
   const handleSave = async () => {
     if (name.trim().length < 2) {
@@ -293,6 +328,91 @@ export function SettingsView() {
                 className="inline-flex h-10 items-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
               >
                 {saving ? "Saving…" : "Save settings"}
+              </button>
+            </div>
+          </div>
+        </Card>
+
+        {/* Web Notification Preferences */}
+        <Card id="web-notifications" className="p-5 sm:p-6">
+          <CardHeading
+            icon="bell"
+            tint="teal"
+            title="Web notifications"
+            description="Choose which real-time alerts appear in your bell menu and notifications feed—no email required."
+          />
+
+          {prefsNotice ? (
+            <div className="mt-4 rounded-control bg-success-bg px-4 py-2.5 text-[13px] font-medium text-success">
+              {prefsNotice}
+            </div>
+          ) : null}
+
+          <div className="mt-5 flex flex-col gap-3">
+            {[
+              {
+                key: "sales",
+                label: "New sales",
+                desc: "Alert when a customer completes a Fiber checkout.",
+                checked: webNotifySales,
+                toggle: () => setWebNotifySales((v) => !v),
+              },
+              {
+                key: "shipments",
+                label: "Shipping reminders",
+                desc: "Alert when a physical order is paid and awaiting shipment.",
+                checked: webNotifyShipments,
+                toggle: () => setWebNotifyShipments((v) => !v),
+              },
+              {
+                key: "stock",
+                label: "Low & out-of-stock alerts",
+                desc: "Alert when an active physical product drops to 3 or fewer units.",
+                checked: webNotifyStock,
+                toggle: () => setWebNotifyStock((v) => !v),
+              },
+              {
+                key: "account",
+                label: "Account & wallet alerts",
+                desc: "Alert when your payout wallet or store setup needs attention.",
+                checked: webNotifyAccount,
+                toggle: () => setWebNotifyAccount((v) => !v),
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-4 py-3"
+              >
+                <div>
+                  <p className="text-[13px] font-medium text-fg">{item.label}</p>
+                  <p className="text-[12px] text-muted">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={item.toggle}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    item.checked ? "bg-accent" : "bg-line"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                      item.checked ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+
+            <div className="pt-1">
+              <button
+                type="button"
+                disabled={savingPrefs}
+                onClick={() => void handleSaveWebPrefs()}
+                className="inline-flex h-10 items-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+              >
+                {savingPrefs ? "Saving…" : "Save preferences"}
               </button>
             </div>
           </div>

@@ -50,7 +50,7 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
         <div>
           <p className="text-[15px] font-semibold text-fg">Daily rhythm</p>
           <p className="text-[13px] text-muted">
-            Paid payments across the last year
+            Completed sales across the last year
           </p>
         </div>
         <div
@@ -91,7 +91,7 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
             <svg
               viewBox={`0 0 ${width} ${height}`}
               role="img"
-              aria-label={`${heatmap.total} paid payments in the last ${heatmap.weeks.length} weeks`}
+              aria-label={`${heatmap.total} completed sales in the last ${heatmap.weeks.length} weeks`}
               className="block h-auto w-full"
             >
               {heatmap.weeks.map((week, column) =>
@@ -160,7 +160,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
     <>
       <PageHeader
         title="Overview"
-        description="Payments, revenue, checkouts and the Fiber assets your customers pay with."
+        description="Sales, revenue, checkouts and the Fiber assets your customers pay with."
         action={
           <Link
             href="/app/products/new"
@@ -179,13 +179,13 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             <CardHeading
               icon="activity"
               tint="teal"
-              title="Payment health"
-              description="How many checkouts end in a paid Fiber payment."
+              title="Sales health"
+              description="How many checkouts end in a completed Fiber sale."
               aside={
                 <PeriodTabs
                   value={healthPeriod}
                   onChange={setHealthPeriod}
-                  label="Payment health period"
+                  label="Sales health period"
                 />
               }
             />
@@ -284,7 +284,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                 {revenueStats.revenueUsd === 0 ? (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center pl-10">
                     <span className="rounded bg-surface px-2.5 py-0.5 text-[13px] text-muted">
-                      Revenue appears here after the first paid payment.
+                      Revenue appears here after your first sale.
                     </span>
                   </div>
                 ) : null}
@@ -310,7 +310,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
           <KpiCard
             icon="payments"
             tint="accent"
-            label="Paid payments · 7 days"
+            label="Sales"
             value={snapshot.kpis.paidPayments}
             chip={<Chip tone="muted">steady</Chip>}
           />
@@ -356,7 +356,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             </div>
 
             <div className="flex min-h-[160px] flex-1 items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/30 px-4 text-center text-[13px] text-muted">
-              No paid payments in the last 30 days.
+              No sales in the last 30 days.
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -445,7 +445,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
         {/* Row 4: Latest payments */}
         <Card className="p-5 sm:p-6">
           <div className="mb-4">
-            <h2 className="text-[15px] font-semibold text-fg">Latest payments</h2>
+            <h2 className="text-[15px] font-semibold text-fg">Latest sales</h2>
             <p className="text-[13px] text-muted">
               {snapshot.latestPayments.length}{" "}
               {snapshot.latestPayments.length === 1 ? "payment" : "payments"}
