@@ -12,16 +12,16 @@ export function CartlyLogo({ className = "size-8" }: { className?: string }) {
       className={className}
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="9" fill="#f04e13" />
+      <rect width="32" height="32" rx="9" fill="#ff9900" />
       <path
         d="M11 11.5h10.5l-1.6 6.2a2 2 0 0 1-1.94 1.5H12.8a2 2 0 0 1-1.95-1.56L9.5 11.5H7.5"
-        stroke="#ffffff"
+        stroke="#121110"
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="13" cy="23" r="1.6" fill="#ffffff" />
-      <circle cx="19.5" cy="23" r="1.6" fill="#ffffff" />
+      <circle cx="13" cy="23" r="1.6" fill="#121110" />
+      <circle cx="19.5" cy="23" r="1.6" fill="#121110" />
     </svg>
   );
 }
