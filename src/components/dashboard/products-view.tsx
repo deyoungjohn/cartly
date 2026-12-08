@@ -175,15 +175,27 @@ export function ProductsView() {
                       </button>
                     </td>
                     <td className="py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => toggleActive(item)}
-                        className="inline-flex items-center"
-                      >
-                        <Chip tone={item.active ? "success" : "muted"}>
+                      <div className="inline-flex items-center gap-2.5">
+                        <span className={`text-[12px] font-medium ${item.active ? "text-success" : "text-muted"}`}>
                           {item.active ? "Active" : "Paused"}
-                        </Chip>
-                      </button>
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={item.active}
+                          aria-label={item.active ? `Pause ${item.title}` : `Activate ${item.title}`}
+                          onClick={() => toggleActive(item)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                            item.active ? "bg-accent" : "bg-line"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                              item.active ? "translate-x-6" : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -84,10 +84,13 @@ export async function POST(
       include: { merchant: true },
     });
 
-    if (!product || !product.active) {
+    if (!product) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+    if (!product.active) {
       return NextResponse.json(
-        { error: "Product not found or currently paused" },
-        { status: 404 }
+        { error: "This product is currently paused by the merchant" },
+        { status: 403 }
       );
     }
 

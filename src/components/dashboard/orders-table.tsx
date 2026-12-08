@@ -114,7 +114,7 @@ export function OrdersTable({
                   href={`/receipt/${row.id}`}
                   className="font-medium text-accent-text hover:underline"
                 >
-                  Receipt →
+                  Receipt
                 </Link>
               </td>
             </tr>

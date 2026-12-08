@@ -74,9 +74,16 @@ export async function POST(
 
     const order = await db.order.findFirst({
       where: { id: orderId, product: { slug } },
+      include: { product: { select: { active: true } } },
     });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+    if (!order.product.active) {
+      return NextResponse.json(
+        { error: "This product is currently paused by the merchant" },
+        { status: 403 }
+      );
     }
 
     if (!message.includes(order.paymentHash)) {
