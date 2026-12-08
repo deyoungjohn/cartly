@@ -577,12 +577,10 @@ export function HostedCheckout({
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
-      {/* Top Accent Band — adapts cleanly to Light & Dark themes */}
+      {/* Top Monochrome Band — pure white in light mode, pure dark in dark mode */}
       <div
-        className={`border-b border-line/60 px-4 pt-5 pb-20 sm:pt-6 sm:pb-24 ${
-          theme === "light"
-            ? "bg-[radial-gradient(90%_120%_at_50%_0%,#f59122_0%,#e47911_58%,#c96408_100%)] text-white"
-            : "bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_26%,transparent),transparent_72%),linear-gradient(180deg,#231a10_0%,#181410_100%)] text-white"
+        className={`border-b border-line px-4 pt-5 pb-20 sm:pt-6 sm:pb-24 ${
+          theme === "light" ? "bg-[#ffffff] text-fg" : "bg-[#0e0d0c] text-fg"
         }`}
       >
         <div className="mx-auto flex max-w-[600px] flex-col items-center">
@@ -591,27 +589,27 @@ export function HostedCheckout({
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium shadow-xs backdrop-blur transition-colors ${theme === "light" ? "border-white/30 bg-white/95 text-[#1c1917] hover:bg-white" : "border-line bg-surface/85 text-fg hover:bg-surface-2"}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[12px] font-medium text-fg shadow-xs transition-colors hover:bg-surface-2"
             >
               <Icon name={theme === "dark" ? "sun" : "moon"} className="size-3.5 text-accent-text" />
               <span>{theme === "dark" ? "Light" : "Dark"}</span>
             </button>
           </div>
-          {/* Two-tone High-Contrast Merchant + Amount Card */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-white/25 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.5)]">
+          {/* Two-tone High-Contrast Product + Amount Card */}
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-line shadow-[0_20px_44px_-22px_rgba(0,0,0,0.28)]">
             <div className="flex min-w-0 items-center gap-3.5 bg-[#ffffff] px-4 py-4 text-[#1c1917] sm:px-5">
               <CartlyLogo className="size-10 shrink-0 rounded-[11px] shadow-sm" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate font-heading text-[16px] font-bold tracking-tight text-[#1c1917] sm:text-[18px]">
-                    {product.merchantName}
+                  <h1 className="truncate font-heading text-[18px] font-bold tracking-tight text-[#1c1917] sm:text-[21px]">
+                    {product.title}
                   </h1>
                   <span className="rounded-full bg-[#fff7e6] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#b85d08]">
                     {product.type}
                   </span>
                 </div>
                 <p className="mt-0.5 truncate text-[13px] font-medium text-[#57534e]">
-                  {product.title}
+                  {product.merchantName}
                 </p>
               </div>
             </div>

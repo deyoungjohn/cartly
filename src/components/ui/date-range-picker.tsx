@@ -167,6 +167,11 @@ export function DateRangePicker({
   const [viewMonth, setViewMonth] = React.useState(initialParts.month);
 
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const popoverRef = React.useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = React.useState<{
+    side: "top" | "bottom";
+    align: "left" | "right";
+  }>({ side: "bottom", align: "left" });
   const generatedId = React.useId();
   const controlId = id ?? generatedId;
   const todayIso = React.useMemo(() => todayUtcIso(), []);
@@ -183,6 +188,35 @@ export function DateRangePicker({
       setViewMonth(anchor.month);
     }
   }, [open, value?.from, value?.to]);
+
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const triggerEl = rootRef.current;
+      if (!triggerEl) return;
+      const rect = triggerEl.getBoundingClientRect();
+      const popHeight = popoverRef.current?.offsetHeight || 390;
+      const popWidth = popoverRef.current?.offsetWidth || 316;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const side: "top" | "bottom" =
+        spaceBelow < popHeight + 16 && spaceAbove > spaceBelow ? "top" : "bottom";
+      const align: "left" | "right" =
+        rect.left + popWidth > window.innerWidth - 16 && rect.right - popWidth >= 16
+          ? "right"
+          : "left";
+      setPlacement((prev) =>
+        prev.side === side && prev.align === align ? prev : { side, align },
+      );
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -332,16 +366,27 @@ export function DateRangePicker({
         </svg>
       </button>
 
-      {/* BeUI-style morphing popover calendar */}
+      {/* BeUI-style viewport-aware morphing popover calendar */}
       <div
+        ref={popoverRef}
         role="dialog"
         aria-label={label ?? "Choose a date range"}
         aria-hidden={!open}
         className={cn(
-          "absolute left-0 top-[calc(100%+8px)] z-50 w-[316px] max-w-[calc(100vw-2rem)] origin-top-left rounded-2xl border border-line bg-surface p-3.5 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.32)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "absolute z-50 w-[316px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-line bg-surface p-3.5 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.32)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          placement.side === "top"
+            ? "bottom-[calc(100%+8px)]"
+            : "top-[calc(100%+8px)]",
+          placement.align === "right" ? "right-0" : "left-0",
+          placement.side === "top" && placement.align === "right" && "origin-bottom-right",
+          placement.side === "top" && placement.align === "left" && "origin-bottom-left",
+          placement.side === "bottom" && placement.align === "right" && "origin-top-right",
+          placement.side === "bottom" && placement.align === "left" && "origin-top-left",
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
-            : "pointer-events-none -translate-y-1.5 scale-[0.96] opacity-0",
+            : placement.side === "top"
+              ? "pointer-events-none translate-y-1.5 scale-[0.96] opacity-0"
+              : "pointer-events-none -translate-y-1.5 scale-[0.96] opacity-0",
         )}
       >
         {/* Selection Summary */}
