@@ -7,9 +7,9 @@ import {
 import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
 
 /**
- * Loads live Overview and Payments metrics from PostgreSQL.
- * Gracefully falls back to the empty snapshot if Postgres is not reachable
- * (e.g. during static builds or before docker compose up).
+ * Loads live Overview and Sales metrics from PostgreSQL.
+ * Auto-expires stale PENDING checkouts past expiresAt, and shows only
+ * settled (PAID) sales in the sales ledger (`latestPayments`).
  */
 export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
   const fallback = getInitialOverviewSnapshot();
@@ -17,6 +17,18 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
 
   try {
     const merchant = await getOrCreateDefaultMerchant();
+    const nowDate = new Date();
+
+    // Auto-expire abandoned checkouts whose invoice window has passed
+    await db.order.updateMany({
+      where: {
+        merchantId: merchant.id,
+        status: "PENDING",
+        expiresAt: { lt: nowDate },
+      },
+      data: { status: "EXPIRED" },
+    });
+
     const orders = await db.order.findMany({
       where: { merchantId: merchant.id },
       orderBy: { createdAt: "desc" },
@@ -26,7 +38,7 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
 
     if (orders.length === 0) return fallback;
 
-    const now = Date.now();
+    const now = nowDate.getTime();
     const ms7d = 7 * 24 * 60 * 60 * 1000;
     const ms30d = 30 * 24 * 60 * 60 * 1000;
     const ms12m = 365 * 24 * 60 * 60 * 1000;
@@ -73,7 +85,9 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
         o.fulfillmentStatus === "AWAITING_SHIPMENT"
     ).length;
 
-    const latestPayments: PaymentRow[] = orders.slice(0, 50).map((o) => ({
+    // Sales table strictly lists settled PAID sales — never abandoned checkouts
+    const paidOrders = orders.filter((o) => o.status === "PAID");
+    const latestPayments: PaymentRow[] = paidOrders.slice(0, 50).map((o) => ({
       id: o.id,
       productTitle: o.product.title,
       productType: o.productType,
@@ -82,7 +96,7 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
       status: o.status,
       fulfillmentStatus: o.fulfillmentStatus,
       paymentHash: o.paymentHash,
-      createdAt: o.createdAt.toISOString(),
+      createdAt: (o.paidAt ?? o.createdAt).toISOString(),
     }));
 
     return {

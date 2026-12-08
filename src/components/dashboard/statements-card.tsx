@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
+import {
+  DateRangePicker,
+  type DateRange,
+  type DateRangePreset,
+} from "@/components/ui/date-range-picker";
 import { MorphSelect, type MorphSelectOption } from "@/components/ui/morph-select";
 import { Card, CardHeading } from "@/components/ui/primitives";
 import {
@@ -49,8 +53,21 @@ function shortHash(hash: string): string {
 }
 
 export function StatementsCard() {
-  const [from, setFrom] = useState<string>(() => daysAgoUtc(30));
-  const [to, setTo] = useState<string>(() => toUtcDateString(new Date()));
+  const today = useMemo(() => toUtcDateString(new Date()), []);
+  const presets = useMemo<ReadonlyArray<DateRangePreset>>(
+    () => [
+      { label: "Last 7 days", value: { from: daysAgoUtc(7), to: today } },
+      { label: "Last 30 days", value: { from: daysAgoUtc(30), to: today } },
+      { label: "This month", value: { from: firstOfMonthUtc(), to: today } },
+      { label: "Last 90 days", value: { from: daysAgoUtc(90), to: today } },
+    ],
+    [today],
+  );
+
+  const [range, setRange] = useState<DateRange | null>(() => ({
+    from: daysAgoUtc(30),
+    to: today,
+  }));
   const [format, setFormat] = useState<StatementFormat>("pdf");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,10 +117,18 @@ export function StatementsCard() {
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
+    if (!range?.from || !range?.to) {
+      setError("Select a start and end date first.");
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
-      const qs = new URLSearchParams({ from, to, format });
+      const qs = new URLSearchParams({
+        from: range.from,
+        to: range.to,
+        format,
+      });
       const res = await fetch(`/api/statements?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -128,61 +153,20 @@ export function StatementsCard() {
         tint="accent"
         title="Statements"
         description="Generate SHA-256 verified CSV spreadsheets or A4 PDF accounting statements for any UTC date range."
-        aside={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setFrom(daysAgoUtc(7));
-                setTo(toUtcDateString(new Date()));
-              }}
-              className="rounded-lg border border-line bg-surface-2/70 px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:border-accent/50 hover:text-fg"
-            >
-              7 days
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFrom(daysAgoUtc(30));
-                setTo(toUtcDateString(new Date()));
-              }}
-              className="rounded-lg border border-line bg-surface-2/70 px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:border-accent/50 hover:text-fg"
-            >
-              30 days
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFrom(firstOfMonthUtc());
-                setTo(toUtcDateString(new Date()));
-              }}
-              className="rounded-lg border border-line bg-surface-2/70 px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:border-accent/50 hover:text-fg"
-            >
-              This month
-            </button>
-          </div>
-        }
       />
 
       <form
         onSubmit={handleGenerate}
-        className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)_auto]"
+        className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]"
       >
-        <FloatingLabelInput
-          id="statement-from-date"
-          type="date"
-          label="From (UTC)"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-          required
-        />
-        <FloatingLabelInput
-          id="statement-to-date"
-          type="date"
-          label="To (UTC)"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-          required
+        <DateRangePicker
+          id="statement-date-range"
+          label="Date range (UTC)"
+          value={range}
+          onValueChange={setRange}
+          presets={presets}
+          max={today}
+          placeholder="Select date range"
         />
         <MorphSelect
           id="statement-format"
@@ -193,7 +177,7 @@ export function StatementsCard() {
         />
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !range?.from || !range?.to}
           className="inline-flex h-11 items-center justify-center rounded-control bg-accent px-5 text-[13px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Generating…" : "Generate statement"}

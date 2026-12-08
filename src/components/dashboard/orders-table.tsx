@@ -7,8 +7,8 @@ import type { PaymentRow } from "@/lib/dashboard/mock-data";
 
 export function OrdersTable({
   initialRows,
-  emptyTitle = "No payments yet",
-  emptyDescription = "Create a digital or physical product link; Fiber payments appear here as soon as a customer opens the checkout.",
+  emptyTitle = "No sales yet",
+  emptyDescription = "Create a digital or physical product link; settled Fiber sales appear here as soon as a customer completes payment.",
 }: {
   initialRows: PaymentRow[];
   emptyTitle?: string;
@@ -110,12 +110,16 @@ export function OrdersTable({
                 )}
               </td>
               <td className="py-3 text-right">
-                <Link
-                  href={`/receipt/${row.id}`}
-                  className="font-medium text-accent-text hover:underline"
-                >
-                  Receipt
-                </Link>
+                {row.status === "PAID" ? (
+                  <Link
+                    href={`/receipt/${row.id}`}
+                    className="font-medium text-accent-text hover:underline"
+                  >
+                    Receipt
+                  </Link>
+                ) : (
+                  <span className="text-[12px] text-muted">—</span>
+                )}
               </td>
             </tr>
           ))}

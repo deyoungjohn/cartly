@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
  * 2. Every text/email/password/number/search input across Cartly MUST use
  *    <FloatingLabelInput /> (never raw <input>, except inside ui/input.tsx
  *    or non-text file/checkbox/radio/hidden inputs).
+ * 3. Every date / date-range picker across Cartly MUST use <DateRangePicker />
+ *    (never raw type="date" inputs).
  */
 function collectTsxFiles(dir: string, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -22,7 +24,7 @@ function collectTsxFiles(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-describe("Cartly UI invariants (FloatingLabelInput + MorphSelect)", () => {
+describe("Cartly UI invariants (FloatingLabelInput + MorphSelect + DateRangePicker)", () => {
   it("forbids raw <select> elements anywhere in src/", () => {
     const srcRoot = path.join(process.cwd(), "src");
     const files = collectTsxFiles(srcRoot);
@@ -58,6 +60,22 @@ describe("Cartly UI invariants (FloatingLabelInput + MorphSelect)", () => {
             `${rel} contains raw <input> (use FloatingLabelInput invariant)`
           );
         }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('forbids raw type="date" inputs anywhere in src/ (use DateRangePicker)', () => {
+    const srcRoot = path.join(process.cwd(), "src");
+    const files = collectTsxFiles(srcRoot);
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const rel = path.relative(process.cwd(), file);
+      const content = readFileSync(file, "utf8");
+      if (/type\s*=\s*["']date["']/.test(content)) {
+        violations.push(`${rel} contains type="date" (use DateRangePicker)`);
       }
     }
 
