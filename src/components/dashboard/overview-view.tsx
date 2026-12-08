@@ -167,7 +167,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             className="inline-flex h-9 items-center gap-1.5 rounded-control bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
           >
             <Icon name="plus" className="size-4" />
-            New payment link
+            New product
           </Link>
         }
       />

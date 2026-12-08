@@ -581,7 +581,7 @@ export function HostedCheckout({
       <div
         className={`border-b border-line/60 px-4 pt-5 pb-20 sm:pt-6 sm:pb-24 ${
           theme === "light"
-            ? "bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_20%,transparent),transparent_72%),linear-gradient(180deg,#fff7e8_0%,#f7efe2_100%)] text-fg"
+            ? "bg-[radial-gradient(90%_120%_at_50%_0%,#f59122_0%,#e47911_58%,#c96408_100%)] text-white"
             : "bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_26%,transparent),transparent_72%),linear-gradient(180deg,#231a10_0%,#181410_100%)] text-white"
         }`}
       >
@@ -591,7 +591,7 @@ export function HostedCheckout({
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface/85 px-3 text-[12px] font-medium text-fg shadow-xs backdrop-blur transition-colors hover:bg-surface-2"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium shadow-xs backdrop-blur transition-colors ${theme === "light" ? "border-white/30 bg-white/95 text-[#1c1917] hover:bg-white" : "border-line bg-surface/85 text-fg hover:bg-surface-2"}`}
             >
               <Icon name={theme === "dark" ? "sun" : "moon"} className="size-3.5 text-accent-text" />
               <span>{theme === "dark" ? "Light" : "Dark"}</span>

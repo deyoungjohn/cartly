@@ -41,6 +41,18 @@ export default async function PublicReceiptPage({
     notFound();
   }
 
+  const effectiveStatus =
+    order.status === "PENDING" && order.expiresAt < new Date()
+      ? "EXPIRED"
+      : order.status;
+
+  if (effectiveStatus === "EXPIRED" && order.status === "PENDING") {
+    await db.order.update({
+      where: { id: order.id },
+      data: { status: "EXPIRED" },
+    });
+  }
+
   let isProductOwner = false;
   try {
     const { merchant, isDemo } = await getActiveMerchant();
@@ -59,6 +71,60 @@ export default async function PublicReceiptPage({
   const settledAtDisplay = formatSettledTime(order.paidAt);
   const fulfillmentDisplay = order.fulfillmentStatus.replace(/_/g, " ");
 
+  if (effectiveStatus !== "PAID") {
+    return (
+      <div className="min-h-dvh bg-bg px-4 py-12 text-fg">
+        <div className="mx-auto max-w-xl">
+          <div className="mb-6 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <CartlyLogo className="size-8" />
+              <span className="font-heading text-base font-semibold">Cartly</span>
+            </div>
+            <Chip tone={effectiveStatus === "PENDING" ? "warn" : "danger"}>
+              {effectiveStatus}
+            </Chip>
+          </div>
+
+          <Card className="p-6 text-center sm:p-8">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-muted">
+              No Receipt Available
+            </p>
+            <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight text-fg">
+              {effectiveStatus === "EXPIRED"
+                ? "Checkout expired before payment"
+                : "Payment has not been completed"}
+            </h1>
+            <p className="mx-auto mt-2 max-w-md text-[14px] text-muted">
+              A verifiable Fiber receipt is only issued once{" "}
+              <strong className="text-fg">
+                {order.amountDisplay} {order.asset}
+              </strong>{" "}
+              for <strong className="text-fg">{order.product.title}</strong>{" "}
+              settles on Nervos Fiber Network.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href={`/pay/${order.product.slug}`}
+                className="inline-flex h-10 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover"
+              >
+                Back to checkout
+              </Link>
+              {isProductOwner ? (
+                <Link
+                  href="/app/sales"
+                  className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"
+                >
+                  Merchant dashboard
+                </Link>
+              ) : null}
+            </div>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh bg-bg px-4 py-12 text-fg">
       <div className="mx-auto max-w-2xl">
@@ -67,17 +133,7 @@ export default async function PublicReceiptPage({
             <CartlyLogo className="size-8" />
             <span className="font-heading text-base font-semibold">Cartly</span>
           </div>
-          <Chip
-            tone={
-              order.status === "PAID"
-                ? "success"
-                : order.status === "PENDING"
-                  ? "warn"
-                  : "danger"
-            }
-          >
-            {order.status}
-          </Chip>
+          <Chip tone="success">{effectiveStatus}</Chip>
         </div>
 
         <Card className="p-6 sm:p-8">
@@ -147,7 +203,7 @@ export default async function PublicReceiptPage({
                 amountDisplay: order.amountDisplay,
                 asset: order.asset,
                 productType: order.productType,
-                status: order.status,
+                status: effectiveStatus,
                 fulfillment: fulfillmentDisplay,
                 paymentHash: order.paymentHash,
                 commitment: decodedRecords?.commitment ?? null,
