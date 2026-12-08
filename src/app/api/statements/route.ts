@@ -1,0 +1,152 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getActiveMerchant } from "@/lib/merchant-session";
+import {
+  baseUnits,
+  buildCsvEnvelope,
+  formatAssetUnits,
+  parseInclusiveUtcRange,
+  sha256Hex0x,
+  type StatementAsset,
+  type StatementEnvelope,
+  type StatementSaleCsvRow,
+} from "@/lib/statements/csv";
+import {
+  renderStatementPdf,
+  type StatementCashoutRow,
+  type StatementDocument,
+  type StatementPaymentRow,
+} from "@/lib/statements/pdf";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const from = (searchParams.get("from") ?? "").trim();
+    const to = (searchParams.get("to") ?? "").trim();
+    const format = (searchParams.get("format") ?? "pdf").trim().toLowerCase();
+
+    if (format !== "csv" && format !== "pdf") {
+      return NextResponse.json(
+        { error: "format must be 'csv' or 'pdf'" },
+        { status: 400 },
+      );
+    }
+
+    let range: { fromMs: number; toMs: number };
+    try {
+      range = parseInclusiveUtcRange(from, to);
+    } catch {
+      return NextResponse.json(
+        { error: "Provide valid YYYY-MM-DD 'from' and 'to' dates (to >= from)." },
+        { status: 400 },
+      );
+    }
+
+    const { merchant } = await getActiveMerchant();
+    const startDate = new Date(range.fromMs);
+    const endDate = new Date(range.toMs);
+
+    const orders = await db.order.findMany({
+      where: {
+        merchantId: merchant.id,
+        status: "PAID",
+        OR: [
+          { paidAt: { gte: startDate, lt: endDate } },
+          { paidAt: null, createdAt: { gte: startDate, lt: endDate } },
+        ],
+      },
+      include: {
+        product: {
+          select: { title: true, type: true },
+        },
+      },
+      orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }],
+    });
+
+    const now = new Date();
+
+    if (format === "csv") {
+      const csvRows: StatementSaleCsvRow[] = orders.map((order) => {
+        const asset: StatementAsset = order.asset === "CKB" ? "CKB" : "RUSD";
+        const settledAt = (order.paidAt ?? order.createdAt).toISOString();
+        return {
+          order_id: order.id,
+          date_utc: settledAt,
+          product_title: order.product.title,
+          product_type: order.productType,
+          buyer_name: order.buyerName ?? "",
+          buyer_email: order.buyerEmail ?? "",
+          asset,
+          amount_minor_units: baseUnits(order.amount),
+          amount_display: formatAssetUnits(order.amount, asset),
+          status: order.status,
+          fulfillment_status: order.fulfillmentStatus,
+          payment_hash: order.paymentHash,
+        };
+      });
+
+      const envelope = buildCsvEnvelope(csvRows, from, to, now);
+      return NextResponse.json(envelope, { status: 200 });
+    }
+
+    const payments: StatementPaymentRow[] = orders.map((order) => {
+      const asset: StatementAsset = order.asset === "CKB" ? "CKB" : "RUSD";
+      const settledAt = (order.paidAt ?? order.createdAt).toISOString();
+      const buyerLabel = order.buyerName || order.buyerEmail || "";
+      const fromLabel = buyerLabel
+        ? `${order.product.title} (${buyerLabel})`
+        : order.product.title;
+      return {
+        date: settledAt,
+        from: fromLabel,
+        amount: order.amount,
+        asset,
+      };
+    });
+
+    const cashouts: StatementCashoutRow[] = [];
+
+    const fingerprint = sha256Hex0x(
+      JSON.stringify({
+        businessName: merchant.name,
+        from,
+        to,
+        payments,
+        cashouts,
+      }),
+    );
+
+    const generatedAt = now.toISOString().replace(/\.\d{3}Z$/, "Z");
+    const document: StatementDocument = {
+      businessName: merchant.name,
+      from,
+      to,
+      generatedAt,
+      fingerprint,
+      payments,
+      cashouts,
+    };
+
+    const pdf = renderStatementPdf(document);
+    const envelope: StatementEnvelope = {
+      format: "pdf",
+      filename: `statement-${from}-${to}.pdf`,
+      content_type: "application/pdf",
+      content_base64: Buffer.from(pdf).toString("base64"),
+      sha256: sha256Hex0x(pdf),
+      generated_at: generatedAt,
+      from,
+      to,
+    };
+
+    return NextResponse.json(envelope, { status: 200 });
+  } catch (err) {
+    console.error("[GET /api/statements] failed:", err);
+    return NextResponse.json(
+      { error: "Failed to generate statement" },
+      { status: 500 },
+    );
+  }
+}

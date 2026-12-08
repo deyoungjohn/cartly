@@ -220,7 +220,7 @@ export async function sendOrderPaidEmails(params: {
       ${params.buyerName ? `<div><strong>Buyer:</strong> ${params.buyerName}</div>` : ""}
     </div>
     <p style="margin:18px 0 0;">
-      <a href="${appUrl}/app/payments" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
+      <a href="${appUrl}/app/sales" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
     </p>`
   );
 

@@ -16,12 +16,19 @@ interface NavItem {
   href: string;
   icon: IconName;
   matchPrefix?: string;
+  aliasPrefixes?: string[];
 }
 
 const MAIN_NAV: NavItem[] = [
   { label: "Overview", href: "/app/overview", icon: "overview", matchPrefix: "/app/overview" },
   { label: "Products", href: "/app/products", icon: "links", matchPrefix: "/app/products" },
-  { label: "Payments", href: "/app/payments", icon: "payments", matchPrefix: "/app/payments" },
+  {
+    label: "Sales",
+    href: "/app/sales",
+    icon: "payments",
+    matchPrefix: "/app/sales",
+    aliasPrefixes: ["/app/payments"],
+  },
   { label: "Payouts", href: "/app/payouts", icon: "payouts", matchPrefix: "/app/payouts" },
 ];
 
@@ -33,7 +40,17 @@ function isNavActive(pathname: string, item: NavItem): boolean {
   if (item.href === "/app/overview" && (pathname === "/app" || pathname === "/app/overview")) {
     return true;
   }
-  return pathname === item.href || (!!item.matchPrefix && pathname.startsWith(`${item.matchPrefix}/`));
+  if (pathname === item.href || (!!item.matchPrefix && pathname.startsWith(`${item.matchPrefix}/`))) {
+    return true;
+  }
+  if (
+    item.aliasPrefixes?.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function getInitials(name: string): string {
@@ -164,7 +181,7 @@ function SidebarBody({
           <FloatingLabelInput
             id="sidebar-nav-search"
             label="Search pages..."
-            aria-label="Search pages or payment ID"
+            aria-label="Search pages or sale ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="h-10 pr-8 text-[13px]"

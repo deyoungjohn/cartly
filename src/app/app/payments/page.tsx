@@ -5,7 +5,7 @@ import { getLiveOverviewSnapshot } from "@/lib/dashboard/server-data";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Payments",
+  title: "Sales",
 };
 
 export default async function PaymentsPage() {
