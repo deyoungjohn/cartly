@@ -16,7 +16,7 @@ export default async function PayProductPage({
 
   const product = await db.product.findUnique({
     where: { slug },
-    include: { merchant: { select: { name: true } } },
+    include: { merchant: { select: { name: true, slug: true } } },
   });
 
   if (!product || !product.active) {
@@ -39,6 +39,7 @@ export default async function PayProductPage({
         fileSha256: product.fileSha256,
         stockCount: product.stockCount,
         merchantName: product.merchant.name,
+        isDemoProduct: product.merchant.slug === "nusantara-studio",
       }}
     />
   );

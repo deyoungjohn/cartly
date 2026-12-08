@@ -29,6 +29,7 @@ export interface CheckoutProductData {
   fileSha256: string | null;
   stockCount: number | null;
   merchantName: string;
+  isDemoProduct?: boolean;
 }
 
 interface DigitalUnlockPayload {
@@ -456,7 +457,7 @@ export function HostedCheckout({
   return (
     <div className="min-h-dvh bg-bg text-fg">
       {/* Top Signal Vermilion (#f04e13) Accent Band — ported from Solverr BandLayout */}
-      <div className="bg-accent px-4 pt-6 pb-20 text-white sm:pt-8 sm:pb-24">
+      <div className="bg-[radial-gradient(90%_120%_at_50%_0%,color-mix(in_srgb,var(--accent)_26%,transparent),transparent_72%),linear-gradient(180deg,#231a10_0%,#181410_100%)] border-b border-line/60 px-4 pt-6 pb-20 text-white sm:pt-8 sm:pb-24">
         <div className="mx-auto flex max-w-[600px] flex-col items-center">
           {/* Two-tone High-Contrast Merchant + Amount Card */}
           <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-white/25 shadow-[0_24px_48px_-20px_rgba(0,0,0,0.5)]">
@@ -467,7 +468,7 @@ export function HostedCheckout({
                   <h1 className="truncate font-heading text-[16px] font-bold tracking-tight text-[#1c1917] sm:text-[18px]">
                     {product.merchantName}
                   </h1>
-                  <span className="rounded-full bg-[#fff1eb] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#d4400b]">
+                  <span className="rounded-full bg-[#fff7e6] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#b85d08]">
                     {product.type}
                   </span>
                 </div>
@@ -483,7 +484,7 @@ export function HostedCheckout({
               </span>
               <p className="mt-0.5 font-heading text-2xl font-bold leading-none tracking-tight tabular-nums text-[#faf8f5] sm:text-[30px]">
                 {product.priceDisplay}
-                <span className="ml-1 text-[0.45em] font-semibold text-[#ff6b35]">
+                <span className="ml-1 text-[0.45em] font-semibold text-[#ff9900]">
                   {product.asset}
                 </span>
               </p>
@@ -733,16 +734,32 @@ export function HostedCheckout({
                     </button>
                   </div>
 
-                  {/* Primary 1-Click Demo Wallet CTA (Idempotent) */}
-                  <button
-                    type="button"
-                    onClick={handleDemoWalletPay}
-                    disabled={busy}
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
-                  >
-                    <Icon name="wallet" className="size-4" />
-                    Pay {product.priceDisplay} {product.asset} with Demo Wallet
-                  </button>
+                  {product.isDemoProduct ? (
+                    /* Demo Store ONLY: 1-Click Demo Wallet CTA */
+                    <button
+                      type="button"
+                      onClick={handleDemoWalletPay}
+                      disabled={busy}
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                    >
+                      <Icon name="wallet" className="size-4" />
+                      Pay {product.priceDisplay} {product.asset} with Demo Wallet
+                    </button>
+                  ) : (
+                    /* Live Merchant Checkout: Open in Fiber Wallet deep-link + Copy Invoice */
+                    <div className="flex w-full flex-col gap-2.5">
+                      <a
+                        href={`fiber:${session.invoiceString}`}
+                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover"
+                      >
+                        <Icon name="wallet" className="size-4" />
+                        Open in Fiber Wallet ({product.priceDisplay} {product.asset})
+                      </a>
+                      <p className="text-[12px] text-muted">
+                        Scan the QR or open with any Nervos Fiber wallet (Fiber Desktop, Mobile, or CLI). Settlement is detected automatically.
+                      </p>
+                    </div>
+                  )}
 
                   <p className="text-[12px] text-muted tabular-nums">
                     Invoice expires in{" "}

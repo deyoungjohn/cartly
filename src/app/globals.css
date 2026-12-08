@@ -4,7 +4,8 @@
 
 /**
  * Cartly Design System Tokens — Light & Dark Paired Palette
- * Primary Brand Color: Signal Vermilion (#f04e13)
+ * Primary Brand Color: Amazon Orange (#e47911 light / #ff9900 dark)
+ * Secondary Rail Accent: Cobalt Blue (#2563eb light / #60a5fa dark)
  */
 :root {
   --bg: #fcfbfa;
@@ -15,14 +16,14 @@
   --muted-soft: #8a8179;
   --border: #e6e1da;
 
-  --accent: #f04e13;
-  --accent-hover: #d4400b;
+  --accent: #e47911;
+  --accent-hover: #c9660a;
   --accent-ink: #ffffff;
-  --accent-text: #d4400b;
-  --accent-container: #fff1eb;
+  --accent-text: #b85d08;
+  --accent-container: #fff7e6;
 
-  --crypto-accent: #0f766e;
-  --crypto-bg: #f0fdfa;
+  --crypto-accent: #2563eb;
+  --crypto-bg: #eff6ff;
 
   --success: #15803d;
   --success-bg: #ecfdf3;
@@ -30,25 +31,25 @@
   --warn-bg: #fef7e6;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
-  --info: #0f766e;
-  --info-bg: #f0fdfa;
+  --info: #2563eb;
+  --info-bg: #eff6ff;
 
   --control-radius: 10px;
   --card-radius: 22px;
   --card-shadow: 0 1px 2px rgb(28 25 23 / 0.05);
 
-  --chart-1: #0f766e;
-  --chart-2: #f04e13;
+  --chart-1: #2563eb;
+  --chart-2: #e47911;
   --chart-3: #15803d;
   --chart-4: #b45309;
   --chart-muted: #e6e1da;
 
   --heat-0: #efeae4;
-  --heat-1: #ffd8c7;
-  --heat-2: #ffb08e;
-  --heat-3: #f97e4c;
-  --heat-4: #f04e13;
-  --heat-5: #0f766e;
+  --heat-1: #fde6bd;
+  --heat-2: #fbcc7c;
+  --heat-3: #f5ad3c;
+  --heat-4: #e47911;
+  --heat-5: #2563eb;
 
   --radius-card: 16px;
   --pop-bg: rgb(255 255 255 / 0.35);
@@ -70,14 +71,14 @@
   --muted-soft: #877f76;
   --border: #332f2b;
 
-  --accent: #f04e13;
-  --accent-hover: #ff6b35;
-  --accent-ink: #ffffff;
-  --accent-text: #ff6b35;
-  --accent-container: #2e1710;
+  --accent: #ff9900;
+  --accent-hover: #ffad33;
+  --accent-ink: #121110;
+  --accent-text: #ffb84d;
+  --accent-container: #2c200e;
 
-  --crypto-accent: #2dd4bf;
-  --crypto-bg: rgb(45 212 191 / 0.14);
+  --crypto-accent: #60a5fa;
+  --crypto-bg: rgb(96 165 250 / 0.14);
 
   --success: #4ade80;
   --success-bg: rgb(74 222 128 / 0.15);
@@ -85,23 +86,23 @@
   --warn-bg: rgb(251 191 36 / 0.14);
   --danger: #f87171;
   --danger-bg: rgb(248 113 113 / 0.15);
-  --info: #2dd4bf;
-  --info-bg: rgb(45 212 191 / 0.14);
+  --info: #60a5fa;
+  --info-bg: rgb(96 165 250 / 0.14);
 
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
 
-  --chart-1: #2dd4bf;
-  --chart-2: #f04e13;
+  --chart-1: #60a5fa;
+  --chart-2: #ff9900;
   --chart-3: #4ade80;
   --chart-4: #fbbf24;
   --chart-muted: #332f2b;
 
   --heat-0: #262320;
-  --heat-1: #3b1d12;
-  --heat-2: #632814;
-  --heat-3: #9a3712;
-  --heat-4: #f04e13;
-  --heat-5: #2dd4bf;
+  --heat-1: #3b2a12;
+  --heat-2: #664415;
+  --heat-3: #a6690c;
+  --heat-4: #ff9900;
+  --heat-5: #60a5fa;
 
   --pop-bg: rgb(255 255 255 / 0.008);
   --pop-blur: blur(4px);
