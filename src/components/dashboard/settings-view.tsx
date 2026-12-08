@@ -94,6 +94,8 @@ export function SettingsView() {
     void loadAll();
   }, []);
 
+  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+
   const handleSave = async () => {
     if (name.trim().length < 2) {
       setError("Business name must be at least 2 characters.");
@@ -109,7 +111,7 @@ export function SettingsView() {
         body: JSON.stringify({
           name: name.trim(),
           email: email.trim(),
-          notifyOnSale,
+          notifyOnSale: hasValidEmail ? notifyOnSale : false,
           walletAddress: walletAddress.trim(),
         }),
       });
@@ -242,27 +244,42 @@ export function SettingsView() {
               className="font-mono text-[13px]"
             />
 
-            <div className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-4 py-3">
+            <div
+              className={`flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-4 py-3 ${
+                hasValidEmail ? "" : "opacity-65"
+              }`}
+            >
               <div>
                 <p className="text-[13px] font-medium text-fg">
                   Email me on every sale
                 </p>
                 <p className="text-[12px] text-muted">
-                  Buyers always receive payment receipts and shipping updates.
+                  {hasValidEmail
+                    ? "Buyers always receive payment receipts and shipping updates."
+                    : "Add a notification email above to enable merchant sale alerts."}
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={notifyOnSale}
-                onClick={() => setNotifyOnSale((v) => !v)}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                  notifyOnSale ? "bg-accent" : "bg-line"
+                disabled={!hasValidEmail}
+                aria-checked={hasValidEmail && notifyOnSale}
+                onClick={() => {
+                  if (hasValidEmail) setNotifyOnSale((v) => !v);
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  !hasValidEmail
+                    ? "cursor-not-allowed bg-line opacity-60"
+                    : notifyOnSale
+                      ? "cursor-pointer bg-accent"
+                      : "cursor-pointer bg-line"
                 }`}
               >
                 <span
                   className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
-                    notifyOnSale ? "translate-x-6" : "translate-x-1"
+                    hasValidEmail && notifyOnSale
+                      ? "translate-x-6"
+                      : "translate-x-1"
                   }`}
                 />
               </button>

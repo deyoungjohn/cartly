@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon } from "@/components/ui/icons";
+import { NotificationBell } from "@/components/dashboard/notification-bell";
 
 export function PageHeader({
   title,
@@ -24,13 +24,7 @@ export function PageHeader({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="grid size-9 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <Icon name="bell" className="size-4" />
-          </button>
+          <NotificationBell />
           {action}
         </div>
       </div>
