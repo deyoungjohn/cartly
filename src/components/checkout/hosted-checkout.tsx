@@ -72,6 +72,7 @@ export function HostedCheckout({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedInvoice, setCopiedInvoice] = useState(false);
+  const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Shipping form state for PHYSICAL products
@@ -369,6 +370,108 @@ export function HostedCheckout({
       setError(err instanceof Error ? err.message : "Payment failed");
       setStage("awaiting_payment");
       persistSession({ ...session, stage: "awaiting_payment" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Connect supported EVM wallet (MetaMask, OKX, Rabby, Coinbase) & sign EIP-191 Fiber authorization
+  const handleEvmWalletPay = async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    setError(null);
+
+    try {
+      const eth = (
+        window as unknown as {
+          ethereum?: {
+            request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+          };
+        }
+      ).ethereum;
+
+      if (!eth) {
+        throw new Error(
+          "No EVM browser wallet detected. Install MetaMask, OKX Wallet, Rabby, or Coinbase Wallet — or scan the Fiber QR code."
+        );
+      }
+
+      const accounts = (await eth.request({
+        method: "eth_requestAccounts",
+      })) as string[];
+      const payerAddress = accounts?.[0];
+      if (!payerAddress) {
+        throw new Error("No wallet account selected.");
+      }
+      setConnectedWallet(payerAddress);
+
+      const authMessage = [
+        "Cartly Fiber Payment Authorization",
+        `Merchant: ${product.merchantName}`,
+        `Product: ${product.title}`,
+        `Amount: ${product.priceDisplay} ${product.asset}`,
+        `Order ID: ${session.orderId}`,
+        `Payment Hash: ${session.paymentHash}`,
+        `Invoice: ${session.invoiceString}`,
+      ].join("\n");
+
+      let signature: string;
+      try {
+        signature = (await eth.request({
+          method: "personal_sign",
+          params: [authMessage, payerAddress],
+        })) as string;
+      } catch {
+        throw new Error("Payment authorization cancelled in wallet.");
+      }
+
+      const sentSession: PersistedCheckoutSession = {
+        ...session,
+        stage: "sent",
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(sentSession);
+      setStage("sent");
+
+      const res = await fetch(`/api/checkout/${product.slug}/wallet-pay`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": session.paymentIdempotencyKey,
+        },
+        body: JSON.stringify({
+          orderId: session.orderId,
+          payerAddress,
+          signature,
+          message: authMessage,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to settle Fiber payment");
+      }
+
+      const nextStage: CheckoutStage =
+        data.stage === "paid"
+          ? "paid"
+          : data.stage === "detected"
+            ? "detected"
+            : "sent";
+
+      const updated: PersistedCheckoutSession = {
+        ...sentSession,
+        stage: nextStage,
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(updated);
+      setStage(nextStage);
+      setTimeout(() => void pollOrderStatus(updated), 450);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to complete wallet payment"
+      );
+      setStage("awaiting_payment");
     } finally {
       setBusy(false);
     }
@@ -746,17 +849,23 @@ export function HostedCheckout({
                       Pay {product.priceDisplay} {product.asset} with Demo Wallet
                     </button>
                   ) : (
-                    /* Live Merchant Checkout: Open in Fiber Wallet deep-link + Copy Invoice */
+                    /* Live Merchant Checkout: Supported EVM Wallet (MetaMask / OKX / Rabby) + Native Fiber QR */
                     <div className="flex w-full flex-col gap-2.5">
-                      <a
-                        href={`fiber:${session.invoiceString}`}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover"
+                      <button
+                        type="button"
+                        onClick={handleEvmWalletPay}
+                        disabled={busy}
+                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
                       >
                         <Icon name="wallet" className="size-4" />
-                        Open in Fiber Wallet ({product.priceDisplay} {product.asset})
-                      </a>
+                        {busy
+                          ? "Authorizing in Wallet…"
+                          : connectedWallet
+                            ? `Pay ${product.priceDisplay} ${product.asset} (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
+                            : `Connect Wallet & Pay (${product.priceDisplay} ${product.asset})`}
+                      </button>
                       <p className="text-[12px] text-muted">
-                        Scan the QR or open with any Nervos Fiber wallet (Fiber Desktop, Mobile, or CLI). Settlement is detected automatically.
+                        Supports MetaMask, OKX, Rabby &amp; EVM wallets (EIP-191 signature settled live on Nervos Fiber) — or scan the QR with a native Fiber wallet.
                       </p>
                     </div>
                   )}
