@@ -55,7 +55,8 @@ export function WalletConnectModal({
 
   async function completeWalletLogin(
     walletAddress: string,
-    bindToCurrent = false
+    bindToCurrent = false,
+    authProof?: { message: string; signature: string }
   ) {
     const res = await fetch("/api/auth/wallet", {
       method: "POST",
@@ -64,6 +65,8 @@ export function WalletConnectModal({
         walletAddress,
         storeName: storeName.trim() || undefined,
         bindToCurrent,
+        message: authProof?.message,
+        signature: authProof?.signature,
       }),
     });
     const data = await res.json();
@@ -129,17 +132,35 @@ export function WalletConnectModal({
         throw new Error("No wallet account selected.");
       }
 
-      const message = `Sign in to Cartly Merchant Workspace\nAddress: ${address}\nTimestamp: ${new Date().toISOString()}`;
+      const nonceRes = await fetch("/api/auth/wallet/nonce", {
+        cache: "no-store",
+      });
+      if (!nonceRes.ok) {
+        throw new Error("Could not initialize wallet sign-in challenge.");
+      }
+      const { nonce, issuedAt } = (await nonceRes.json()) as {
+        nonce: string;
+        issuedAt: string;
+      };
+
+      const message = [
+        "Sign in to Cartly Merchant Workspace",
+        `Address: ${address}`,
+        `Nonce: ${nonce}`,
+        `Issued At: ${issuedAt}`,
+      ].join("\n");
+
+      let signature: string;
       try {
-        await window.ethereum.request({
+        signature = (await window.ethereum.request({
           method: "personal_sign",
           params: [message, address],
-        });
+        })) as string;
       } catch {
         throw new Error("Signature cancelled in wallet.");
       }
 
-      await completeWalletLogin(address, bindToCurrent);
+      await completeWalletLogin(address, bindToCurrent, { message, signature });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Wallet connection failed");
     } finally {
@@ -447,33 +468,21 @@ export function WalletConnectModal({
                     : "Connect Browser Wallet (MetaMask / EVM)"}
                 </button>
 
-                <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted">
-                  <span className="h-px flex-1 bg-line" />
-                  <span>or use CKB / Fiber address</span>
-                  <span className="h-px flex-1 bg-line" />
-                </div>
-
-                <form
-                  onSubmit={(e) => handleManualSubmit(e, false)}
-                  className="space-y-3"
-                >
-                  <FloatingLabelInput
-                    id="cartly-wallet-address"
-                    label="CKB, Fiber pubkey, or 0x address"
-                    type="text"
-                    required
-                    value={manualAddress}
-                    onChange={(e) => setManualAddress(e.target.value)}
-                    className="font-mono text-[12px]"
-                  />
+                <p className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] leading-relaxed text-muted">
+                  Direct wallet sign-in requires a cryptographic signature. Using a CKB or Fiber pubkey? Create an{" "}
                   <button
-                    type="submit"
-                    disabled={busy || !manualAddress.trim()}
-                    className="h-10 w-full rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("email");
+                      setEmailMode("signup");
+                      setError(null);
+                    }}
+                    className="font-semibold text-accent-text hover:underline"
                   >
-                    {busy ? "Signing in..." : "Open My Merchant Workspace"}
-                  </button>
-                </form>
+                    Email Account
+                  </button>{" "}
+                  first, then link your CKB or Fiber payout address.
+                </p>
               </div>
             )}
           </div>

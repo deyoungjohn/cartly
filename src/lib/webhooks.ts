@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import net from "node:net";
 import { db } from "@/lib/db";
 
 export interface OrderPaidWebhookPayload {
@@ -13,6 +15,119 @@ export interface OrderPaidWebhookPayload {
   paidAt: string;
   receiptUrl: string;
   shippingAddress?: unknown;
+}
+
+export function isPrivateOrReservedIp(ip: string): boolean {
+  const trimmed = ip.trim().replace(/^\[|\]$/g, "");
+  if (net.isIPv4(trimmed)) {
+    const [a, b] = trimmed.split(".").map(Number);
+    return (
+      a === 0 || // 0.0.0.0/8
+      a === 10 || // 10.0.0.0/8 (RFC 1918)
+      a === 127 || // 127.0.0.0/8 (loopback)
+      (a === 169 && b === 254) || // 169.254.0.0/16 (link-local / cloud metadata)
+      (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12 (RFC 1918)
+      (a === 192 && b === 168) || // 192.168.0.0/16 (RFC 1918)
+      (a === 100 && b >= 64 && b <= 127) || // 100.64.0.0/10 (CGNAT)
+      a >= 224 // multicast & reserved
+    );
+  }
+
+  if (net.isIPv6(trimmed)) {
+    const lower = trimmed.toLowerCase();
+    if (lower === "::" || lower === "::1") return true;
+    if (lower.startsWith("::ffff:")) {
+      const mapped = lower.slice(7);
+      if (net.isIPv4(mapped)) return isPrivateOrReservedIp(mapped);
+      return true;
+    }
+    if (
+      lower.startsWith("fc") ||
+      lower.startsWith("fd") || // fc00::/7 ULA
+      lower.startsWith("fe8") ||
+      lower.startsWith("fe9") ||
+      lower.startsWith("fea") ||
+      lower.startsWith("feb") || // fe80::/10 link-local
+      lower.startsWith("ff") // multicast
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // Unrecognized IP format is treated as unsafe
+  return true;
+}
+
+export type DnsLookupFn = (
+  hostname: string
+) => Promise<Array<{ address: string; family: number }>>;
+
+const defaultDnsLookup: DnsLookupFn = (hostname) =>
+  lookup(hostname, { all: true });
+
+/**
+ * Validates an outbound webhook URL against SSRF:
+ * - Requires HTTPS
+ * - Disallows embedded credentials
+ * - Blocks localhost/internal hostnames and private/reserved IPv4 & IPv6 ranges
+ * - Resolves DNS and ensures every resolved IP is public
+ */
+export async function assertSafeWebhookUrl(
+  rawUrl: string,
+  dnsLookup: DnsLookupFn = defaultDnsLookup
+): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid webhook URL");
+  }
+
+  if (parsed.protocol !== "https:") {
+    throw new Error("Webhook URL must use HTTPS");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Webhook URL must not contain credentials");
+  }
+
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    !hostname ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  ) {
+    throw new Error("Webhook URL points to a disallowed internal hostname");
+  }
+
+  if (net.isIP(hostname)) {
+    if (isPrivateOrReservedIp(hostname)) {
+      throw new Error(
+        "Webhook URL resolves to a disallowed internal network address"
+      );
+    }
+    return parsed;
+  }
+
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await dnsLookup(hostname);
+  } catch {
+    throw new Error("Could not resolve webhook hostname");
+  }
+
+  if (
+    records.length === 0 ||
+    records.some((r) => isPrivateOrReservedIp(r.address))
+  ) {
+    throw new Error(
+      "Webhook URL resolves to a disallowed internal network address"
+    );
+  }
+
+  return parsed;
 }
 
 export function signWebhookPayload(
@@ -80,27 +195,23 @@ export async function dispatchOrderPaidWebhook(params: {
   let deliveredAt: Date | null = null;
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8_000);
-    try {
-      const res = await fetch(params.targetUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Cartly-Signature": header,
-          "X-Cartly-Event": "order.paid",
-        },
-        body: rawBody,
-        signal: controller.signal,
-      });
-      statusCode = res.status;
-      if (res.ok) {
-        deliveredAt = new Date();
-      } else {
-        lastError = `HTTP ${res.status}`;
-      }
-    } finally {
-      clearTimeout(timer);
+    const safeUrl = await assertSafeWebhookUrl(params.targetUrl);
+    const res = await fetch(safeUrl.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Cartly-Signature": header,
+        "X-Cartly-Event": "order.paid",
+      },
+      body: rawBody,
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    statusCode = res.status;
+    if (res.ok) {
+      deliveredAt = new Date();
+    } else {
+      lastError = `HTTP ${res.status}`;
     }
   } catch (err) {
     lastError = err instanceof Error ? err.message : "Webhook delivery failed";

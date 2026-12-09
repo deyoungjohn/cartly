@@ -62,7 +62,7 @@ export async function GET(
           // FNN daemon offline — fall through to demo/expiry handling below
         }
       }
-      if (!fnnChecked && order.paymentAttemptKey) {
+      if (!fnnChecked && process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT === "true" && order.paymentAttemptKey) {
         // Explicit fallback when running without live FNN nodes
         settledNow = true;
         paymentDetected = true;

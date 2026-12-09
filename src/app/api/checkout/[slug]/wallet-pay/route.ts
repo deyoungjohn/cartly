@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyMessage } from "viem";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { isValidIdempotencyKey } from "@/lib/checkout/state";
@@ -55,7 +56,7 @@ export async function POST(
       );
     }
 
-    const { orderId, payerAddress, message } = parsed.data;
+    const { orderId, payerAddress, signature, message } = parsed.data;
 
     // 1. Idempotency check — never double-pay on retries
     const existingByAttempt = await db.order.findUnique({
@@ -74,7 +75,10 @@ export async function POST(
 
     const order = await db.order.findFirst({
       where: { id: orderId, product: { slug } },
-      include: { product: { select: { active: true, type: true, stockCount: true } } },
+      include: {
+        merchant: { select: { slug: true } },
+        product: { select: { active: true, type: true, stockCount: true } },
+      },
     });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
@@ -96,6 +100,36 @@ export async function POST(
       return NextResponse.json(
         { error: "Signed authorization message does not match this order's payment hash" },
         { status: 400 }
+      );
+    }
+
+    // Cryptographically verify EIP-191 signature against payerAddress
+    let sigValid = false;
+    try {
+      sigValid = await verifyMessage({
+        address: payerAddress as `0x${string}`,
+        message,
+        signature: signature as `0x${string}`,
+      });
+    } catch {
+      sigValid = false;
+    }
+    if (!sigValid) {
+      return NextResponse.json(
+        { error: "Wallet signature verification failed" },
+        { status: 401 }
+      );
+    }
+
+    // Never relay platform-owned demo Fiber funds for non-demo merchants unless explicitly enabled
+    const isDemoOrder = order.merchant.slug === "nusantara-studio";
+    if (!isDemoOrder && process.env.CARTLY_ALLOW_TESTNET_RELAY !== "true") {
+      return NextResponse.json(
+        {
+          error:
+            "Platform Fiber relay is restricted to demo store orders. Scan or copy the Fiber invoice to pay directly from your wallet.",
+        },
+        { status: 403 }
       );
     }
 
@@ -173,6 +207,13 @@ export async function POST(
           );
         }
       }
+    }
+
+    if (process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT !== "true") {
+      return NextResponse.json(
+        { error: "Live Fiber settlement node is currently unavailable" },
+        { status: 503 }
+      );
     }
 
     return NextResponse.json({

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAppBaseUrl, getOrCreateDefaultMerchant } from "@/lib/merchant-session";
-import { signWebhookPayload } from "@/lib/webhooks";
+import { assertSafeWebhookUrl, signWebhookPayload } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
 
@@ -14,6 +14,21 @@ export async function POST() {
       );
     }
 
+    let safeUrl: URL;
+    try {
+      safeUrl = await assertSafeWebhookUrl(merchant.webhookUrl);
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Webhook URL is not allowed",
+        },
+        { status: 400 }
+      );
+    }
+
     const payload = {
       event: "order.paid",
       test: true,
@@ -23,13 +38,13 @@ export async function POST() {
       asset: "RUSD",
       paymentHash: `0x${"a".repeat(64)}`,
       paidAt: new Date().toISOString(),
-      receiptUrl: `${getAppBaseUrl()}/app/payments`,
+      receiptUrl: `${getAppBaseUrl()}/app/sales`,
     };
 
     const rawBody = JSON.stringify(payload);
     const { header } = signWebhookPayload(merchant.webhookSecret, rawBody);
 
-    const res = await fetch(merchant.webhookUrl, {
+    const res = await fetch(safeUrl.toString(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -37,6 +52,8 @@ export async function POST() {
         "X-Cartly-Event": "order.paid",
       },
       body: rawBody,
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
     });
 
     return NextResponse.json({
@@ -44,9 +61,10 @@ export async function POST() {
       statusCode: res.status,
       signatureHeader: header,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to send test webhook";
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to deliver test webhook to target URL" },
+      { status: 502 }
+    );
   }
 }

@@ -1,6 +1,12 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import {
+  WALLET_NONCE_COOKIE_NAME,
+  verifyEvmWalletSignature,
+  verifySignedWalletNonce,
+} from "@/lib/auth/wallet-challenge";
 import {
   SESSION_COOKIE_NAME,
   findOrCreateWalletMerchant,
@@ -23,6 +29,12 @@ const ConnectWalletSchema = z.object({
     }),
   storeName: z.string().trim().max(80).optional(),
   bindToCurrent: z.boolean().optional(),
+  message: z.string().trim().min(10).max(2000).optional(),
+  signature: z
+    .string()
+    .trim()
+    .regex(/^0x[0-9a-fA-F]{128,132}$/, "Invalid EIP-191 wallet signature")
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -41,11 +53,78 @@ export async function POST(request: Request) {
 
     const normalized = normalizeWalletAddress(parsed.data.walletAddress);
     const active = await getActiveMerchant();
+    const isBindingToAuthenticatedAccount =
+      !active.isDemo &&
+      (parsed.data.bindToCurrent || !active.merchant.walletAddress);
+
+    const cookieStore = await cookies();
+    const nonceCookie = cookieStore.get(WALLET_NONCE_COOKIE_NAME)?.value;
+    let consumedNonce = false;
+
+    // Require cryptographic ownership verification for wallet sign-in (and for
+    // EVM signatures when supplied during payout binding).
+    if (!isBindingToAuthenticatedAccount) {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(normalized)) {
+        return NextResponse.json(
+          {
+            error:
+              "Direct wallet sign-in requires an EVM browser wallet signature. Sign in with Email first to link a CKB or Fiber payout address.",
+          },
+          { status: 401 }
+        );
+      }
+
+      const expectedNonce = verifySignedWalletNonce(nonceCookie);
+      if (!expectedNonce || !parsed.data.message || !parsed.data.signature) {
+        return NextResponse.json(
+          {
+            error:
+              "Wallet ownership signature verification failed (missing or expired challenge nonce).",
+          },
+          { status: 401 }
+        );
+      }
+
+      const valid = await verifyEvmWalletSignature({
+        address: normalized,
+        message: parsed.data.message,
+        signature: parsed.data.signature,
+        expectedNonce,
+      });
+
+      if (!valid) {
+        return NextResponse.json(
+          { error: "Wallet ownership signature verification failed." },
+          { status: 401 }
+        );
+      }
+      consumedNonce = true;
+    } else if (parsed.data.signature && parsed.data.message && /^0x[0-9a-fA-F]{40}$/.test(normalized)) {
+      const expectedNonce = verifySignedWalletNonce(nonceCookie);
+      if (!expectedNonce) {
+        return NextResponse.json(
+          { error: "Expired wallet challenge nonce. Please retry." },
+          { status: 401 }
+        );
+      }
+      const valid = await verifyEvmWalletSignature({
+        address: normalized,
+        message: parsed.data.message,
+        signature: parsed.data.signature,
+        expectedNonce,
+      });
+      if (!valid) {
+        return NextResponse.json(
+          { error: "Wallet ownership signature verification failed." },
+          { status: 401 }
+        );
+      }
+      consumedNonce = true;
+    }
 
     let merchant;
 
-    // If an email-authenticated merchant is linking a payout wallet to their account
-    if (!active.isDemo && (parsed.data.bindToCurrent || !active.merchant.walletAddress)) {
+    if (isBindingToAuthenticatedAccount) {
       const taken = await db.merchant.findUnique({
         where: { walletAddress: normalized },
       });
@@ -76,7 +155,10 @@ export async function POST(request: Request) {
       const trimmedStoreName = parsed.data.storeName?.trim() ?? "";
       if (!existingWalletMerchant && trimmedStoreName.length < 2) {
         return NextResponse.json(
-          { error: "Please enter your business name (at least 2 characters) to create your store." },
+          {
+            error:
+              "Please enter your business name (at least 2 characters) to create your store.",
+          },
           { status: 400 }
         );
       }
@@ -107,6 +189,17 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
     });
+
+    // Clear single-use challenge nonce cookie after verification
+    if (consumedNonce) {
+      res.cookies.set(WALLET_NONCE_COOKIE_NAME, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 0,
+      });
+    }
 
     return res;
   } catch (err) {
