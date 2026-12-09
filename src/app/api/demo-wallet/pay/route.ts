@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Load target order
-    const order = await db.order.findUnique({ where: { id: orderId }, include: { product: { select: { active: true, stockCount: true } } } });
+    const order = await db.order.findUnique({ where: { id: orderId }, include: { product: { select: { active: true, type: true, stockCount: true } } } });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    if (order.product.stockCount !== null && order.product.stockCount <= 0) {
+    if (order.product.type === "PHYSICAL" && order.product.stockCount !== null && order.product.stockCount <= 0) {
       return NextResponse.json(
         { error: "This product is currently out of stock" },
         { status: 409 }
