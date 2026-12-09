@@ -93,6 +93,12 @@ export async function POST(
         { status: 403 }
       );
     }
+    if (product.stockCount !== null && product.stockCount <= 0) {
+      return NextResponse.json(
+        { error: "This product is currently out of stock" },
+        { status: 409 }
+      );
+    }
 
     let buyerName: string | null = null;
     let buyerEmail: string | null = null;

@@ -55,9 +55,21 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Load target order
-    const order = await db.order.findUnique({ where: { id: orderId } });
+    const order = await db.order.findUnique({ where: { id: orderId }, include: { product: { select: { active: true, stockCount: true } } } });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+    if (!order.product.active) {
+      return NextResponse.json(
+        { error: "This product is currently paused by the merchant" },
+        { status: 403 }
+      );
+    }
+    if (order.product.stockCount !== null && order.product.stockCount <= 0) {
+      return NextResponse.json(
+        { error: "This product is currently out of stock" },
+        { status: 409 }
+      );
     }
     if (order.status === "PAID") {
       return NextResponse.json({

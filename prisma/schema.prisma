@@ -79,8 +79,11 @@ model Product {
   fileMimeType        String?
   fileSha256          String?
 
-  // PHYSICAL-only fields (required when type == PHYSICAL, null when DIGITAL)
-  stockCount             Int?
+  // Inventory management (applies to both DIGITAL and PHYSICAL products)
+  stockCount    Int?
+  showInventory Boolean @default(true)
+
+  // PHYSICAL-only fields
   collectShippingAddress Boolean @default(false)
 
   orders Order[]

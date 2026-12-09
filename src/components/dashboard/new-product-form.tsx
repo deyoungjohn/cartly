@@ -26,6 +26,7 @@ interface CreatedProductResult {
   fileName?: string | null;
   fileSha256?: string | null;
   stockCount?: number | null;
+  showInventory?: boolean;
   paymentLink: string;
 }
 
@@ -62,6 +63,7 @@ export function NewProductForm() {
   const [priceDisplay, setPriceDisplay] = useState("2.00");
   const [asset, setAsset] = useState<"RUSD" | "CKB">("CKB");
   const [stockCount, setStockCount] = useState("25");
+  const [showInventory, setShowInventory] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [fileHashPreview, setFileHashPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -115,6 +117,12 @@ export function NewProductForm() {
       return;
     }
 
+    const parsedStock = Number(stockCount);
+    if (!Number.isInteger(parsedStock) || parsedStock < 1) {
+      setError("Enter a valid inventory count (at least 1).");
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
 
@@ -148,6 +156,8 @@ export function NewProductForm() {
         form.append("description", description);
         form.append("priceDisplay", priceDisplay);
         form.append("asset", asset);
+        form.append("stockCount", String(parsedStock));
+        form.append("showInventory", showInventory ? "true" : "false");
         if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
         form.append("e2eeClientEncrypted", "true");
         form.append("encryptedBlob", encryptedFile);
@@ -170,7 +180,8 @@ export function NewProductForm() {
             priceDisplay,
             asset,
             slugSuffix: slugSuffix.trim() || undefined,
-            stockCount: Number(stockCount),
+            stockCount: parsedStock,
+            showInventory,
           }),
         });
       }
@@ -295,6 +306,8 @@ export function NewProductForm() {
                 setTitle("");
                 setSlugSuffix("");
                 setDescription("");
+                setStockCount("25");
+                setShowInventory(true);
                 setFile(null);
                 setFileHashPreview(null);
               }}
@@ -475,11 +488,56 @@ export function NewProductForm() {
                   />
                 </div>
 
+                {/* Mandatory Inventory Management (both DIGITAL and PHYSICAL) */}
+                <div className="grid gap-4 rounded-[14px] border border-line bg-surface-2/25 p-4 sm:grid-cols-2 sm:items-center">
+                  <FloatingLabelInput
+                    id="product-stock-count"
+                    label={
+                      productType === "DIGITAL"
+                        ? "Available inventory (copies / licenses)"
+                        : "Available inventory (stock count)"
+                    }
+                    type="number"
+                    min={1}
+                    required
+                    value={stockCount}
+                    onChange={(e) => setStockCount(e.target.value)}
+                    className="font-mono"
+                  />
+                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-fg">
+                        Show inventory to buyers
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        Display remaining count on checkout. Out-of-stock is
+                        always shown.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showInventory}
+                      aria-label="Show inventory count to buyers"
+                      onClick={() => setShowInventory((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        showInventory ? "bg-accent" : "bg-line"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                          showInventory ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
                 {productType === "DIGITAL" ? (
                   <div className="flex flex-col gap-2 rounded-[14px] border border-dashed border-line bg-surface-2/25 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13px] font-semibold text-fg">
-                        Digital deliverable file (max 25 MB)
+                        Digital deliverable file (any file type · max 25 MB)
                       </span>
                       <Chip tone="teal">Zero-Knowledge E2EE</Chip>
                     </div>
@@ -507,24 +565,10 @@ export function NewProductForm() {
                     ) : null}
                   </div>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <FloatingLabelInput
-                      id="product-stock-count"
-                      label="Initial inventory (stock count)"
-                      type="number"
-                      min={1}
-                      required
-                      value={stockCount}
-                      onChange={(e) => setStockCount(e.target.value)}
-                      className="font-mono"
-                    />
-                    <div className="flex items-end">
-                      <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
-                        Shipping name, email, and address are automatically
-                        collected at checkout before Fiber invoice creation.
-                      </p>
-                    </div>
-                  </div>
+                  <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
+                    Shipping name, email, and address are automatically
+                    collected at checkout before Fiber invoice creation.
+                  </p>
                 )}
 
                 {error ? (

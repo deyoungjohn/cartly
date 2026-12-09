@@ -96,7 +96,7 @@ export async function GET(
         paidAt = now;
 
         if (transitioned.count === 1) {
-          if (order.productType === "PHYSICAL") {
+          if (order.product.stockCount !== null) {
             await db.product.updateMany({
               where: { id: order.productId, stockCount: { gt: 0 } },
               data: { stockCount: { decrement: 1 } },

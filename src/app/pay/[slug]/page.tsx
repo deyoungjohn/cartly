@@ -39,6 +39,7 @@ export default async function PayProductPage({
         fileSizeBytes: product.fileSizeBytes,
         fileSha256: product.fileSha256,
         stockCount: product.stockCount,
+        showInventory: product.showInventory,
         merchantName: product.merchant.name,
         isDemoProduct: product.merchant.slug === "nusantara-studio",
         active: product.active,

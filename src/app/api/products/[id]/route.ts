@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 const patchProductSchema = z.object({
   active: z.boolean().optional(),
   stockCount: z.number().int().min(0).optional(),
+  showInventory: z.boolean().optional(),
   title: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().min(2).max(2000).optional(),
 });
@@ -36,18 +37,12 @@ export async function PATCH(
       );
     }
 
-    if (parsed.data.stockCount !== undefined && existing.type !== "PHYSICAL") {
-      return NextResponse.json(
-        { error: "Only PHYSICAL products have stockCount" },
-        { status: 400 }
-      );
-    }
-
     const updated = await db.product.update({
       where: { id: existing.id },
       data: {
         active: parsed.data.active,
         stockCount: parsed.data.stockCount,
+        showInventory: parsed.data.showInventory,
         title: parsed.data.title,
         description: parsed.data.description,
       },
