@@ -15,7 +15,10 @@ import {
   type CheckoutStage,
   type PersistedCheckoutSession,
 } from "@/lib/checkout/state";
-import { unlockDigitalDelivery } from "@/lib/crypto/browser";
+import {
+  parseLinkKeyFromHash,
+  unlockDigitalDelivery,
+} from "@/lib/crypto/browser";
 
 export interface CheckoutProductData {
   id: string;
@@ -25,6 +28,7 @@ export interface CheckoutProductData {
   description: string;
   priceDisplay: string;
   asset: "RUSD" | "CKB";
+  e2eeClientEncrypted?: boolean;
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
@@ -76,6 +80,10 @@ export function HostedCheckout({
   const [copiedInvoice, setCopiedInvoice] = useState(false);
   const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [e2eeLinkKey, setE2eeLinkKey] = useState<string | null>(null);
+  const [hashChecked, setHashChecked] = useState(false);
+
+  const e2eeLinkKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const cur = document.documentElement.getAttribute("data-theme");
@@ -127,12 +135,25 @@ export function HostedCheckout({
 
   // Trigger browser AES-256-GCM unlock once DIGITAL payment settles
   const runDigitalUnlock = useCallback(
-    async (unlock: DigitalUnlockPayload) => {
+    async (unlock: DigitalUnlockPayload, sessionLinkKey?: string | null) => {
       if (unlockStarted.current) return;
       unlockStarted.current = true;
       setUnlockStep("revealing");
 
       try {
+        const activeLinkKey =
+          sessionLinkKey ??
+          e2eeLinkKeyRef.current ??
+          (typeof window !== "undefined"
+            ? parseLinkKeyFromHash(window.location.hash)
+            : null);
+
+        if (product.e2eeClientEncrypted && !activeLinkKey) {
+          throw new Error(
+            "Missing zero-knowledge decryption key (#k=) in the payment link. Re-open the merchant's full link to decrypt your file."
+          );
+        }
+
         await new Promise((r) => setTimeout(r, 250));
         setUnlockStep("decrypting");
 
@@ -146,6 +167,9 @@ export function HostedCheckout({
           wrappedFek: unlock.wrappedFek,
           preimageHex: unlock.preimage,
           expectedSha256: unlock.fileSha256,
+          linkKeyBase64Url: product.e2eeClientEncrypted
+            ? activeLinkKey
+            : undefined,
         });
 
         const copy = new Uint8Array(plaintext.byteLength);
@@ -168,7 +192,7 @@ export function HostedCheckout({
         );
       }
     },
-    []
+    [product.e2eeClientEncrypted]
   );
 
   // Create a new Fiber order with an Idempotency-Key
@@ -212,6 +236,7 @@ export function HostedCheckout({
           paymentHash: data.paymentHash,
           expiresAt: data.expiresAt,
           stage: "awaiting_payment",
+          e2eeLinkKey: e2eeLinkKeyRef.current ?? undefined,
           updatedAt: new Date().toISOString(),
         };
         persistSession(nextSession);
@@ -265,7 +290,10 @@ export function HostedCheckout({
 
           if (product.type === "DIGITAL" && data.digitalUnlock) {
             setStage("unlocking");
-            void runDigitalUnlock(data.digitalUnlock as DigitalUnlockPayload);
+            void runDigitalUnlock(
+              data.digitalUnlock as DigitalUnlockPayload,
+              activeSession.e2eeLinkKey
+            );
           } else {
             setStage("paid");
           }
@@ -288,16 +316,32 @@ export function HostedCheckout({
     [embedded, persistSession, product.type, runDigitalUnlock]
   );
 
-  // Restore saved browser checkout session on mount (crash / tab-close recovery)
+  // Restore saved browser checkout session + extract #k= E2EE key fragment on mount
   useEffect(() => {
     if (initAttempted.current) return;
     initAttempted.current = true;
+
+    const hashKey =
+      typeof window !== "undefined"
+        ? parseLinkKeyFromHash(window.location.hash)
+        : null;
+    if (hashKey) {
+      e2eeLinkKeyRef.current = hashKey;
+      setE2eeLinkKey(hashKey);
+    }
 
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const saved = JSON.parse(raw) as PersistedCheckoutSession;
         if (saved?.orderId && saved.productSlug === product.slug) {
+          const effectiveKey = hashKey ?? saved.e2eeLinkKey ?? null;
+          if (effectiveKey) {
+            e2eeLinkKeyRef.current = effectiveKey;
+            setE2eeLinkKey(effectiveKey);
+            saved.e2eeLinkKey = effectiveKey;
+          }
+          setHashChecked(true);
           setSession(saved);
           setStage(saved.stage);
           setRestoredFromCrash(true);
@@ -309,7 +353,7 @@ export function HostedCheckout({
       // ignore malformed local storage
     }
 
-    // Both DIGITAL (name + email) and PHYSICAL (name + email + shipping) collect buyer details first.
+    setHashChecked(true);
   }, [createOrder, pollOrderStatus, product.slug, product.type, storageKey]);
 
   // Periodic server status reconciliation while checkout is active
@@ -569,6 +613,12 @@ export function HostedCheckout({
   );
 
   const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
+  const missingE2eeKey = Boolean(
+    product.type === "DIGITAL" &&
+      product.e2eeClientEncrypted &&
+      hashChecked &&
+      !e2eeLinkKey
+  );
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
@@ -619,7 +669,7 @@ export function HostedCheckout({
           </div>
 
           {/* 4-Step Animated Fiber Status Track */}
-          {product.active !== false ? (
+          {product.active !== false && !missingE2eeKey ? (
             <div className="mt-6 flex w-full justify-center">
               <CheckoutStatusTrack
                 steps={track.steps}
@@ -630,7 +680,7 @@ export function HostedCheckout({
         </div>
       </div>
 
-      {/* Main Checkout Card overlapping the accent band */}
+      {/* Main Checkout Card */}
       <main className="mx-auto -mt-12 max-w-[600px] px-4 pb-16">
         <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-7">
           {product.active === false ? (
@@ -648,6 +698,29 @@ export function HostedCheckout({
                 This product is currently paused by{" "}
                 <strong className="text-fg">{product.merchantName}</strong>.
                 Checkout is disabled until the merchant resumes sales.
+              </div>
+            </div>
+          ) : missingE2eeKey ? (
+            <div className="flex flex-col items-center gap-4 py-4 text-center">
+              <Chip tone="warn">Zero-Knowledge Key Missing</Chip>
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-fg">
+                  Full encrypted payment link required
+                </h2>
+                <p className="mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+                  <strong className="text-fg">{product.title}</strong> is
+                  end-to-end encrypted by{" "}
+                  <strong className="text-fg">{product.merchantName}</strong>.
+                  Cartly never sees the file or holds the full decryption key.
+                </p>
+              </div>
+              <div className="w-full rounded-[14px] border border-line bg-surface-2/40 p-4 text-[13px] text-muted">
+                This link is missing its{" "}
+                <code className="font-mono font-semibold text-fg">#k=…</code>{" "}
+                key fragment. Ask{" "}
+                <strong className="text-fg">{product.merchantName}</strong> for
+                the complete payment link so your browser can decrypt the file
+                after payment.
               </div>
             </div>
           ) : (
@@ -677,15 +750,22 @@ export function HostedCheckout({
           {stage === "shipping" ? (
             <form onSubmit={handleShippingSubmit} noValidate className="flex flex-col gap-4">
               <div>
-                <h2 className="font-heading text-lg font-semibold text-fg">
-                  {product.type === "PHYSICAL"
-                    ? "Shipping & receipt details"
-                    : "Delivery & receipt details"}
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-heading text-lg font-semibold text-fg">
+                    {product.type === "PHYSICAL"
+                      ? "Shipping & receipt details"
+                      : "Delivery & receipt details"}
+                  </h2>
+                  {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
+                    <Chip tone="teal">Zero-Knowledge E2EE</Chip>
+                  ) : null}
+                </div>
                 <p className="mt-0.5 text-[13px] text-muted">
                   {product.type === "PHYSICAL"
                     ? `Enter where ${product.merchantName} should ship ${product.title} and where to send your receipt & tracking updates.`
-                    : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
+                    : product.e2eeClientEncrypted
+                      ? `End-to-end encrypted by ${product.merchantName}. Cartly never sees the file—your browser decrypts it directly after Fiber payment.`
+                      : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
                 </p>
               </div>
 
@@ -825,9 +905,18 @@ export function HostedCheckout({
 
               {product.type === "DIGITAL" && product.fileSha256 ? (
                 <div className="w-full rounded-[12px] bg-crypto-bg px-3.5 py-2.5 text-left text-[12px] text-crypto-accent">
-                  <p className="font-semibold">
-                    Atomic Pay-to-Decrypt: {product.fileName}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold">
+                      {product.e2eeClientEncrypted
+                        ? `Zero-Knowledge E2EE: ${product.fileName}`
+                        : `Atomic Pay-to-Decrypt: ${product.fileName}`}
+                    </p>
+                    {product.e2eeClientEncrypted ? (
+                      <span className="rounded-full bg-surface/60 px-2 py-0.5 text-[10px] font-semibold">
+                        Unreadable to Cartly
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="mt-0.5 truncate font-mono opacity-85">
                     SHA-256: {product.fileSha256}
                   </p>
@@ -846,9 +935,11 @@ export function HostedCheckout({
                           ? "Payment detected on Fiber channel…"
                           : product.type === "DIGITAL"
                             ? unlockStep === "decrypting"
-                              ? "Unwrapping FEK & decrypting file in-browser…"
+                              ? product.e2eeClientEncrypted
+                                ? "Combining #k= key + Fiber preimage & decrypting locally…"
+                                : "Unwrapping FEK & decrypting file in-browser…"
                               : "HTLC preimage revealed — unlocking file…"
-                            : "Settling order & firing merchant webhook…"}
+                            : "Settling order & updating sales dashboard…"}
                     </p>
                   </div>
                   <p className="mt-1.5 text-[13px] text-muted">
@@ -943,16 +1034,20 @@ export function HostedCheckout({
                 </h2>
                 <p className="mt-1 text-[14px] text-muted">
                   {product.type === "DIGITAL"
-                    ? "HTLC preimage revealed and file decrypted cleanly in your browser."
+                    ? product.e2eeClientEncrypted
+                      ? "End-to-end decrypted in your browser via #k= link key + Fiber HTLC preimage. Cartly never saw this file."
+                      : "HTLC preimage revealed and file decrypted cleanly in your browser."
                     : `Order confirmed. Shipping details have been sent to ${product.merchantName}.`}
                 </p>
               </div>
 
               {product.type === "DIGITAL" && decryptedUrl ? (
                 <div className="flex w-full flex-col gap-3 rounded-[16px] border border-line bg-crypto-bg p-4 text-left">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[13px] font-semibold text-crypto-accent">
-                      Cryptographic Integrity Verified
+                      {product.e2eeClientEncrypted
+                        ? "Zero-Knowledge E2EE Verified"
+                        : "Cryptographic Integrity Verified"}
                     </span>
                     <Chip tone="success">SHA-256 Match</Chip>
                   </div>

@@ -10,7 +10,7 @@ import { FaqAccordion } from "@/components/marketing/faq-accordion";
 const SHOWCASE_TABS = [
   { id: "overview", label: "Dashboard Overview" },
   { id: "links", label: "Payment Links" },
-  { id: "digital", label: "Digital Decrypt" },
+  { id: "digital", label: "Zero-Knowledge E2EE" },
   { id: "physical", label: "Physical Orders" },
   { id: "payouts", label: "Fiber Payouts" },
   { id: "receipts", label: "Verifiable Receipts" },
@@ -18,24 +18,24 @@ const SHOWCASE_TABS = [
 
 const FAQS = [
   {
+    q: "Can Cartly see or read my digital product files?",
+    a: "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's #k= fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
+  },
+  {
     q: "How does Cartly work on Nervos Fiber Network?",
     a: "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees with zero platform custody.",
   },
   {
-    q: "How does Atomic Pay-to-Decrypt work for Digital products?",
-    a: "When you upload a digital file, Cartly encrypts it with AES-256-GCM using a unique File Encryption Key (FEK). For every buyer order, Cartly wraps the FEK with that order's unique Fiber HTLC payment preimage. The moment the Fiber payment settles, the preimage unlocks and decrypts the file directly inside the buyer's browser with SHA-256 verification.",
+    q: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
+    a: "Having the payment link (#k=) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with #k= in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
     q: "What happens when a merchant creates a Physical product?",
-    a: "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time dashboard with a one-click Mark Shipped workflow.",
+    a: "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time sales dashboard with a one-click Mark Shipped workflow.",
   },
   {
     q: "What if a buyer closes their browser or retries during checkout?",
     a: "Cartly persists active checkout sessions in both local browser state and PostgreSQL, reconciling automatically on reload. Payment endpoints enforce unique Idempotency-Key locks so retries never create duplicate invoices or double charges.",
-  },
-  {
-    q: "Do my customers need to install a complex wallet to test Cartly?",
-    a: "Every hosted checkout displays both a scannable Fiber testnet invoice QR for external nodes and a 1-click Demo Wallet button backed by our Pudge testnet Demo Buyer node so anyone can experience live settlement immediately.",
   },
 ];
 
@@ -54,6 +54,7 @@ const HERO_BARS = [
 const ECOSYSTEM_PILLS = [
   "Nervos CKB",
   "Fiber Network",
+  "Zero-Knowledge E2EE",
   "RUSD Stablecoin",
   "HTLC Preimages",
   "AES-256-GCM",
@@ -103,8 +104,8 @@ export function LandingPage() {
           New
         </span>
         <span>
-          Cartly on Nervos Fiber Network — Sub-second RUSD &amp; CKB merchant
-          checkout with atomic digital delivery
+          Zero-Knowledge E2EE Digital Delivery on Nervos Fiber — We never see
+          your files; we only hold encrypted ciphertext
         </span>
       </div>
 
@@ -120,7 +121,7 @@ export function LandingPage() {
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted shadow-sm">
                 <span className="size-1.5 rounded-full bg-accent" />
-                Get Paid Faster
+                Zero-Knowledge Commerce on Fiber
                 <span className="text-accent">✦</span>
               </span>
 
@@ -134,8 +135,12 @@ export function LandingPage() {
 
               <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-muted">
                 Non-custodial merchant checkout powered by Nervos Fiber Network.
-                Share instant payment links, unlock digital files atomically via
-                HTLC preimages, and track physical orders in real time.
+                Digital products are{" "}
+                <strong className="font-semibold text-fg">
+                  end-to-end encrypted in your browser
+                </strong>{" "}
+                between you and paid buyers—we never see your files; we only
+                hold ciphertext until HTLC settlement unlocks them.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -169,10 +174,10 @@ export function LandingPage() {
                 </div>
                 <div>
                   <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
-                    100%
+                    E2EE
                   </p>
                   <p className="mt-1 text-[12px] text-muted">
-                    Atomic Delivery
+                    Zero-Knowledge Files
                   </p>
                 </div>
               </div>
@@ -214,7 +219,7 @@ export function LandingPage() {
                 <div className="rounded-[18px] border border-line bg-surface p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-medium text-fg">
-                      Paid Orders
+                      Paid Sales
                     </span>
                     <span className="grid size-6 place-items-center rounded-full border border-line text-[11px] text-muted">
                       ↗
@@ -271,7 +276,7 @@ export function LandingPage() {
                       <Icon name="digital" className="size-4" />
                     </span>
                     <div>
-                      <p className="text-[11px] text-muted">Digital Unlocks</p>
+                      <p className="text-[11px] text-muted">E2EE Digital Unlocks</p>
                       <p className="font-heading text-lg font-bold tabular-nums text-fg">
                         $37,201<span className="text-muted/60">.00</span>
                       </p>
@@ -346,8 +351,8 @@ export function LandingPage() {
               Powering modern merchants on Fiber
             </h2>
             <p className="mt-3 text-[15px] text-muted">
-              One dashboard for instant hosted payment links, cryptographic
-              digital fulfillment, physical shipping, and Fiber payouts.
+              One dashboard for instant hosted payment links, zero-knowledge
+              encrypted digital delivery, physical shipping, and Fiber payouts.
             </p>
           </div>
 
@@ -409,14 +414,14 @@ export function LandingPage() {
                 </div>
                 <div className="rounded-[16px] border border-line bg-bg p-4">
                   <p className="text-[12px] text-muted">
-                    Digital Rail (Preimage)
+                    Zero-Knowledge Digital Rail
                   </p>
                   <p className="mt-1 font-heading text-[15px] font-semibold text-crypto-accent">
-                    AES-256-GCM + HTLC
+                    Client E2EE + Fiber HTLC
                   </p>
                   <p className="mt-2 text-[12px] text-muted">
-                    Fiber settlement reveals the exact preimage key that
-                    decrypts the file in-browser.
+                    Encrypted in your browser before upload. Cartly never sees
+                    your file—we only hold ciphertext until payment unlocks it.
                   </p>
                 </div>
                 <div className="rounded-[16px] border border-line bg-bg p-4">
@@ -440,8 +445,8 @@ export function LandingPage() {
             {[
               {
                 icon: "digital" as const,
-                title: "Atomic Pay-to-Decrypt",
-                body: "Upload a digital deliverable once. Every buyer gets a unique Fiber invoice whose preimage unwraps the decryption key.",
+                title: "Zero-Knowledge E2EE Delivery",
+                body: "Your digital file is encrypted in your browser before upload. We never see your content—we only hold ciphertext until each paid buyer's Fiber preimage unlocks it.",
                 href: "/demo",
                 cta: "Test digital checkout →",
               },
@@ -489,16 +494,20 @@ export function LandingPage() {
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-                • Atomic Digital Delivery
+                • Zero-Knowledge Digital Delivery
               </span>
               <h2 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg">
-                You&apos;re one click away from trustless digital delivery
+                End-to-end encrypted digital products. We never see it; we only
+                hold it.
               </h2>
               <p className="mt-3 text-[15px] leading-relaxed text-muted">
-                Choose <strong>Digital</strong> when creating a product. Cartly
-                encrypts your file with AES-256-GCM and binds every checkout to
-                a unique Fiber HTLC preimage—zero chargebacks, zero middleman
-                escrow.
+                Digital products are valuable intellectual property. When you
+                create a <strong>Digital</strong> product, your browser encrypts
+                it with AES-256-GCM before upload and splits the key into two
+                halves: one stays in your link&apos;s{" "}
+                <code className="font-mono text-fg">#k=</code> fragment (never
+                sent to Cartly), and the other is locked behind each
+                buyer&apos;s unique Fiber HTLC preimage.
               </p>
               <div className="mt-6">
                 <PrimaryPillCta href="/demo">Try Digital Unlock</PrimaryPillCta>
@@ -507,25 +516,26 @@ export function LandingPage() {
             <div className="rounded-[24px] border border-line bg-gradient-to-br from-accent/15 to-crypto-accent/15 p-6 sm:p-8">
               <div className="rounded-[18px] border border-line bg-surface p-6 text-center shadow-card">
                 <p className="text-[13px] font-semibold text-fg">
-                  Cryptographic Unlock Rate
+                  Cartly Server File Visibility
                 </p>
                 <p className="mt-3 font-heading text-4xl font-bold tabular-nums text-accent">
-                  99.8%
+                  0 bytes
                 </p>
                 <p className="mt-1 text-[12px] text-muted">
-                  Browser-verified SHA-256 integrity on every Fiber settlement
+                  Encrypted client-side before upload · Browser-verified SHA-256
+                  on unlock
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-3 border-t border-line pt-4">
                   <div>
-                    <p className="text-[11px] text-muted">Cipher</p>
+                    <p className="text-[11px] text-muted">Client Cipher</p>
                     <p className="font-mono text-[13px] font-semibold text-fg">
                       AES-256-GCM
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-muted">Key Exchange</p>
+                    <p className="text-[11px] text-muted">2-of-2 Key Split</p>
                     <p className="font-mono text-[13px] font-semibold text-crypto-accent">
-                      Fiber HTLC
+                      #k= + Fiber HTLC
                     </p>
                   </div>
                 </div>
@@ -543,8 +553,8 @@ export function LandingPage() {
                 {[
                   {
                     title: "SEA Fintech UI Kit",
-                    badge: "Unlocked",
-                    meta: "2.00 RUSD · Preimage verified in 0.4s",
+                    badge: "E2EE Unlocked",
+                    meta: "2.00 RUSD · Preimage + #k= verified in 0.4s",
                     tone: "bg-success-bg text-success",
                   },
                   {
@@ -605,8 +615,8 @@ export function LandingPage() {
           {/* Signal Vermilion Callout Banner */}
           <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-white shadow-card sm:flex-row sm:items-center sm:px-8">
             <p className="font-heading text-lg font-semibold tracking-tight sm:text-xl">
-              Real-time view of Fiber revenue, digital unlocks, and physical
-              shipments in one place.
+              Zero-knowledge digital delivery, real-time Fiber sales, and
+              physical shipments in one place.
             </p>
             <Link
               href="/demo"
@@ -635,7 +645,7 @@ export function LandingPage() {
             <div>
               <p className="font-heading text-base font-bold text-fg">Cartly</p>
               <p className="text-[12px] text-muted">
-                Instant hosted merchant checkout on Nervos Fiber Network.
+                Zero-knowledge hosted merchant checkout on Nervos Fiber Network.
               </p>
             </div>
           </div>

@@ -40,6 +40,7 @@ export async function GET() {
       priceAmount: p.priceAmount,
       asset: p.asset,
       active: p.active,
+      e2eeClientEncrypted: p.e2eeClientEncrypted,
       fileName: p.fileName,
       fileSizeBytes: p.fileSizeBytes,
       fileSha256: p.fileSha256,
@@ -80,6 +81,13 @@ export async function POST(req: NextRequest) {
     let customSuffix: string | undefined;
     let stockCountRaw: string | number | undefined;
     let uploadedFile: File | null = null;
+    let e2eeClientEncrypted = false;
+    let e2eeEncryptedBlob: File | null = null;
+    let e2eeServerShareB64 = "";
+    let e2eeFileName = "";
+    let e2eeFileSizeBytes = 0;
+    let e2eeFileMimeType = "application/octet-stream";
+    let e2eeFileSha256 = "";
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -94,8 +102,21 @@ export async function POST(req: NextRequest) {
       customSuffix = suffixField ? String(suffixField) : undefined;
       const stockField = form.get("stockCount");
       stockCountRaw = stockField ? String(stockField) : undefined;
-      const fileField = form.get("file");
-      uploadedFile = fileField instanceof File && fileField.size > 0 ? fileField : null;
+
+      e2eeClientEncrypted = String(form.get("e2eeClientEncrypted") ?? "") === "true";
+      if (e2eeClientEncrypted) {
+        const blobField = form.get("encryptedBlob");
+        e2eeEncryptedBlob = blobField instanceof File && blobField.size > 0 ? blobField : null;
+        e2eeServerShareB64 = String(form.get("serverShare") ?? "").trim();
+        e2eeFileName = String(form.get("fileName") ?? "").trim();
+        e2eeFileSizeBytes = Number(form.get("fileSizeBytes") ?? 0);
+        e2eeFileMimeType =
+          String(form.get("fileMimeType") ?? "").trim() || "application/octet-stream";
+        e2eeFileSha256 = String(form.get("fileSha256") ?? "").trim();
+      } else {
+        const fileField = form.get("file");
+        uploadedFile = fileField instanceof File && fileField.size > 0 ? fileField : null;
+      }
     } else {
       const body = (await req.json()) as Record<string, unknown>;
       type = String(body.type ?? "").toUpperCase();
@@ -128,15 +149,61 @@ export async function POST(req: NextRequest) {
     );
 
     if (type === "DIGITAL") {
-      if (!uploadedFile) {
-        return NextResponse.json(
-          { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
-          { status: 400 }
-        );
-      }
+      const masterKey = parseMasterKey(
+        process.env.CARTLY_MASTER_KEY ??
+          "0000000000000000000000000000000000000000000000000000000000000000"
+      );
 
-      const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
-      const { fek, encryptedBlob, fileSha256 } = encryptFilePayload(rawBytes);
+      let encryptedBlob: Buffer;
+      let keyMaterialToWrap: Buffer;
+      let fileName: string;
+      let fileSizeBytes: number;
+      let fileMimeType: string;
+      let fileSha256: string;
+
+      if (e2eeClientEncrypted) {
+        if (!e2eeEncryptedBlob) {
+          return NextResponse.json(
+            { error: "Zero-Knowledge E2EE upload requires an encryptedBlob" },
+            { status: 400 }
+          );
+        }
+        const serverShare = Buffer.from(e2eeServerShareB64, "base64");
+        if (serverShare.byteLength !== 32) {
+          return NextResponse.json(
+            { error: "Zero-Knowledge E2EE upload requires a 32-byte serverShare" },
+            { status: 400 }
+          );
+        }
+        encryptedBlob = Buffer.from(await e2eeEncryptedBlob.arrayBuffer());
+        // Minimum valid AES-256-GCM blob: 12-byte IV + 16-byte authTag + >=1 byte ciphertext
+        if (encryptedBlob.byteLength <= 28) {
+          return NextResponse.json(
+            { error: "Encrypted blob is invalid or truncated" },
+            { status: 400 }
+          );
+        }
+        keyMaterialToWrap = serverShare;
+        fileName = e2eeFileName;
+        fileSizeBytes = e2eeFileSizeBytes;
+        fileMimeType = e2eeFileMimeType;
+        fileSha256 = e2eeFileSha256;
+      } else {
+        if (!uploadedFile) {
+          return NextResponse.json(
+            { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
+            { status: 400 }
+          );
+        }
+        const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
+        const encrypted = encryptFilePayload(rawBytes);
+        encryptedBlob = encrypted.encryptedBlob;
+        keyMaterialToWrap = encrypted.fek;
+        fileName = uploadedFile.name;
+        fileSizeBytes = rawBytes.byteLength;
+        fileMimeType = uploadedFile.type || "application/octet-stream";
+        fileSha256 = encrypted.fileSha256;
+      }
 
       const parsed = createProductSchema.safeParse({
         type: "DIGITAL",
@@ -146,9 +213,9 @@ export async function POST(req: NextRequest) {
         priceDisplay,
         priceAmount,
         asset,
-        fileName: uploadedFile.name,
-        fileSizeBytes: rawBytes.byteLength,
-        fileMimeType: uploadedFile.type || "application/octet-stream",
+        fileName,
+        fileSizeBytes,
+        fileMimeType,
         fileSha256,
       });
 
@@ -159,11 +226,9 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const masterKey = parseMasterKey(
-        process.env.CARTLY_MASTER_KEY ??
-          "0000000000000000000000000000000000000000000000000000000000000000"
-      );
-      const encryptedFek = wrapFekForStorage(fek, masterKey);
+      // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR linkKey).
+      // Cartly never receives plaintext, FEK, or linkKey.
+      const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
       const blobKey = generateBlobKey(slug);
       await putEncryptedBlob(blobKey, encryptedBlob);
 
@@ -179,6 +244,7 @@ export async function POST(req: NextRequest) {
           asset: parsed.data.asset,
           encryptedBlobKey: blobKey,
           encryptedFek,
+          e2eeClientEncrypted,
           fileName: parsed.data.fileName,
           fileSizeBytes: parsed.data.fileSizeBytes,
           fileMimeType: parsed.data.fileMimeType,
@@ -197,6 +263,7 @@ export async function POST(req: NextRequest) {
             title: created.title,
             priceDisplay: created.priceDisplay,
             asset: created.asset,
+            e2eeClientEncrypted: created.e2eeClientEncrypted,
             fileName: created.fileName,
             fileSha256: created.fileSha256,
             paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,

@@ -5,6 +5,10 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
 import { Card, Chip } from "@/components/ui/primitives";
+import {
+  appendLinkKeyToUrl,
+  getMerchantLinkKey,
+} from "@/lib/crypto/browser";
 
 export interface ProductListItem {
   id: string;
@@ -15,6 +19,7 @@ export interface ProductListItem {
   priceDisplay: string;
   asset: "RUSD" | "CKB";
   active: boolean;
+  e2eeClientEncrypted?: boolean;
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
@@ -53,7 +58,10 @@ export function ProductsView() {
 
   const copyLink = async (item: ProductListItem) => {
     try {
-      await navigator.clipboard.writeText(item.paymentLink);
+      const fullLink = item.e2eeClientEncrypted
+        ? appendLinkKeyToUrl(item.paymentLink, getMerchantLinkKey(item.slug))
+        : item.paymentLink;
+      await navigator.clipboard.writeText(fullLink);
       setCopiedId(item.id);
       setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2000);
     } catch {
@@ -147,9 +155,14 @@ export function ProductsView() {
                       </p>
                     </td>
                     <td className="py-3.5 pr-4">
-                      <Chip tone={item.type === "DIGITAL" ? "teal" : "muted"}>
-                        {item.type}
-                      </Chip>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Chip tone={item.type === "DIGITAL" ? "teal" : "muted"}>
+                          {item.type}
+                        </Chip>
+                        {item.e2eeClientEncrypted ? (
+                          <Chip tone="success">E2EE</Chip>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="py-3.5 pr-4 font-semibold tabular-nums text-fg">
                       {item.priceDisplay} {item.asset}

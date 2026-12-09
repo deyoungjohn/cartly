@@ -71,12 +71,13 @@ model Product {
   updatedAt    DateTime    @updatedAt
 
   // DIGITAL-only fields (required when type == DIGITAL, null when PHYSICAL)
-  encryptedBlobKey String?
-  encryptedFek     String?
-  fileName         String?
-  fileSizeBytes    Int?
-  fileMimeType     String?
-  fileSha256       String?
+  encryptedBlobKey    String?
+  encryptedFek        String?
+  e2eeClientEncrypted Boolean @default(false)
+  fileName            String?
+  fileSizeBytes       Int?
+  fileMimeType        String?
+  fileSha256          String?
 
   // PHYSICAL-only fields (required when type == PHYSICAL, null when DIGITAL)
   stockCount             Int?

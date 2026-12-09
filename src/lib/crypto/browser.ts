@@ -1,5 +1,7 @@
 const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;
+const KEY_BYTES = 32;
+const MERCHANT_E2EE_KEYS_STORAGE_KEY = "cartly:e2ee:keys:v1";
 
 function hexToBytes(hex: string): Uint8Array {
   const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
@@ -19,7 +21,20 @@ function bytesToHex(bytes: Uint8Array): string {
     .join("");
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+export function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof btoa === "function") {
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const slice = bytes.subarray(i, i + chunkSize);
+      binary += String.fromCharCode(...slice);
+    }
+    return btoa(binary);
+  }
+  return Buffer.from(bytes).toString("base64");
+}
+
+export function base64ToBytes(b64: string): Uint8Array {
   if (typeof atob === "function") {
     const binary = atob(b64);
     const out = new Uint8Array(binary.length);
@@ -29,6 +44,31 @@ function base64ToBytes(b64: string): Uint8Array {
     return out;
   }
   return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+export function base64UrlToBytes(b64u: string): Uint8Array {
+  const clean = b64u.trim();
+  const base64 = clean.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
+  return base64ToBytes(base64 + pad);
+}
+
+export function xorBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
+  if (a.length !== b.length) {
+    throw new Error(`XOR key length mismatch: ${a.length} vs ${b.length}`);
+  }
+  const out = new Uint8Array(a.length);
+  for (let i = 0; i < a.length; i++) {
+    out[i] = a[i] ^ b[i];
+  }
+  return out;
 }
 
 function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -44,8 +84,139 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+export interface ZeroKnowledgeEncryptedFile {
+  encryptedBlob: Uint8Array;
+  serverShareBase64: string;
+  linkKeyBase64Url: string;
+  fileSha256: string;
+  fileSizeBytes: number;
+}
+
 /**
- * Unwraps the order's wrappedFek using the Fiber payment_preimage revealed on settlement.
+ * Zero-Knowledge client-side encryption for DIGITAL products.
+ * Runs exclusively in the merchant's browser before upload:
+ *   1. Generates a random 32-byte File Encryption Key (FEK) and 12-byte IV.
+ *   2. Computes SHA-256(plaintext) locally.
+ *   3. Encrypts plaintext with AES-256-GCM -> [12-byte IV][ciphertext || 16-byte tag].
+ *   4. Splits FEK into 2-of-2 XOR shares:
+ *        - linkKey (32 random bytes): embedded in the URL fragment (#k=...) — never sent to Cartly servers.
+ *        - serverShare = FEK XOR linkKey: sent to Cartly and wrapped per-order with Fiber HTLC preimage.
+ *
+ * Result: Cartly NEVER sees plaintext, FEK, or linkKey. Having only serverShare or only linkKey
+ * reveals zero bits of information about FEK (information-theoretic one-time pad).
+ */
+export async function encryptFileZeroKnowledgeInBrowser(
+  input: File | Uint8Array
+): Promise<ZeroKnowledgeEncryptedFile> {
+  const plaintext =
+    input instanceof Uint8Array
+      ? input
+      : new Uint8Array(await input.arrayBuffer());
+
+  if (plaintext.byteLength === 0) {
+    throw new Error("Digital product file cannot be empty");
+  }
+
+  const fek = globalThis.crypto.getRandomValues(new Uint8Array(KEY_BYTES));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const linkKey = globalThis.crypto.getRandomValues(new Uint8Array(KEY_BYTES));
+  const serverShare = xorBytes(fek, linkKey);
+
+  const hashBuffer = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    toArrayBuffer(plaintext)
+  );
+  const fileSha256 = bytesToHex(new Uint8Array(hashBuffer));
+
+  const fekKey = await globalThis.crypto.subtle.importKey(
+    "raw",
+    toArrayBuffer(fek),
+    { name: "AES-GCM" },
+    false,
+    ["encrypt"]
+  );
+
+  const ciphertextAndTagBuffer = await globalThis.crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: toArrayBuffer(iv) },
+    fekKey,
+    toArrayBuffer(plaintext)
+  );
+
+  const encryptedBlob = concatBytes(iv, new Uint8Array(ciphertextAndTagBuffer));
+
+  return {
+    encryptedBlob,
+    serverShareBase64: bytesToBase64(serverShare),
+    linkKeyBase64Url: bytesToBase64Url(linkKey),
+    fileSha256,
+    fileSizeBytes: plaintext.byteLength,
+  };
+}
+
+/**
+ * Extracts and validates the 32-byte base64url `#k=...` link key from a URL hash.
+ */
+export function parseLinkKeyFromHash(hash: string | null | undefined): string | null {
+  if (!hash) return null;
+  const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!trimmed) return null;
+
+  const params = new URLSearchParams(trimmed);
+  const candidate = params.get("k");
+  if (!candidate || !/^[A-Za-z0-9_-]{40,56}$/.test(candidate)) {
+    return null;
+  }
+
+  try {
+    const decoded = base64UrlToBytes(candidate);
+    return decoded.byteLength === KEY_BYTES ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+export function appendLinkKeyToUrl(
+  paymentLink: string,
+  linkKeyBase64Url: string | null | undefined
+): string {
+  if (!linkKeyBase64Url) return paymentLink;
+  const base = paymentLink.split("#")[0];
+  return `${base}#k=${linkKeyBase64Url}`;
+}
+
+export function saveMerchantLinkKey(slug: string, linkKeyBase64Url: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(MERCHANT_E2EE_KEYS_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[slug] = linkKeyBase64Url;
+    window.localStorage.setItem(
+      MERCHANT_E2EE_KEYS_STORAGE_KEY,
+      JSON.stringify(map)
+    );
+  } catch {
+    // ignore storage quota restrictions
+  }
+}
+
+export function getMerchantLinkKey(slug: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(MERCHANT_E2EE_KEYS_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, string>;
+    const val = map?.[slug];
+    if (!val) return null;
+    const decoded = base64UrlToBytes(val);
+    return decoded.byteLength === KEY_BYTES ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Unwraps the order's wrappedFek (or wrapped serverShare for E2EE products)
+ * using the Fiber payment_preimage revealed on settlement.
  */
 export async function unwrapFekInBrowser(
   wrappedFek: string,
@@ -129,14 +300,27 @@ export async function decryptBlobInBrowser(
 
 /**
  * Complete buyer-side unlock flow after Fiber invoice settles.
+ * When `linkKeyBase64Url` is provided (Zero-Knowledge E2EE product), the unwrapped
+ * serverShare is XOR-combined with the `#k=` linkKey in browser memory to reconstruct FEK.
  */
 export async function unlockDigitalDelivery(params: {
   encryptedBlob: Uint8Array;
   wrappedFek: string;
   preimageHex: string;
   expectedSha256: string;
+  linkKeyBase64Url?: string | null;
 }): Promise<{ plaintext: Uint8Array; sha256: string }> {
-  const fek = await unwrapFekInBrowser(params.wrappedFek, params.preimageHex);
+  const unwrapped = await unwrapFekInBrowser(params.wrappedFek, params.preimageHex);
+  let fek = unwrapped;
+
+  if (params.linkKeyBase64Url) {
+    const linkKeyBytes = base64UrlToBytes(params.linkKeyBase64Url);
+    if (linkKeyBytes.byteLength !== KEY_BYTES) {
+      throw new Error("Invalid zero-knowledge decryption key fragment (#k=)");
+    }
+    fek = xorBytes(unwrapped, linkKeyBytes);
+  }
+
   const result = await decryptBlobInBrowser(
     params.encryptedBlob,
     fek,
