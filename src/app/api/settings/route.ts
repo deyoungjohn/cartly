@@ -1,3 +1,4 @@
+import { assertSafeWebhookUrl } from "@/lib/webhooks";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -163,6 +164,22 @@ export async function PATCH(req: NextRequest) {
         }
         nextEmail = candidate;
         newlyAddedRealEmail = true;
+      }
+    }
+
+    if (parsed.data.webhookUrl) {
+      try {
+        await assertSafeWebhookUrl(parsed.data.webhookUrl);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            error:
+              err instanceof Error
+                ? err.message
+                : "Webhook URL is not allowed",
+          },
+          { status: 400 }
+        );
       }
     }
 

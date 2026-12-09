@@ -55,9 +55,21 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Load target order
-    const order = await db.order.findUnique({ where: { id: orderId }, include: { product: { select: { active: true, type: true, stockCount: true } } } });
+    const order = await db.order.findUnique({
+      where: { id: orderId },
+      include: {
+        merchant: { select: { slug: true } },
+        product: { select: { active: true, type: true, stockCount: true } },
+      },
+    });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+    if (order.merchant.slug !== "nusantara-studio") {
+      return NextResponse.json(
+        { error: "Demo wallet is restricted to demo store orders" },
+        { status: 403 }
+      );
     }
     if (!order.product.active) {
       return NextResponse.json(
@@ -155,7 +167,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Local/no-FNN fallback only when DEMO_BUYER_FNN_RPC_URL is unset
+    if (process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT !== "true") {
+      return NextResponse.json(
+        { error: "Demo Fiber settlement node is currently unavailable" },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
       orderId: order.id,
       paymentHash: order.paymentHash,
