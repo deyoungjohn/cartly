@@ -20,7 +20,7 @@ const DEFAULT_FAQS: FaqItem[] = [
   {
     question: "Can Cartly see or read my digital product files?",
     answer:
-      "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's #k= fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
+      "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's # fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
   },
   {
     question: "How does Cartly work on Nervos Fiber Network?",
@@ -30,7 +30,7 @@ const DEFAULT_FAQS: FaqItem[] = [
   {
     question: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
     answer:
-      "Having the payment link (#k=) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with #k= in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
+      "Having the payment link (#...) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with your link key in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
     question: "What happens when a merchant creates a Physical product?",

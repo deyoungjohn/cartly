@@ -19,7 +19,7 @@ const SHOWCASE_TABS = [
 const FAQS = [
   {
     q: "Can Cartly see or read my digital product files?",
-    a: "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's #k= fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
+    a: "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's # fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
   },
   {
     q: "How does Cartly work on Nervos Fiber Network?",
@@ -27,7 +27,7 @@ const FAQS = [
   },
   {
     q: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
-    a: "Having the payment link (#k=) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with #k= in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
+    a: "Having the payment link (#...) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with your link key in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
     q: "What happens when a merchant creates a Physical product?",
@@ -505,7 +505,7 @@ export function LandingPage() {
                 create a <strong>Digital</strong> product, your browser encrypts
                 it with AES-256-GCM before upload and splits the key into two
                 halves: one stays in your link&apos;s{" "}
-                <code className="font-mono text-fg">#k=</code> fragment (never
+                <code className="font-mono text-fg">#</code> key fragment (never
                 sent to Cartly), and the other is locked behind each
                 buyer&apos;s unique Fiber HTLC preimage.
               </p>
@@ -535,7 +535,7 @@ export function LandingPage() {
                   <div>
                     <p className="text-[11px] text-muted">2-of-2 Key Split</p>
                     <p className="font-mono text-[13px] font-semibold text-crypto-accent">
-                      #k= + Fiber HTLC
+                      #Key + Fiber HTLC
                     </p>
                   </div>
                 </div>
@@ -554,7 +554,7 @@ export function LandingPage() {
                   {
                     title: "SEA Fintech UI Kit",
                     badge: "E2EE Unlocked",
-                    meta: "2.00 RUSD · Preimage + #k= verified in 0.4s",
+                    meta: "2.00 RUSD · Preimage + E2EE key verified in 0.4s",
                     tone: "bg-success-bg text-success",
                   },
                   {

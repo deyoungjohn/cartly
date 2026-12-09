@@ -1,6 +1,8 @@
 const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;
 const KEY_BYTES = 32;
+const SHORT_LINK_KEY_BYTES = 16; // 128-bit entropy -> 22 base64url chars
+const V2_MASK_PREFIX = new TextEncoder().encode("cartly-e2ee-v2:");
 const MERCHANT_E2EE_KEYS_STORAGE_KEY = "cartly:e2ee:keys:v1";
 
 function hexToBytes(hex: string): Uint8Array {
@@ -84,6 +86,32 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+function isSupportedLinkKeyByteLength(byteLength: number): boolean {
+  return byteLength === SHORT_LINK_KEY_BYTES || byteLength === KEY_BYTES;
+}
+
+/**
+ * Derives the 32-byte XOR mask from a link key fragment:
+ * - v2 (16-byte / 22-char base64url): SHA-256("cartly-e2ee-v2:" || linkKey)
+ * - v1 legacy (32-byte / 43-char base64url): raw 32 bytes directly
+ */
+export async function deriveLinkKeyMask(
+  linkKeyBase64Url: string
+): Promise<Uint8Array> {
+  const decoded = base64UrlToBytes(linkKeyBase64Url);
+  if (decoded.byteLength === SHORT_LINK_KEY_BYTES) {
+    const digest = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      toArrayBuffer(concatBytes(V2_MASK_PREFIX, decoded))
+    );
+    return new Uint8Array(digest);
+  }
+  if (decoded.byteLength === KEY_BYTES) {
+    return decoded;
+  }
+  throw new Error("Invalid zero-knowledge decryption key fragment");
+}
+
 export interface ZeroKnowledgeEncryptedFile {
   encryptedBlob: Uint8Array;
   serverShareBase64: string;
@@ -93,17 +121,18 @@ export interface ZeroKnowledgeEncryptedFile {
 }
 
 /**
- * Zero-Knowledge client-side encryption for DIGITAL products.
+ * Zero-Knowledge client-side encryption for DIGITAL products (v2 short fragment).
  * Runs exclusively in the merchant's browser before upload:
  *   1. Generates a random 32-byte File Encryption Key (FEK) and 12-byte IV.
  *   2. Computes SHA-256(plaintext) locally.
  *   3. Encrypts plaintext with AES-256-GCM -> [12-byte IV][ciphertext || 16-byte tag].
- *   4. Splits FEK into 2-of-2 XOR shares:
- *        - linkKey (32 random bytes): embedded in the URL fragment (#k=...) — never sent to Cartly servers.
- *        - serverShare = FEK XOR linkKey: sent to Cartly and wrapped per-order with Fiber HTLC preimage.
+ *   4. Generates a 16-byte (128-bit) random linkKey -> 22-char base64url `#<key>` fragment
+ *      (never transmitted to Cartly servers per RFC 3986).
+ *   5. Derives 32-byte mask = SHA-256("cartly-e2ee-v2:" || linkKey) and computes
+ *      serverShare = FEK XOR mask (sent to Cartly and wrapped per-order with Fiber HTLC preimage).
  *
  * Result: Cartly NEVER sees plaintext, FEK, or linkKey. Having only serverShare or only linkKey
- * reveals zero bits of information about FEK (information-theoretic one-time pad).
+ * cannot decrypt a single byte of the digital product.
  */
 export async function encryptFileZeroKnowledgeInBrowser(
   input: File | Uint8Array
@@ -119,8 +148,12 @@ export async function encryptFileZeroKnowledgeInBrowser(
 
   const fek = globalThis.crypto.getRandomValues(new Uint8Array(KEY_BYTES));
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const linkKey = globalThis.crypto.getRandomValues(new Uint8Array(KEY_BYTES));
-  const serverShare = xorBytes(fek, linkKey);
+  const linkKey = globalThis.crypto.getRandomValues(
+    new Uint8Array(SHORT_LINK_KEY_BYTES)
+  );
+  const linkKeyBase64Url = bytesToBase64Url(linkKey);
+  const mask = await deriveLinkKeyMask(linkKeyBase64Url);
+  const serverShare = xorBytes(fek, mask);
 
   const hashBuffer = await globalThis.crypto.subtle.digest(
     "SHA-256",
@@ -147,32 +180,42 @@ export async function encryptFileZeroKnowledgeInBrowser(
   return {
     encryptedBlob,
     serverShareBase64: bytesToBase64(serverShare),
-    linkKeyBase64Url: bytesToBase64Url(linkKey),
+    linkKeyBase64Url,
     fileSha256,
     fileSizeBytes: plaintext.byteLength,
   };
 }
 
-/**
- * Extracts and validates the 32-byte base64url `#k=...` link key from a URL hash.
- */
-export function parseLinkKeyFromHash(hash: string | null | undefined): string | null {
-  if (!hash) return null;
-  const trimmed = hash.startsWith("#") ? hash.slice(1) : hash;
-  if (!trimmed) return null;
-
-  const params = new URLSearchParams(trimmed);
-  const candidate = params.get("k");
-  if (!candidate || !/^[A-Za-z0-9_-]{40,56}$/.test(candidate)) {
+function validateLinkKeyCandidate(candidate: string | null): string | null {
+  if (!candidate || !/^[A-Za-z0-9_-]{20,56}$/.test(candidate)) {
     return null;
   }
-
   try {
     const decoded = base64UrlToBytes(candidate);
-    return decoded.byteLength === KEY_BYTES ? candidate : null;
+    return isSupportedLinkKeyByteLength(decoded.byteLength) ? candidate : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Extracts and validates the E2EE key from a URL hash:
+ * - v2 short bare format: `#<22-char base64url>` (16 bytes / 128-bit)
+ * - v1 legacy format: `#k=<43-char base64url>` (32 bytes / 256-bit) or `#k=<22-char>`
+ */
+export function parseLinkKeyFromHash(hash: string | null | undefined): string | null {
+  if (!hash) return null;
+  const trimmed = hash.startsWith("#") ? hash.slice(1).trim() : hash.trim();
+  if (!trimmed) return null;
+
+  // Bare `#<key>` (no '=' query separator)
+  if (!trimmed.includes("=")) {
+    return validateLinkKeyCandidate(trimmed);
+  }
+
+  // Legacy `#k=<key>` (or `#foo=1&k=<key>`)
+  const params = new URLSearchParams(trimmed);
+  return validateLinkKeyCandidate(params.get("k"));
 }
 
 export function appendLinkKeyToUrl(
@@ -181,7 +224,18 @@ export function appendLinkKeyToUrl(
 ): string {
   if (!linkKeyBase64Url) return paymentLink;
   const base = paymentLink.split("#")[0];
-  return `${base}#k=${linkKeyBase64Url}`;
+  try {
+    const decoded = base64UrlToBytes(linkKeyBase64Url);
+    if (decoded.byteLength === SHORT_LINK_KEY_BYTES) {
+      return `${base}#${linkKeyBase64Url}`;
+    }
+    if (decoded.byteLength === KEY_BYTES) {
+      return `${base}#k=${linkKeyBase64Url}`;
+    }
+  } catch {
+    // fall through
+  }
+  return `${base}#${linkKeyBase64Url}`;
 }
 
 export function saveMerchantLinkKey(slug: string, linkKeyBase64Url: string): void {
@@ -205,10 +259,7 @@ export function getMerchantLinkKey(slug: string): string | null {
     const raw = window.localStorage.getItem(MERCHANT_E2EE_KEYS_STORAGE_KEY);
     if (!raw) return null;
     const map = JSON.parse(raw) as Record<string, string>;
-    const val = map?.[slug];
-    if (!val) return null;
-    const decoded = base64UrlToBytes(val);
-    return decoded.byteLength === KEY_BYTES ? val : null;
+    return validateLinkKeyCandidate(map?.[slug] ?? null);
   } catch {
     return null;
   }
@@ -301,7 +352,7 @@ export async function decryptBlobInBrowser(
 /**
  * Complete buyer-side unlock flow after Fiber invoice settles.
  * When `linkKeyBase64Url` is provided (Zero-Knowledge E2EE product), the unwrapped
- * serverShare is XOR-combined with the `#k=` linkKey in browser memory to reconstruct FEK.
+ * serverShare is XOR-combined with the derived link-key mask in browser memory to reconstruct FEK.
  */
 export async function unlockDigitalDelivery(params: {
   encryptedBlob: Uint8Array;
@@ -314,11 +365,8 @@ export async function unlockDigitalDelivery(params: {
   let fek = unwrapped;
 
   if (params.linkKeyBase64Url) {
-    const linkKeyBytes = base64UrlToBytes(params.linkKeyBase64Url);
-    if (linkKeyBytes.byteLength !== KEY_BYTES) {
-      throw new Error("Invalid zero-knowledge decryption key fragment (#k=)");
-    }
-    fek = xorBytes(unwrapped, linkKeyBytes);
+    const mask = await deriveLinkKeyMask(params.linkKeyBase64Url);
+    fek = xorBytes(unwrapped, mask);
   }
 
   const result = await decryptBlobInBrowser(

@@ -150,7 +150,7 @@ export function HostedCheckout({
 
         if (product.e2eeClientEncrypted && !activeLinkKey) {
           throw new Error(
-            "Missing zero-knowledge decryption key (#k=) in the payment link. Re-open the merchant's full link to decrypt your file."
+            "Missing zero-knowledge decryption key fragment (#...) in the payment link. Re-open the merchant's full link to decrypt your file."
           );
         }
 
@@ -716,7 +716,7 @@ export function HostedCheckout({
               </div>
               <div className="w-full rounded-[14px] border border-line bg-surface-2/40 p-4 text-[13px] text-muted">
                 This link is missing its{" "}
-                <code className="font-mono font-semibold text-fg">#k=…</code>{" "}
+                <code className="font-mono font-semibold text-fg">#…</code>{" "}
                 key fragment. Ask{" "}
                 <strong className="text-fg">{product.merchantName}</strong> for
                 the complete payment link so your browser can decrypt the file
@@ -936,7 +936,7 @@ export function HostedCheckout({
                           : product.type === "DIGITAL"
                             ? unlockStep === "decrypting"
                               ? product.e2eeClientEncrypted
-                                ? "Combining #k= key + Fiber preimage & decrypting locally…"
+                                ? "Combining link key + Fiber preimage & decrypting locally…"
                                 : "Unwrapping FEK & decrypting file in-browser…"
                               : "HTLC preimage revealed — unlocking file…"
                             : "Settling order & updating sales dashboard…"}
@@ -1035,7 +1035,7 @@ export function HostedCheckout({
                 <p className="mt-1 text-[14px] text-muted">
                   {product.type === "DIGITAL"
                     ? product.e2eeClientEncrypted
-                      ? "End-to-end decrypted in your browser via #k= link key + Fiber HTLC preimage. Cartly never saw this file."
+                      ? "End-to-end decrypted in your browser via your link key + Fiber HTLC preimage. Cartly never saw this file."
                       : "HTLC preimage revealed and file decrypted cleanly in your browser."
                     : `Order confirmed. Shipping details have been sent to ${product.merchantName}.`}
                 </p>
