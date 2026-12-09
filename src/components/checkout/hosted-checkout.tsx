@@ -614,8 +614,12 @@ export function HostedCheckout({
   );
 
   const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
-  const isOutOfStock = product.stockCount !== null && product.stockCount <= 0;
+  const isOutOfStock =
+    product.type === "PHYSICAL" &&
+    product.stockCount !== null &&
+    product.stockCount <= 0;
   const showStockBadge =
+    product.type === "PHYSICAL" &&
     !isOutOfStock &&
     product.showInventory !== false &&
     product.stockCount !== null &&

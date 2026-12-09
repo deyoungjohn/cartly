@@ -4,12 +4,15 @@ const MAX_BASE_LENGTH = 48;
 
 /**
  * Converts a product title into a clean lowercase kebab-case slug.
+ * Strips apostrophes (straight and curly) so possessives stay attached
+ * to the preceding word (e.g. "Men's Long Sleeve T shirt" -> "mens-long-sleeve-t-shirt").
  * Guaranteed to be non-empty for any title with alphanumeric characters.
  */
 export function slugifyProductName(title: string): string {
   const normalized = title
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -49,6 +52,7 @@ export async function buildUniqueProductSlug(
 
   if (preferredSuffix) {
     const cleanSuffix = preferredSuffix
+      .replace(/['’]/g, "")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");

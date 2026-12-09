@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
             where: {
               merchantId: merchant.id,
               active: true,
+              type: "PHYSICAL",
               stockCount: { not: null, lte: 3 },
             },
             orderBy: { updatedAt: "desc" },

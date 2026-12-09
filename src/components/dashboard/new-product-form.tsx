@@ -34,6 +34,7 @@ function previewSlug(title: string, suffix: string): string {
   const base = title
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['\u2019]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -41,6 +42,7 @@ function previewSlug(title: string, suffix: string): string {
 
   if (!base) return "your-product-name";
   const cleanSuffix = suffix
+    .replace(/['\u2019]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -117,10 +119,14 @@ export function NewProductForm() {
       return;
     }
 
-    const parsedStock = Number(stockCount);
-    if (!Number.isInteger(parsedStock) || parsedStock < 1) {
-      setError("Enter a valid inventory count (at least 1).");
-      return;
+    let parsedStock: number | null = null;
+    if (productType === "PHYSICAL") {
+      const n = Number(stockCount);
+      if (!Number.isInteger(n) || n < 1) {
+        setError("Enter a valid inventory count (at least 1).");
+        return;
+      }
+      parsedStock = n;
     }
 
     setError(null);
@@ -156,8 +162,6 @@ export function NewProductForm() {
         form.append("description", description);
         form.append("priceDisplay", priceDisplay);
         form.append("asset", asset);
-        form.append("stockCount", String(parsedStock));
-        form.append("showInventory", showInventory ? "true" : "false");
         if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
         form.append("e2eeClientEncrypted", "true");
         form.append("encryptedBlob", encryptedFile);
@@ -488,50 +492,47 @@ export function NewProductForm() {
                   />
                 </div>
 
-                {/* Mandatory Inventory Management (both DIGITAL and PHYSICAL) */}
-                <div className="grid gap-4 rounded-[14px] border border-line bg-surface-2/25 p-4 sm:grid-cols-2 sm:items-center">
-                  <FloatingLabelInput
-                    id="product-stock-count"
-                    label={
-                      productType === "DIGITAL"
-                        ? "Available inventory (copies / licenses)"
-                        : "Available inventory (stock count)"
-                    }
-                    type="number"
-                    min={1}
-                    required
-                    value={stockCount}
-                    onChange={(e) => setStockCount(e.target.value)}
-                    className="font-mono"
-                  />
-                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-fg">
-                        Show inventory to buyers
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        Display remaining count on checkout. Out-of-stock is
-                        always shown.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={showInventory}
-                      aria-label="Show inventory count to buyers"
-                      onClick={() => setShowInventory((v) => !v)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        showInventory ? "bg-accent" : "bg-line"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
-                          showInventory ? "translate-x-6" : "translate-x-1"
+                {productType === "PHYSICAL" ? (
+                  <div className="grid gap-4 rounded-[14px] border border-line bg-surface-2/25 p-4 sm:grid-cols-2 sm:items-center">
+                    <FloatingLabelInput
+                      id="product-stock-count"
+                      label="Available inventory (stock count)"
+                      type="number"
+                      min={1}
+                      required
+                      value={stockCount}
+                      onChange={(e) => setStockCount(e.target.value)}
+                      className="font-mono"
+                    />
+                    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-fg">
+                          Show inventory to buyers
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          Display remaining count on checkout. Out-of-stock is
+                          always shown.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showInventory}
+                        aria-label="Show inventory count to buyers"
+                        onClick={() => setShowInventory((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                          showInventory ? "bg-accent" : "bg-line"
                         }`}
-                      />
-                    </button>
+                      >
+                        <span
+                          className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                            showInventory ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 {productType === "DIGITAL" ? (
                   <div className="flex flex-col gap-2 rounded-[14px] border border-dashed border-line bg-surface-2/25 p-4">

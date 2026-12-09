@@ -37,6 +37,17 @@ export async function PATCH(
       );
     }
 
+    if (
+      (parsed.data.stockCount !== undefined ||
+        parsed.data.showInventory !== undefined) &&
+      existing.type !== "PHYSICAL"
+    ) {
+      return NextResponse.json(
+        { error: "Inventory settings apply only to PHYSICAL products (DIGITAL products are unlimited)" },
+        { status: 400 }
+      );
+    }
+
     const updated = await db.product.update({
       where: { id: existing.id },
       data: {

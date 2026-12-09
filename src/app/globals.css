@@ -34,6 +34,7 @@
   --info: #2563eb;
   --info-bg: #eff6ff;
 
+  --ease: cubic-bezier(0.2, 0, 0, 1);
   --control-radius: 10px;
   --card-radius: 22px;
   --card-shadow: 0 1px 2px rgb(28 25 23 / 0.05);

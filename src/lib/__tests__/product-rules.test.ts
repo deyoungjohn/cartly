@@ -10,13 +10,11 @@ const baseFields = {
   asset: "RUSD" as const,
 };
 
-describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, inventory & product-name slug)", () => {
-  it("accepts a valid DIGITAL product with cryptographic file metadata and inventory count", () => {
+describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, physical inventory & product-name slug)", () => {
+  it("accepts a valid DIGITAL product without inventory (digital products are unlimited)", () => {
     const result = createProductSchema.safeParse({
       ...baseFields,
       type: "DIGITAL",
-      stockCount: 50,
-      showInventory: true,
       fileName: "ui-kit.zip",
       fileSizeBytes: 1024 * 512,
       fileMimeType: "application/zip",
@@ -24,39 +22,15 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, inventory & p
     });
 
     expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.stockCount).toBe(50);
-      expect(result.data.showInventory).toBe(true);
-    }
   });
 
-  it("rejects a DIGITAL product missing file metadata or inventory count", () => {
-    const missingFile = createProductSchema.safeParse({
+  it("rejects a DIGITAL product missing file metadata", () => {
+    const result = createProductSchema.safeParse({
       ...baseFields,
       type: "DIGITAL",
-      stockCount: 10,
-    });
-    const missingStock = createProductSchema.safeParse({
-      ...baseFields,
-      type: "DIGITAL",
-      fileName: "ui-kit.zip",
-      fileSizeBytes: 1024,
-      fileMimeType: "application/zip",
-      fileSha256: "a".repeat(64),
-    });
-    const zeroStock = createProductSchema.safeParse({
-      ...baseFields,
-      type: "DIGITAL",
-      stockCount: 0,
-      fileName: "ui-kit.zip",
-      fileSizeBytes: 1024,
-      fileMimeType: "application/zip",
-      fileSha256: "a".repeat(64),
     });
 
-    expect(missingFile.success).toBe(false);
-    expect(missingStock.success).toBe(false);
-    expect(zeroStock.success).toBe(false);
+    expect(result.success).toBe(false);
   });
 
   it("accepts a valid PHYSICAL product with stock, showInventory toggle, and shipping collection", () => {
@@ -71,7 +45,8 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, inventory & p
     });
 
     expect(result.success).toBe(true);
-    if (result.success) {
+    if (result.success && result.data.type === "PHYSICAL") {
+      expect(result.data.stockCount).toBe(25);
       expect(result.data.showInventory).toBe(false);
     }
   });
@@ -99,10 +74,7 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, inventory & p
   });
 
   it("rejects products without an explicit type choice", () => {
-    const result = createProductSchema.safeParse({
-      ...baseFields,
-      stockCount: 10,
-    });
+    const result = createProductSchema.safeParse(baseFields);
     expect(result.success).toBe(false);
   });
 
