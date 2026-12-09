@@ -278,7 +278,7 @@ export function NewProductForm() {
                 <p className="opacity-90">
                   Encrypted in your browser before upload—Cartly never saw your
                   file or full key. Always share the complete link above
-                  including <code className="font-mono">#k=...</code> (the
+                  including <code className="font-mono">#...</code> (the
                   fragment never reaches our servers, and unlocks only after
                   Fiber payment).
                 </p>
@@ -426,7 +426,7 @@ export function NewProductForm() {
                   Hosted payment link preview:{" "}
                   <code className="font-mono font-semibold text-fg">
                     /pay/{computedSlug}
-                    {productType === "DIGITAL" ? "#k=<your-browser-key>" : ""}
+                    {productType === "DIGITAL" ? "#<22-char-key>" : ""}
                   </code>
                 </div>
 
