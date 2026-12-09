@@ -7,6 +7,11 @@ import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { MorphSelect } from "@/components/ui/morph-select";
 import { Card, Chip, IconBox } from "@/components/ui/primitives";
+import {
+  appendLinkKeyToUrl,
+  encryptFileZeroKnowledgeInBrowser,
+  saveMerchantLinkKey,
+} from "@/lib/crypto/browser";
 
 type ProductTypeChoice = "DIGITAL" | "PHYSICAL" | null;
 
@@ -17,6 +22,7 @@ interface CreatedProductResult {
   title: string;
   priceDisplay: string;
   asset: "RUSD" | "CKB";
+  e2eeClientEncrypted?: boolean;
   fileName?: string | null;
   fileSha256?: string | null;
   stockCount?: number | null;
@@ -59,6 +65,7 @@ export function NewProductForm() {
   const [file, setFile] = useState<File | null>(null);
   const [fileHashPreview, setFileHashPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitPhase, setSubmitPhase] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedProductResult | null>(null);
 
@@ -113,10 +120,28 @@ export function NewProductForm() {
 
     try {
       let res: Response;
+      let linkKeyForCreated: string | null = null;
+
       if (productType === "DIGITAL") {
         if (!file) {
           throw new Error("Upload a digital file to encrypt and lock behind Fiber payment.");
         }
+
+        // Zero-Knowledge E2EE: encrypt the file in the merchant's browser before upload.
+        // Cartly only ever receives opaque AES-256-GCM ciphertext + 1 of 2 XOR key shares.
+        setSubmitPhase("Encrypting locally in your browser…");
+        const encrypted = await encryptFileZeroKnowledgeInBrowser(file);
+        linkKeyForCreated = encrypted.linkKeyBase64Url;
+
+        setSubmitPhase("Uploading encrypted ciphertext…");
+        const blobCopy = new Uint8Array(encrypted.encryptedBlob.byteLength);
+        blobCopy.set(encrypted.encryptedBlob);
+        const encryptedFile = new File(
+          [blobCopy.buffer],
+          `${file.name}.enc`,
+          { type: "application/octet-stream" }
+        );
+
         const form = new FormData();
         form.append("type", "DIGITAL");
         form.append("title", title);
@@ -124,9 +149,17 @@ export function NewProductForm() {
         form.append("priceDisplay", priceDisplay);
         form.append("asset", asset);
         if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
-        form.append("file", file);
+        form.append("e2eeClientEncrypted", "true");
+        form.append("encryptedBlob", encryptedFile);
+        form.append("serverShare", encrypted.serverShareBase64);
+        form.append("fileName", file.name);
+        form.append("fileSizeBytes", String(encrypted.fileSizeBytes));
+        form.append("fileMimeType", file.type || "application/octet-stream");
+        form.append("fileSha256", encrypted.fileSha256);
+
         res = await fetch("/api/products", { method: "POST", body: form });
       } else {
+        setSubmitPhase("Creating product link…");
         res = await fetch("/api/products", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -147,11 +180,22 @@ export function NewProductForm() {
         throw new Error(data.error || "Failed to create product");
       }
 
-      setCreated(data.product as CreatedProductResult);
+      const product = data.product as CreatedProductResult;
+      if (product.type === "DIGITAL" && linkKeyForCreated) {
+        saveMerchantLinkKey(product.slug, linkKeyForCreated);
+        product.paymentLink = appendLinkKeyToUrl(
+          product.paymentLink,
+          linkKeyForCreated
+        );
+        product.e2eeClientEncrypted = true;
+      }
+
+      setCreated(product);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create product");
     } finally {
       setSubmitting(false);
+      setSubmitPhase(null);
     }
   };
 
@@ -187,13 +231,16 @@ export function NewProductForm() {
           <div className="flex items-start gap-3">
             <IconBox name="check" tint="success" />
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-heading text-xl font-semibold text-fg">
                   {created.title} is live
                 </h2>
                 <Chip tone={created.type === "DIGITAL" ? "teal" : "muted"}>
                   {created.type}
                 </Chip>
+                {created.e2eeClientEncrypted ? (
+                  <Chip tone="success">Zero-Knowledge E2EE</Chip>
+                ) : null}
               </div>
               <p className="mt-1 text-[13px] text-muted">
                 Share this hosted payment link directly on WhatsApp, Instagram,
@@ -217,10 +264,25 @@ export function NewProductForm() {
           </div>
 
           {created.type === "DIGITAL" && created.fileSha256 ? (
-            <div className="mt-4 rounded-[12px] bg-crypto-bg px-4 py-3 text-[12px] text-crypto-accent">
-              <span className="font-semibold">Encrypted with AES-256-GCM:</span>{" "}
-              <code className="font-mono">{created.fileName}</code> (SHA-256:{" "}
-              <code className="font-mono">{created.fileSha256}</code>)
+            <div className="mt-4 space-y-1.5 rounded-[12px] bg-crypto-bg px-4 py-3 text-[12px] text-crypto-accent">
+              <p>
+                <span className="font-semibold">
+                  {created.e2eeClientEncrypted
+                    ? "Zero-Knowledge End-to-End Encrypted (AES-256-GCM):"
+                    : "Encrypted with AES-256-GCM:"}
+                </span>{" "}
+                <code className="font-mono">{created.fileName}</code> (SHA-256:{" "}
+                <code className="font-mono">{created.fileSha256}</code>)
+              </p>
+              {created.e2eeClientEncrypted ? (
+                <p className="opacity-90">
+                  Encrypted in your browser before upload—Cartly never saw your
+                  file or full key. Always share the complete link above
+                  including <code className="font-mono">#k=...</code> (the
+                  fragment never reaches our servers, and unlocks only after
+                  Fiber payment).
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -280,16 +342,16 @@ export function NewProductForm() {
               >
                 <div className="flex w-full items-center justify-between">
                   <IconBox name="digital" tint="teal" />
-                  <Chip tone="teal">Preimage-to-Decrypt</Chip>
+                  <Chip tone="teal">Zero-Knowledge E2EE</Chip>
                 </div>
                 <div>
                   <p className="text-[15px] font-semibold text-fg">
                     Digital product
                   </p>
                   <p className="mt-1 text-[13px] leading-relaxed text-muted">
-                    Upload a file once. Cartly encrypts it with AES-256-GCM;
-                    Fiber HTLC settlement atomically reveals the decryption key
-                    in the buyer&apos;s browser.
+                    Encrypted in your browser before upload. Cartly never sees
+                    your file or decryption key—only paid buyers unlock it
+                    atomically via Fiber HTLC preimages.
                   </p>
                 </div>
               </button>
@@ -308,7 +370,7 @@ export function NewProductForm() {
               >
                 <div className="flex w-full items-center justify-between">
                   <IconBox name="shipping" tint="accent" />
-                  <Chip tone="muted">Checkout + Webhooks</Chip>
+                  <Chip tone="muted">Shipping + Atomic Stock</Chip>
                 </div>
                 <div>
                   <p className="text-[15px] font-semibold text-fg">
@@ -316,9 +378,8 @@ export function NewProductForm() {
                   </p>
                   <p className="mt-1 text-[13px] leading-relaxed text-muted">
                     Collects buyer shipping details at checkout, decrements
-                    stock atomically on sub-second Fiber payment, and fires
-                    signed <code className="font-mono">order.paid</code>{" "}
-                    webhooks.
+                    stock atomically on sub-second Fiber payment, and tracks
+                    fulfillment in your sales dashboard.
                   </p>
                 </div>
               </button>
@@ -365,6 +426,7 @@ export function NewProductForm() {
                   Hosted payment link preview:{" "}
                   <code className="font-mono font-semibold text-fg">
                     /pay/{computedSlug}
+                    {productType === "DIGITAL" ? "#k=<your-browser-key>" : ""}
                   </code>
                 </div>
 
@@ -415,9 +477,17 @@ export function NewProductForm() {
 
                 {productType === "DIGITAL" ? (
                   <div className="flex flex-col gap-2 rounded-[14px] border border-dashed border-line bg-surface-2/25 p-4">
-                    <span className="text-[13px] font-semibold text-fg">
-                      Digital deliverable file (max 25 MB)
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-fg">
+                        Digital deliverable file (max 25 MB)
+                      </span>
+                      <Chip tone="teal">Zero-Knowledge E2EE</Chip>
+                    </div>
+                    <p className="text-[12px] text-muted">
+                      Encrypted locally in your browser with AES-256-GCM before
+                      upload. Cartly never sees your file—we only hold
+                      unreadable ciphertext.
+                    </p>
                     <input
                       type="file"
                       required
@@ -468,10 +538,10 @@ export function NewProductForm() {
                     className="inline-flex h-10 items-center justify-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50"
                   >
                     {submitting
-                      ? productType === "DIGITAL"
-                        ? "Encrypting & creating link…"
-                        : "Creating product link…"
-                      : "Create product & payment link"}
+                      ? submitPhase ?? "Creating product link…"
+                      : productType === "DIGITAL"
+                        ? "Encrypt locally & create payment link"
+                        : "Create product & payment link"}
                   </button>
                 </div>
               </form>

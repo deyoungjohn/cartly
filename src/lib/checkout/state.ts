@@ -25,6 +25,7 @@ export interface PersistedCheckoutSession {
   paymentHash: string;
   expiresAt: string;
   stage: CheckoutStage;
+  e2eeLinkKey?: string;
   updatedAt: string;
 }
 

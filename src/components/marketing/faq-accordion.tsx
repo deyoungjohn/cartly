@@ -18,29 +18,29 @@ export interface FaqAccordionProps {
 
 const DEFAULT_FAQS: FaqItem[] = [
   {
+    question: "Can Cartly see or read my digital product files?",
+    answer:
+      "No—we never see your content; we only hold encrypted ciphertext. Before upload, your browser encrypts the file locally with AES-256-GCM and splits the File Encryption Key into two halves: one half stays in your payment link's #k= fragment (which browsers never transmit to servers), and the other half is locked behind each buyer's unique Fiber HTLC payment preimage. Even with full server access, Cartly cannot decrypt a single byte.",
+  },
+  {
     question: "How does Cartly work on Nervos Fiber Network?",
     answer:
       "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees with zero platform custody.",
   },
   {
-    question: "How does Atomic Pay-to-Decrypt work for Digital products?",
+    question: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
     answer:
-      "When you upload a digital file, Cartly encrypts it with AES-256-GCM using a unique File Encryption Key (FEK). For every buyer order, Cartly wraps the FEK with that order's unique Fiber HTLC payment preimage. The moment the Fiber payment settles, the preimage unlocks and decrypts the file directly inside the buyer's browser with SHA-256 verification.",
+      "Having the payment link (#k=) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with #k= in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
     question: "What happens when a merchant creates a Physical product?",
     answer:
-      "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time dashboard with a one-click Mark Shipped workflow.",
+      "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time sales dashboard with a one-click Mark Shipped workflow.",
   },
   {
     question: "What if a buyer closes their browser or retries during checkout?",
     answer:
       "Cartly persists active checkout sessions in both local browser state and PostgreSQL, reconciling automatically on reload. Payment endpoints enforce unique Idempotency-Key locks so retries never create duplicate invoices or double charges.",
-  },
-  {
-    question: "Do my customers need to install a complex wallet to test Cartly?",
-    answer:
-      "Every hosted checkout displays both a scannable Fiber testnet invoice QR for external nodes and a 1-click Demo Wallet button backed by our Pudge testnet Demo Buyer node so anyone can experience live settlement immediately.",
   },
 ];
 
