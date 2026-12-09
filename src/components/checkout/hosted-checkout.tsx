@@ -33,6 +33,7 @@ export interface CheckoutProductData {
   fileSizeBytes: number | null;
   fileSha256: string | null;
   stockCount: number | null;
+  showInventory?: boolean;
   merchantName: string;
   isDemoProduct?: boolean;
   active?: boolean;
@@ -613,6 +614,12 @@ export function HostedCheckout({
   );
 
   const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
+  const isOutOfStock = product.stockCount !== null && product.stockCount <= 0;
+  const showStockBadge =
+    !isOutOfStock &&
+    product.showInventory !== false &&
+    product.stockCount !== null &&
+    product.stockCount > 0;
   const missingE2eeKey = Boolean(
     product.type === "DIGITAL" &&
       product.e2eeClientEncrypted &&
@@ -669,7 +676,7 @@ export function HostedCheckout({
           </div>
 
           {/* 4-Step Animated Fiber Status Track */}
-          {product.active !== false && !missingE2eeKey ? (
+          {product.active !== false && !isOutOfStock && !missingE2eeKey ? (
             <div className="mt-6 flex w-full justify-center">
               <CheckoutStatusTrack
                 steps={track.steps}
@@ -698,6 +705,24 @@ export function HostedCheckout({
                 This product is currently paused by{" "}
                 <strong className="text-fg">{product.merchantName}</strong>.
                 Checkout is disabled until the merchant resumes sales.
+              </div>
+            </div>
+          ) : isOutOfStock ? (
+            <div className="flex flex-col items-center gap-4 py-5 text-center">
+              <Chip tone="danger">Out of Stock</Chip>
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-fg">
+                  {product.title} is sold out
+                </h2>
+                <p className="mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+                  {product.description}
+                </p>
+              </div>
+              <div className="w-full rounded-[14px] border border-danger/30 bg-danger-bg/60 p-4 text-[13px] text-fg">
+                This product is currently out of stock (0 remaining). Checkout
+                is unavailable until{" "}
+                <strong className="font-semibold">{product.merchantName}</strong>{" "}
+                restocks.
               </div>
             </div>
           ) : missingE2eeKey ? (
@@ -756,9 +781,20 @@ export function HostedCheckout({
                       ? "Shipping & receipt details"
                       : "Delivery & receipt details"}
                   </h2>
-                  {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
-                    <Chip tone="teal">Zero-Knowledge E2EE</Chip>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {showStockBadge ? (
+                      <Chip
+                        tone={(product.stockCount ?? 0) <= 5 ? "warn" : "muted"}
+                      >
+                        {(product.stockCount ?? 0) <= 5
+                          ? `Only ${product.stockCount} left in stock`
+                          : `${product.stockCount} in stock`}
+                      </Chip>
+                    ) : null}
+                    {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
+                      <Chip tone="teal">Zero-Knowledge E2EE</Chip>
+                    ) : null}
+                  </div>
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted">
                   {product.type === "PHYSICAL"

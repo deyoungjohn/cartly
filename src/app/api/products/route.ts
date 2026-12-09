@@ -45,6 +45,7 @@ export async function GET() {
       fileSizeBytes: p.fileSizeBytes,
       fileSha256: p.fileSha256,
       stockCount: p.stockCount,
+      showInventory: p.showInventory,
       collectShippingAddress: p.collectShippingAddress,
       orderCount: p._count.orders,
       paymentLink: `${baseUrl}/pay/${p.slug}`,
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
     let asset: "RUSD" | "CKB";
     let customSuffix: string | undefined;
     let stockCountRaw: string | number | undefined;
+    let showInventory = true;
     let uploadedFile: File | null = null;
     let e2eeClientEncrypted = false;
     let e2eeEncryptedBlob: File | null = null;
@@ -101,7 +103,11 @@ export async function POST(req: NextRequest) {
       const suffixField = form.get("slugSuffix");
       customSuffix = suffixField ? String(suffixField) : undefined;
       const stockField = form.get("stockCount");
-      stockCountRaw = stockField ? String(stockField) : undefined;
+      stockCountRaw = stockField !== null ? String(stockField) : undefined;
+      const showInvField = form.get("showInventory");
+      if (showInvField !== null) {
+        showInventory = String(showInvField).toLowerCase() !== "false";
+      }
 
       e2eeClientEncrypted = String(form.get("e2eeClientEncrypted") ?? "") === "true";
       if (e2eeClientEncrypted) {
@@ -131,6 +137,9 @@ export async function POST(req: NextRequest) {
         typeof body.stockCount === "number" || typeof body.stockCount === "string"
           ? body.stockCount
           : undefined;
+      if (typeof body.showInventory === "boolean") {
+        showInventory = body.showInventory;
+      }
     }
 
     if (type !== "DIGITAL" && type !== "PHYSICAL") {
@@ -140,6 +149,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const stockCount = Number(stockCountRaw);
     const priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
     const slug = await buildUniqueProductSlug(
       title,
@@ -213,6 +223,8 @@ export async function POST(req: NextRequest) {
         priceDisplay,
         priceAmount,
         asset,
+        stockCount,
+        showInventory,
         fileName,
         fileSizeBytes,
         fileMimeType,
@@ -226,7 +238,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR linkKey).
+      // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR mask).
       // Cartly never receives plaintext, FEK, or linkKey.
       const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
       const blobKey = generateBlobKey(slug);
@@ -249,7 +261,8 @@ export async function POST(req: NextRequest) {
           fileSizeBytes: parsed.data.fileSizeBytes,
           fileMimeType: parsed.data.fileMimeType,
           fileSha256: parsed.data.fileSha256,
-          stockCount: null,
+          stockCount: parsed.data.stockCount,
+          showInventory: parsed.data.showInventory,
           collectShippingAddress: false,
         },
       });
@@ -264,6 +277,8 @@ export async function POST(req: NextRequest) {
             priceDisplay: created.priceDisplay,
             asset: created.asset,
             e2eeClientEncrypted: created.e2eeClientEncrypted,
+            stockCount: created.stockCount,
+            showInventory: created.showInventory,
             fileName: created.fileName,
             fileSha256: created.fileSha256,
             paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
@@ -274,7 +289,6 @@ export async function POST(req: NextRequest) {
     }
 
     // PHYSICAL product flow
-    const stockCount = Number(stockCountRaw);
     const parsed = createProductSchema.safeParse({
       type: "PHYSICAL",
       title,
@@ -284,6 +298,7 @@ export async function POST(req: NextRequest) {
       priceAmount,
       asset,
       stockCount,
+      showInventory,
       collectShippingAddress: true,
     });
 
@@ -305,6 +320,7 @@ export async function POST(req: NextRequest) {
         priceAmount: parsed.data.priceAmount,
         asset: parsed.data.asset,
         stockCount: parsed.data.stockCount,
+        showInventory: parsed.data.showInventory,
         collectShippingAddress: true,
       },
     });
@@ -319,6 +335,7 @@ export async function POST(req: NextRequest) {
           priceDisplay: created.priceDisplay,
           asset: created.asset,
           stockCount: created.stockCount,
+          showInventory: created.showInventory,
           paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
         },
       },

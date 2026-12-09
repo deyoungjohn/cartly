@@ -19,6 +19,11 @@ const baseProductSchema = z.object({
     .trim()
     .regex(/^\d+$/, "Minor unit amount must be an integer string"),
   asset: z.enum(["RUSD", "CKB"]),
+  stockCount: z
+    .number()
+    .int("Inventory count must be a whole number")
+    .min(1, "Inventory count must be at least 1"),
+  showInventory: z.boolean().default(true),
   imageUrl: z.string().url().optional(),
 });
 
@@ -32,7 +37,6 @@ export const createDigitalProductSchema = baseProductSchema.extend({
 
 export const createPhysicalProductSchema = baseProductSchema.extend({
   type: z.literal("PHYSICAL"),
-  stockCount: z.number().int().min(1),
   collectShippingAddress: z.literal(true),
 });
 

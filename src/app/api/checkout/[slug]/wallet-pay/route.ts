@@ -74,7 +74,7 @@ export async function POST(
 
     const order = await db.order.findFirst({
       where: { id: orderId, product: { slug } },
-      include: { product: { select: { active: true } } },
+      include: { product: { select: { active: true, stockCount: true } } },
     });
     if (!order) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
@@ -83,6 +83,12 @@ export async function POST(
       return NextResponse.json(
         { error: "This product is currently paused by the merchant" },
         { status: 403 }
+      );
+    }
+    if (order.product.stockCount !== null && order.product.stockCount <= 0) {
+      return NextResponse.json(
+        { error: "This product is currently out of stock" },
+        { status: 409 }
       );
     }
 
