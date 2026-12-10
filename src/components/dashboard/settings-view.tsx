@@ -219,8 +219,11 @@ export function SettingsView() {
                 </div>
                 {node?.online ? (
                   <p className="mt-2 font-mono text-[12px] text-muted">
-                    v{node.version} · {node.channelCount ?? 0} active{" "}
-                    {(node.channelCount ?? 0) === 1 ? "channel" : "channels"}
+                    {node.version
+                      ? `v${node.version} · ${node.channelCount ?? 0} active ${
+                          (node.channelCount ?? 0) === 1 ? "channel" : "channels"
+                        }`
+                      : "Connected · sign in for node version & channel telemetry"}
                   </p>
                 ) : (
                   <p className="mt-2 text-[12px] text-muted">
