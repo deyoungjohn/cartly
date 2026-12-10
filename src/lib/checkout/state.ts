@@ -139,3 +139,30 @@ export function isValidIdempotencyKey(key: string | null | undefined): boolean {
 export function checkoutStorageKey(productSlug: string): string {
   return `cartly:checkout:v1:${productSlug}`;
 }
+
+/**
+ * Determines whether a persisted browser checkout session should be restored
+ * on mount (crash recovery for in-flight payments) or discarded so revisiting
+ * a product link starts a fresh, replayable checkout.
+ */
+export function shouldRestorePersistedSession(
+  saved: PersistedCheckoutSession | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!saved?.orderId) return false;
+  if (
+    saved.stage === "paid" ||
+    saved.stage === "expired" ||
+    saved.stage === "failed" ||
+    saved.stage === "shipping"
+  ) {
+    return false;
+  }
+  if (saved.stage === "awaiting_payment") {
+    const exp = Date.parse(saved.expiresAt);
+    if (!Number.isFinite(exp) || exp <= nowMs) {
+      return false;
+    }
+  }
+  return true;
+}

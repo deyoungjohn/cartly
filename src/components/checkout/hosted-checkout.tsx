@@ -13,6 +13,7 @@ import {
   buildCheckoutTrack,
   checkoutStorageKey,
   reconcileCheckoutStage,
+  shouldRestorePersistedSession,
   type CheckoutStage,
   type PersistedCheckoutSession,
 } from "@/lib/checkout/state";
@@ -315,7 +316,12 @@ export function HostedCheckout({
             stage: "paid",
             updatedAt: new Date().toISOString(),
           };
-          persistSession(updated);
+          setSession(updated);
+          try {
+            localStorage.removeItem(storageKey);
+          } catch {
+            // ignore storage errors
+          }
 
           if (embedded && typeof window !== "undefined") {
             window.parent.postMessage(
@@ -360,7 +366,7 @@ export function HostedCheckout({
         // transient network error; retry on next poll tick
       }
     },
-    [decryptedUrl, embedded, persistSession, product.type, runDigitalUnlock]
+    [decryptedUrl, embedded, persistSession, product.type, runDigitalUnlock, storageKey]
   );
 
   // Restore saved browser checkout session + extract #k= E2EE key fragment on mount
@@ -381,7 +387,11 @@ export function HostedCheckout({
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const saved = JSON.parse(raw) as PersistedCheckoutSession;
-        if (saved?.orderId && saved.productSlug === product.slug) {
+        if (
+          saved?.orderId &&
+          saved.productSlug === product.slug &&
+          shouldRestorePersistedSession(saved)
+        ) {
           const effectiveKey = hashKey ?? saved.e2eeLinkKey ?? null;
           if (effectiveKey) {
             e2eeLinkKeyRef.current = effectiveKey;
@@ -395,6 +405,8 @@ export function HostedCheckout({
           void pollOrderStatus(saved);
           return;
         }
+        // Completed, expired, or failed sessions should never replay on a fresh visit
+        localStorage.removeItem(storageKey);
       }
     } catch {
       // ignore malformed local storage

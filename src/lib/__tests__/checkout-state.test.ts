@@ -70,3 +70,42 @@ describe("idempotency key validation", () => {
     expect(isValidIdempotencyKey("has spaces in key 12345")).toBe(false);
   });
 });
+
+describe("replayable checkout session restoration", () => {
+  it("does not restore completed, expired, or failed sessions on a fresh visit", async () => {
+    const { shouldRestorePersistedSession } = await import(
+      "@/lib/checkout/state"
+    );
+    const future = new Date(Date.now() + 300_000).toISOString();
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const base = {
+      orderId: "ord_test_1234",
+      productSlug: "sea-fintech-ui-kit",
+      orderIdempotencyKey: "ordkey_1234567890",
+      paymentIdempotencyKey: "paykey_1234567890",
+      invoiceString: "fibt1qtest",
+      paymentHash: "0x" + "11".repeat(32),
+      expiresAt: future,
+      updatedAt: new Date().toISOString(),
+    };
+
+    expect(shouldRestorePersistedSession({ ...base, stage: "paid" })).toBe(false);
+    expect(shouldRestorePersistedSession({ ...base, stage: "expired" })).toBe(false);
+    expect(shouldRestorePersistedSession({ ...base, stage: "failed" })).toBe(false);
+    expect(
+      shouldRestorePersistedSession({
+        ...base,
+        stage: "awaiting_payment",
+        expiresAt: past,
+      })
+    ).toBe(false);
+
+    // Active in-flight checkouts still recover cleanly on reload/crash
+    expect(
+      shouldRestorePersistedSession({ ...base, stage: "awaiting_payment" })
+    ).toBe(true);
+    expect(shouldRestorePersistedSession({ ...base, stage: "sent" })).toBe(true);
+    expect(shouldRestorePersistedSession({ ...base, stage: "detected" })).toBe(true);
+    expect(shouldRestorePersistedSession({ ...base, stage: "unlocking" })).toBe(true);
+  });
+});
