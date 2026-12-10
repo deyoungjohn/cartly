@@ -13,7 +13,8 @@
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "xudt:issue": "tsx scripts/issue-testnet-xudt.ts"
   },
   "dependencies": {
     "@ckb-ccc/connector-react": "^2.3.1",

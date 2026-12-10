@@ -26,6 +26,7 @@ Commands:
   --addresses           Print both nodes' Pudge testnet ckt1... addresses for https://faucet.nervos.org/
   --open-channel [CKB]  Connect Demo Buyer FNN -> Merchant FNN and open a live CKB channel (default: 500 CKB)
   --open-udt-channel [AMT] [JSON]  Open an xUDT/RUSD Fiber channel using funding_udt_type_script JSON (or FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in .env)
+  --setup-stablecoin [MINT] [CHAN] Mint Cartly Pudge testnet xUDT stablecoin (default 10000), whitelist on both FNNs, open Fiber UDT channel (default 5000), and wire .env
   --status              Show container status, node_info, and channel list for both FNN nodes + Cartly health
   --logs [m|b] [N|-f]   Show logs for merchant (m, default) or buyer (b) node
   --restart             Restart both FNN containers and ensure cartly-web is attached to ${FNN_NET}
@@ -375,6 +376,133 @@ PYEOF
   fi
 }
 
+
+whitelist_udt_in_config() {
+  local cfg_path="$1"
+  local udt_name="$2"
+  local code_hash="$3"
+  local hash_type="$4"
+  local args="$5"
+  local dep_code_hash="$6"
+  local dep_hash_type="$7"
+  local dep_args="$8"
+
+  python3 - "$cfg_path" "$udt_name" "$code_hash" "$hash_type" "$args" "$dep_code_hash" "$dep_hash_type" "$dep_args" << 'PYEOF'
+import sys
+
+cfg_path, udt_name, code_hash, hash_type, args, dep_ch, dep_ht, dep_args = sys.argv[1:9]
+txt = open(cfg_path, "r", encoding="utf-8").read()
+
+if args.lower() in txt.lower():
+    print(f"  {cfg_path}: xUDT {args[:14]}... already in udt_whitelist")
+    sys.exit(0)
+
+entry = (
+    f"    - name: {udt_name}
+"
+    f"      script:
+"
+    f"        code_hash: {code_hash}
+"
+    f"        hash_type: {hash_type}
+"
+    f"        args: {args}
+"
+    f"      cell_deps:
+"
+    f"        - type_id:
+"
+    f"            code_hash: {dep_ch}
+"
+    f"            hash_type: {dep_ht}
+"
+    f"            args: {dep_args}
+"
+    f"      auto_accept_amount: 0
+"
+)
+
+marker = "  udt_whitelist:
+"
+if marker in txt:
+    txt = txt.replace(marker, marker + entry, 1)
+else:
+    raise SystemExit(f"Could not find '  udt_whitelist:' in {cfg_path}")
+
+open(cfg_path, "w", encoding="utf-8").write(txt)
+print(f"  {cfg_path}: added {udt_name} ({args[:14]}...) to udt_whitelist")
+PYEOF
+}
+
+cmd_setup_stablecoin() {
+  local mint_amount="${1:-10000}"
+  local chan_amount="${2:-5000}"
+  local buyer_key_file="${FNN_DIR}/buyer/ckb/key"
+
+  if [ ! -f "$buyer_key_file" ]; then
+    echo "ERROR: Buyer FNN key not found at ${buyer_key_file}. Run --init first." >&2
+    exit 1
+  fi
+
+  local buyer_privkey
+  buyer_privkey="$(tr -d '[:space:]' < "$buyer_key_file")"
+
+  echo "=== [1/4] Issuing Pudge testnet xUDT stablecoin (${mint_amount} tokens, 8 decimals) via CCC ==="
+  local issue_json
+  issue_json="$(sudo docker exec -e "ISSUER_PRIVKEY=${buyer_privkey}" cartly-web npx tsx scripts/issue-testnet-xudt.ts --amount "$mint_amount" --json | tail -n 1)"
+  echo "Issuance result: ${issue_json}"
+
+  local udt_json code_hash hash_type args dep_ch dep_ht dep_args
+  read -r udt_json code_hash hash_type args dep_ch dep_ht dep_args < <(python3 - "$issue_json" << 'PYEOF'
+import json, sys
+data = json.loads(sys.argv[1])
+s = data["udtTypeScript"]
+d = data.get("cellDepTypeId") or {
+    "code_hash": "0x00000000000000000000000000000000000000000000000000545950455f4944",
+    "hash_type": "type",
+    "args": "0x44ec8b96663e06cc94c8c468a4d46d7d9af69eaf418f6390c9f11bb763dda0ae",
+}
+print(
+    json.dumps(s, separators=(",", ":")),
+    s["code_hash"],
+    s["hash_type"],
+    s["args"],
+    d["code_hash"],
+    d["hash_type"],
+    d["args"],
+)
+PYEOF
+)
+
+  echo ""
+  echo "=== [2/4] Adding CartlyUSD xUDT to both FNN nodes' udt_whitelist & restarting FNNs ==="
+  whitelist_udt_in_config "${FNN_DIR}/merchant/config.yml" "CartlyUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
+  whitelist_udt_in_config "${FNN_DIR}/buyer/config.yml" "CartlyUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
+  cmd_restart
+
+  echo ""
+  echo "=== [3/4] Opening ${chan_amount} CartlyUSD xUDT Fiber channel (Buyer FNN -> Merchant FNN) ==="
+  cmd_open_udt_channel "$chan_amount" "$udt_json"
+
+  echo ""
+  echo "=== [4/4] Polling for UDT CHANNEL_READY (Pudge confirmation takes ~15-30s) ==="
+  for i in $(seq 1 20); do
+    local chans
+    chans="$(rpc_call "$MERCHANT_IP" "list_channels" "[{}]")"
+    local summary
+    summary="$(echo "$chans" | python3 -c "import sys,json; cs=(json.load(sys.stdin).get('result') or {}).get('channels') or []; print([(c.get('channel_id','')[:10], 'UDT' if c.get('funding_udt_type_script') else 'CKB', (c.get('state') or {}).get('state_name')) for c in cs])")"
+    echo "  [${i}/20] ${summary}"
+    if echo "$summary" | grep -q "'UDT'.*CHANNEL_READY\|'UDT'.*ChannelReady"; then
+      echo ""
+      echo "LIVE xUDT STABLECOIN FIBER CHANNEL READY!"
+      curl -sS "http://127.0.0.1:${CARTLY_WEB_PORT:-34180}/api/fiber/health" && echo ""
+      return 0
+    fi
+    sleep 3
+  done
+  echo "UDT channel is still confirming on Pudge. Check status with: bash ~/cartly/deploy/lightsail-fnn-setup.sh --status"
+}
+
 cmd_status() {
   echo "=== FNN Containers ==="
   sudo docker ps -a --filter "name=cartly-fnn-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
@@ -423,6 +551,7 @@ case "$ACTION" in
   --addresses|addresses) cmd_addresses ;;
   --open-channel|open-channel) cmd_open_channel "${1:-500}" ;;
   --open-udt-channel|open-udt-channel) cmd_open_udt_channel "${1:-100}" "${2:-}" ;;
+  --setup-stablecoin|setup-stablecoin) cmd_setup_stablecoin "${1:-10000}" "${2:-5000}" ;;
   --status|status) cmd_status ;;
   --logs|logs) cmd_logs "${1:-m}" "${2:-60}" ;;
   --restart|restart) cmd_restart ;;
