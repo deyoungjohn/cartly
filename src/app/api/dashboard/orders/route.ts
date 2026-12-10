@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ orders: rows });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load orders";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/dashboard/orders failed:", err);
+    return NextResponse.json({ error: "Failed to load orders" }, { status: 500 });
   }
 }

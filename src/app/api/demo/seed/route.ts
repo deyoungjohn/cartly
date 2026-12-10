@@ -15,7 +15,7 @@ export async function POST() {
       ],
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to seed demo store";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("POST /api/demo/seed failed:", err);
+    return NextResponse.json({ error: "Failed to seed demo store" }, { status: 500 });
   }
 }

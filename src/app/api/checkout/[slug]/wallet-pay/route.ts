@@ -225,8 +225,7 @@ export async function POST(
       stage: "detected",
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to authorize wallet payment";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("POST /api/checkout/[slug]/wallet-pay failed:", err);
+    return NextResponse.json({ error: "Failed to authorize wallet payment" }, { status: 500 });
   }
 }
