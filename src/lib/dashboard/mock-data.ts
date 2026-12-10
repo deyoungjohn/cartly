@@ -71,6 +71,10 @@ export interface PayoutRow {
   amountDisplay: string;
   kind: "Payout" | "Refund" | "Channel close";
   status: "WAITING" | "COMPLETED" | "FAILED";
+  paymentHash?: string | null;
+  feeDisplay?: string | null;
+  errorMessage?: string | null;
+  executedAt?: string | null;
   createdAt: string;
 }
 
@@ -93,9 +97,17 @@ export interface PayoutsSnapshot {
   completed: number;
   failed: number;
   sentTotalUsd: number;
+  sentByAsset: AssetTotals;
+  usingCustomFnn: boolean;
   periods: Record<
     Period,
-    { totalUsd: number; count: number; labels: string[] }
+    {
+      totalUsd: number;
+      sentByAsset: AssetTotals;
+      count: number;
+      labels: string[];
+      series: { label: string; ckb: number; rusd: number; count: number }[];
+    }
   >;
   rows: PayoutRow[];
 }
@@ -238,27 +250,27 @@ export function getInitialOverviewSnapshot(
 export function getInitialPayoutsSnapshot(
   nowDate = new Date()
 ): PayoutsSnapshot {
+  const mkPeriod = (period: Period) => {
+    const labels = buildDynamicDateLabels(period, nowDate);
+    return {
+      totalUsd: 0,
+      sentByAsset: { CKB: 0, RUSD: 0 },
+      count: 0,
+      labels,
+      series: labels.map((label) => ({ label, ckb: 0, rusd: 0, count: 0 })),
+    };
+  };
   return {
     pending: 0,
     completed: 0,
     failed: 0,
     sentTotalUsd: 0,
+    sentByAsset: { CKB: 0, RUSD: 0 },
+    usingCustomFnn: false,
     periods: {
-      "7d": {
-        totalUsd: 0,
-        count: 0,
-        labels: buildDynamicDateLabels("7d", nowDate),
-      },
-      "30d": {
-        totalUsd: 0,
-        count: 0,
-        labels: buildDynamicDateLabels("30d", nowDate),
-      },
-      "12m": {
-        totalUsd: 0,
-        count: 0,
-        labels: buildDynamicDateLabels("12m", nowDate),
-      },
+      "7d": mkPeriod("7d"),
+      "30d": mkPeriod("30d"),
+      "12m": mkPeriod("12m"),
     },
     rows: [],
   };

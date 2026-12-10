@@ -41,6 +41,16 @@ const updateSettingsSchema = z.object({
     .nullable()
     .optional(),
   fiberNodePubkey: z.string().trim().max(160).nullable().optional(),
+  customFnnRpcUrl: z
+    .string()
+    .trim()
+    .url("Custom Fiber Node RPC URL must be a valid https:// URL")
+    .refine((v) => v.startsWith("https://"), {
+      message: "Custom Fiber Node RPC URL must use https://",
+    })
+    .or(z.literal(""))
+    .nullable()
+    .optional(),
   webhookUrl: z
     .string()
     .trim()
@@ -89,6 +99,7 @@ export async function GET() {
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
+        customFnnRpcUrl: isDemo ? null : merchant.customFnnRpcUrl,
         webhookUrl: isDemo ? null : merchant.webhookUrl,
         webhookSecret: isDemo ? null : merchant.webhookSecret,
       },
@@ -188,6 +199,22 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    if (parsed.data.customFnnRpcUrl) {
+      try {
+        await assertSafeWebhookUrl(parsed.data.customFnnRpcUrl);
+      } catch (err) {
+        return NextResponse.json(
+          {
+            error:
+              err instanceof Error
+                ? err.message
+                : "Custom Fiber Node RPC URL is not allowed",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const updated = await db.merchant.update({
       where: { id: merchant.id },
       data: {
@@ -202,6 +229,10 @@ export async function PATCH(req: NextRequest) {
         fiberNodePubkey:
           parsed.data.fiberNodePubkey !== undefined
             ? parsed.data.fiberNodePubkey || null
+            : undefined,
+        customFnnRpcUrl:
+          parsed.data.customFnnRpcUrl !== undefined
+            ? parsed.data.customFnnRpcUrl || null
             : undefined,
         webhookUrl:
           parsed.data.webhookUrl !== undefined
@@ -233,6 +264,7 @@ export async function PATCH(req: NextRequest) {
         slug: updated.slug,
         walletAddress: updated.walletAddress,
         fiberNodePubkey: updated.fiberNodePubkey,
+        customFnnRpcUrl: updated.customFnnRpcUrl,
         webhookUrl: updated.webhookUrl,
         webhookSecret: updated.webhookSecret,
       },

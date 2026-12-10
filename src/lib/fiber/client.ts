@@ -147,6 +147,21 @@ export function createMerchantFiberClient(): FiberRpcClient {
   return new FiberRpcClient({ rpcUrl });
 }
 
+/**
+ * Returns a FiberRpcClient targeting the merchant's own self-hosted HTTPS FNN
+ * RPC endpoint when configured (Bring-Your-Own-FNN), falling back to Cartly's
+ * managed Pudge testnet settlement node.
+ */
+export function createFiberClientForMerchant(
+  customFnnRpcUrl?: string | null
+): FiberRpcClient {
+  const trimmed = customFnnRpcUrl?.trim();
+  if (trimmed) {
+    return new FiberRpcClient({ rpcUrl: trimmed });
+  }
+  return createMerchantFiberClient();
+}
+
 export function createDemoBuyerFiberClient(): FiberRpcClient {
   const rpcUrl = process.env.DEMO_BUYER_FNN_RPC_URL;
   if (!rpcUrl) {

@@ -1,0 +1,299 @@
+import type { Period } from "@/components/ui/primitives";
+import { db } from "@/lib/db";
+import {
+  formatShortUtcDate,
+  getInitialPayoutsSnapshot,
+  type AssetTotals,
+  type PayoutRow,
+  type PayoutsSnapshot,
+} from "@/lib/dashboard/mock-data";
+import { getActiveMerchant } from "@/lib/merchant-session";
+import { decimalPriceToMinorUnits } from "@/lib/slug";
+
+export interface PayoutRecord {
+  id: string;
+  recipient: string;
+  asset: "RUSD" | "CKB";
+  amountDisplay: string;
+  kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
+  status: "WAITING" | "COMPLETED" | "FAILED";
+  paymentHash: string | null;
+  feeDisplay: string | null;
+  errorMessage: string | null;
+  executedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface ParsedPayoutInput {
+  recipient: string;
+  asset: "RUSD" | "CKB";
+  amountDisplay: string;
+  amount: string;
+  kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+export function isFiberInvoice(recipient: string): boolean {
+  return /^fib[tbd]1[0-9a-z]{20,}$/i.test(recipient.trim());
+}
+
+export function isFiberNodePubkey(recipient: string): boolean {
+  return /^(0x)?0[23][0-9a-fA-F]{64}$/.test(recipient.trim());
+}
+
+export function isCkbAddress(recipient: string): boolean {
+  return /^ck[bt]1[0-9a-z]{30,120}$/i.test(recipient.trim());
+}
+
+export function isValidPayoutRecipient(recipient: string): boolean {
+  return (
+    isFiberInvoice(recipient) ||
+    isFiberNodePubkey(recipient) ||
+    isCkbAddress(recipient)
+  );
+}
+
+export function parsePayoutCsvLines(rawCsv: string): {
+  items: ParsedPayoutInput[];
+  error?: string;
+} {
+  const lines = rawCsv
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return { items: [], error: "Enter at least one payout line." };
+  }
+  if (lines.length > 25) {
+    return { items: [], error: "Maximum 25 payout rows per batch." };
+  }
+
+  const items: ParsedPayoutInput[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split(",").map((p) => p.trim());
+    if (parts.length !== 3) {
+      return {
+        items: [],
+        error: `Line ${i + 1}: expected recipient,asset,amount`,
+      };
+    }
+    const [recipient, rawAsset, rawAmount] = parts;
+    if (!isValidPayoutRecipient(recipient)) {
+      return {
+        items: [],
+        error: `Line ${i + 1}: recipient must be a Fiber invoice (fibt1…), Fiber pubkey (02…/03…), or CKB address (ckt1…)`,
+      };
+    }
+    const asset = rawAsset.toUpperCase();
+    if (asset !== "RUSD" && asset !== "CKB") {
+      return { items: [], error: `Line ${i + 1}: asset must be RUSD or CKB` };
+    }
+    if (!/^\d+(?:\.\d{1,8})?$/.test(rawAmount) || Number(rawAmount) <= 0) {
+      return { items: [], error: `Line ${i + 1}: invalid positive amount` };
+    }
+
+    const amountDisplay = Number(rawAmount).toFixed(2);
+    const amount = decimalPriceToMinorUnits(amountDisplay, asset);
+    items.push({
+      recipient,
+      asset,
+      amountDisplay,
+      amount,
+      kind: "PAYOUT",
+    });
+  }
+
+  return { items };
+}
+
+function mapKind(kind: PayoutRecord["kind"]): PayoutRow["kind"] {
+  if (kind === "REFUND") return "Refund";
+  if (kind === "CHANNEL_CLOSE") return "Channel close";
+  return "Payout";
+}
+
+function buildPayoutPeriodSeries(
+  period: Period,
+  completed: PayoutRecord[],
+  nowDate: Date
+) {
+  const endDayStartUtc = Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate()
+  );
+  const endExclusiveUtc = endDayStartUtc + DAY_MS;
+
+  const buckets: { start: number; end: number; label: string }[] = [];
+  if (period === "7d") {
+    for (let i = 0; i < 7; i++) {
+      const start = endDayStartUtc - (6 - i) * DAY_MS;
+      buckets.push({
+        start,
+        end: start + DAY_MS,
+        label: formatShortUtcDate(new Date(start)),
+      });
+    }
+  } else if (period === "30d") {
+    for (let i = 0; i < 6; i++) {
+      const start = endExclusiveUtc - (6 - i) * 5 * DAY_MS;
+      const end = start + 5 * DAY_MS;
+      buckets.push({
+        start,
+        end,
+        label: formatShortUtcDate(new Date(end - DAY_MS)),
+      });
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const endMonthStart = Date.UTC(
+        nowDate.getUTCFullYear(),
+        nowDate.getUTCMonth() - (5 - i) * 2 + 1,
+        1
+      );
+      const startMonthStart = Date.UTC(
+        nowDate.getUTCFullYear(),
+        nowDate.getUTCMonth() - (5 - i) * 2 - 1,
+        1
+      );
+      const labelDate = new Date(
+        Date.UTC(
+          nowDate.getUTCFullYear(),
+          nowDate.getUTCMonth() - (5 - i) * 2,
+          1
+        )
+      );
+      buckets.push({
+        start: startMonthStart,
+        end: i === 5 ? endExclusiveUtc : endMonthStart,
+        label: SHORT_MONTHS[labelDate.getUTCMonth()],
+      });
+    }
+  }
+
+  return buckets.map((b) => {
+    let ckb = 0;
+    let rusd = 0;
+    let count = 0;
+    for (const p of completed) {
+      const ts = (p.executedAt ?? p.createdAt).getTime();
+      if (ts >= b.start && ts < b.end) {
+        count += 1;
+        const amt = Number(p.amountDisplay) || 0;
+        if (p.asset === "RUSD") rusd += amt;
+        else ckb += amt;
+      }
+    }
+    return { label: b.label, ckb, rusd, count };
+  });
+}
+
+export function buildPayoutsSnapshotFromRecords(
+  records: PayoutRecord[],
+  usingCustomFnn = false,
+  nowDate = new Date()
+): PayoutsSnapshot {
+  const fallback = getInitialPayoutsSnapshot(nowDate);
+  if (records.length === 0) {
+    return { ...fallback, usingCustomFnn };
+  }
+
+  const now = nowDate.getTime();
+  const completed = records.filter((r) => r.status === "COMPLETED");
+  const pending = records.filter((r) => r.status === "WAITING").length;
+  const failed = records.filter((r) => r.status === "FAILED").length;
+
+  const sentByAsset: AssetTotals = { CKB: 0, RUSD: 0 };
+  for (const r of completed) {
+    const amt = Number(r.amountDisplay) || 0;
+    if (r.asset === "RUSD") sentByAsset.RUSD += amt;
+    else sentByAsset.CKB += amt;
+  }
+
+  const buildPeriod = (period: Period, windowMs: number) => {
+    const inWin = completed.filter(
+      (r) => now - (r.executedAt ?? r.createdAt).getTime() <= windowMs
+    );
+    const periodAssets: AssetTotals = { CKB: 0, RUSD: 0 };
+    for (const r of inWin) {
+      const amt = Number(r.amountDisplay) || 0;
+      if (r.asset === "RUSD") periodAssets.RUSD += amt;
+      else periodAssets.CKB += amt;
+    }
+    const series = buildPayoutPeriodSeries(period, completed, nowDate);
+    return {
+      totalUsd: periodAssets.RUSD + periodAssets.CKB,
+      sentByAsset: periodAssets,
+      count: inWin.length,
+      labels: series.map((s) => s.label),
+      series,
+    };
+  };
+
+  const rows: PayoutRow[] = records.slice(0, 100).map((r) => ({
+    id: r.id,
+    recipient: r.recipient,
+    asset: r.asset,
+    amountDisplay: r.amountDisplay,
+    kind: mapKind(r.kind),
+    status: r.status,
+    paymentHash: r.paymentHash,
+    feeDisplay: r.feeDisplay,
+    errorMessage: r.errorMessage,
+    executedAt: r.executedAt ? r.executedAt.toISOString() : null,
+    createdAt: r.createdAt.toISOString(),
+  }));
+
+  return {
+    pending,
+    completed: completed.length,
+    failed,
+    sentTotalUsd: sentByAsset.RUSD + sentByAsset.CKB,
+    sentByAsset,
+    usingCustomFnn,
+    periods: {
+      "7d": buildPeriod("7d", 7 * DAY_MS),
+      "30d": buildPeriod("30d", 30 * DAY_MS),
+      "12m": buildPeriod("12m", 365 * DAY_MS),
+    },
+    rows,
+  };
+}
+
+export async function getLivePayoutsSnapshot(): Promise<PayoutsSnapshot> {
+  const nowDate = new Date();
+  const fallback = getInitialPayoutsSnapshot(nowDate);
+  if (!process.env.DATABASE_URL) return fallback;
+
+  try {
+    const { merchant, isDemo } = await getActiveMerchant();
+    const records = await db.payout.findMany({
+      where: { merchantId: merchant.id },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+    return buildPayoutsSnapshotFromRecords(
+      records,
+      !isDemo && Boolean(merchant.customFnnRpcUrl),
+      nowDate
+    );
+  } catch {
+    return fallback;
+  }
+}
