@@ -182,8 +182,7 @@ export async function POST(req: NextRequest) {
       stage: "detected",
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to dispatch Fiber payment";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("POST /api/demo-wallet/pay failed:", err);
+    return NextResponse.json({ error: "Failed to dispatch Fiber payment" }, { status: 500 });
   }
 }

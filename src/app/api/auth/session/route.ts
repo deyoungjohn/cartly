@@ -18,8 +18,9 @@ export async function GET() {
       },
     });
   } catch (err) {
+    console.error("GET /api/auth/session failed:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load session" },
+      { error: "Failed to load session" },
       { status: 500 }
     );
   }
