@@ -8,14 +8,26 @@ import {
 } from "@/lib/merchant-session";
 
 describe("merchant-session helpers", () => {
-  it("signs and verifies merchant session tokens and rejects tampering", () => {
-    const token = signMerchantSessionToken("cm123merchant456");
-    expect(verifyMerchantSessionToken(token)).toBe("cm123merchant456");
+  it("signs and verifies expiring versioned session tokens and rejects tampering or expiry", () => {
+    const nowSec = 1_765_000_000;
+    const token = signMerchantSessionToken("cm123merchant456", 3, 3600, nowSec);
+    expect(verifyMerchantSessionToken(token, nowSec + 100)).toEqual({
+      merchantId: "cm123merchant456",
+      sessionVersion: 3,
+    });
 
-    // Tampered merchantId
-    const [, sig] = token.split(".");
-    expect(verifyMerchantSessionToken(`cm999attacker.${sig}`)).toBeNull();
-    expect(verifyMerchantSessionToken("malformed-token")).toBeNull();
+    // Expired token
+    expect(verifyMerchantSessionToken(token, nowSec + 3601)).toBeNull();
+
+    // Tampered merchantId or version
+    const parts = token.split(".");
+    expect(
+      verifyMerchantSessionToken(`cm999attacker.${parts[1]}.${parts[2]}.${parts[3]}`, nowSec)
+    ).toBeNull();
+    expect(
+      verifyMerchantSessionToken(`${parts[0]}.99.${parts[2]}.${parts[3]}`, nowSec)
+    ).toBeNull();
+    expect(verifyMerchantSessionToken("malformed-token", nowSec)).toBeNull();
   });
 
   it("validates EVM, CKB testnet/mainnet, and Fiber compressed pubkeys", () => {
@@ -27,11 +39,7 @@ describe("merchant-session helpers", () => {
         "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqf9v2v2"
       )
     ).toBe(true);
-    expect(
-      isValidWalletAddress(
-        "02" + "a".repeat(64)
-      )
-    ).toBe(true);
+    expect(isValidWalletAddress("02" + "a".repeat(64))).toBe(true);
     expect(isValidWalletAddress("not-a-wallet")).toBe(false);
   });
 

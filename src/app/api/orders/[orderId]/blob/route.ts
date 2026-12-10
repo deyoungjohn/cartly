@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  extractDownloadTokenFromRequest,
+  verifyBuyerDownloadToken,
+} from "@/lib/crypto/download-token";
 import { db } from "@/lib/db";
+import { getActiveMerchant } from "@/lib/merchant-session";
 import { getEncryptedBlob } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ orderId: string }> }
 ) {
   try {
@@ -29,6 +34,28 @@ export async function GET(
       );
     }
 
+    const suppliedToken = extractDownloadTokenFromRequest(req, order.id);
+    let authorized = verifyBuyerDownloadToken(
+      suppliedToken,
+      order.downloadTokenHash
+    );
+
+    if (!authorized) {
+      try {
+        const { merchant, isDemo } = await getActiveMerchant();
+        authorized = !isDemo && merchant.id === order.merchantId;
+      } catch {
+        authorized = false;
+      }
+    }
+
+    if (!authorized) {
+      return NextResponse.json(
+        { error: "Valid buyer download token is required" },
+        { status: 403 }
+      );
+    }
+
     if (!order.product.encryptedBlobKey) {
       return NextResponse.json(
         { error: "Encrypted blob missing" },
@@ -45,8 +72,10 @@ export async function GET(
       },
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to fetch encrypted blob";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/orders/[orderId]/blob failed:", err);
+    return NextResponse.json(
+      { error: "Failed to fetch encrypted blob" },
+      { status: 500 }
+    );
   }
 }

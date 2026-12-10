@@ -1,14 +1,19 @@
+import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { isValidIdempotencyKey } from "@/lib/checkout/state";
 import {
+  downloadTokenCookieName,
+  generateBuyerDownloadToken,
+} from "@/lib/crypto/download-token";
+import {
   generatePreimageAndHash,
-  parseMasterKey,
   unwrapFekFromStorage,
   wrapFekForOrder,
   wrapPreimageForStorage,
 } from "@/lib/crypto/envelope";
+import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 import {
   createMerchantFiberClient,
   decimalToHexUint,
@@ -145,10 +150,7 @@ export async function POST(
       commitment = product.fileSha256;
     }
 
-    const masterKey = parseMasterKey(
-      process.env.CARTLY_MASTER_KEY ??
-        "0000000000000000000000000000000000000000000000000000000000000000"
-    );
+    const masterKey = getMasterKeyBuffer();
 
     const { preimageHex, paymentHashHex } = generatePreimageAndHash();
     const encryptedPreimage = wrapPreimageForStorage(preimageHex, masterKey);
@@ -185,7 +187,9 @@ export async function POST(
       invoiceString = `fibt1qcartly${paymentHashHex.slice(2, 42)}`;
     }
 
-    const tempOrderId = `ord_${Date.now().toString(36)}_${paymentHashHex.slice(2, 8)}`;
+    const tempOrderId = `ord_${randomBytes(16).toString("hex")}`;
+    const buyerDownload =
+      product.type === "DIGITAL" ? generateBuyerDownloadToken() : null;
     const customRecords = encodeCartlyCustomRecords({
       orderId: tempOrderId,
       productType: product.type,
@@ -210,13 +214,14 @@ export async function POST(
         customRecordsJson: customRecords,
         expiresAt,
         wrappedFek,
+        downloadTokenHash: buyerDownload?.tokenHash ?? null,
         buyerName,
         buyerEmail,
         shippingAddress: shippingAddress ?? undefined,
       },
     });
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         orderId: created.id,
         idempotencyReused: false,
@@ -226,9 +231,26 @@ export async function POST(
         amountDisplay: created.amountDisplay,
         asset: created.asset,
         expiresAt: created.expiresAt.toISOString(),
+        downloadToken: buyerDownload?.token,
       },
       { status: 201 }
     );
+
+    if (buyerDownload) {
+      res.cookies.set(
+        downloadTokenCookieName(created.id),
+        buyerDownload.token,
+        {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: `/api/orders/${created.id}`,
+          maxAge: 60 * 60 * 24 * 7,
+        }
+      );
+    }
+
+    return res;
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to create checkout order";

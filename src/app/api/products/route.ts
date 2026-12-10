@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
   encryptFilePayload,
-  parseMasterKey,
   wrapFekForStorage,
 } from "@/lib/crypto/envelope";
+import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 import {
   getAppBaseUrl,
   getOrCreateDefaultMerchant,
+  requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
 import { createProductSchema } from "@/lib/product-rules";
 import {
@@ -17,6 +18,7 @@ import {
 import { generateBlobKey, putEncryptedBlob } from "@/lib/storage";
 
 export const runtime = "nodejs";
+const MAX_DIGITAL_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 export async function GET() {
   try {
@@ -54,14 +56,14 @@ export async function GET() {
 
     return NextResponse.json({ products: items });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load products";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/products failed:", err);
+    return NextResponse.json({ error: "Failed to load products" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const merchant = await getOrCreateDefaultMerchant();
+    const merchant = await requireAuthenticatedMerchant();
     if (!merchant.walletAddress && merchant.slug !== "nusantara-studio") {
       return NextResponse.json(
         {
@@ -159,10 +161,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (type === "DIGITAL") {
-      const masterKey = parseMasterKey(
-        process.env.CARTLY_MASTER_KEY ??
-          "0000000000000000000000000000000000000000000000000000000000000000"
-      );
+      const masterKey = getMasterKeyBuffer();
 
       let encryptedBlob: Buffer;
       let keyMaterialToWrap: Buffer;
@@ -185,6 +184,12 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
+        if (e2eeEncryptedBlob.size > MAX_DIGITAL_UPLOAD_BYTES + 1024) {
+          return NextResponse.json(
+            { error: "Encrypted file exceeds the 25 MB upload limit" },
+            { status: 413 }
+          );
+        }
         encryptedBlob = Buffer.from(await e2eeEncryptedBlob.arrayBuffer());
         // Minimum valid AES-256-GCM blob: 12-byte IV + 16-byte authTag + >=1 byte ciphertext
         if (encryptedBlob.byteLength <= 28) {
@@ -203,6 +208,12 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
             { status: 400 }
+          );
+        }
+        if (uploadedFile.size > MAX_DIGITAL_UPLOAD_BYTES) {
+          return NextResponse.json(
+            { error: "File exceeds the 25 MB upload limit" },
+            { status: 413 }
           );
         }
         const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
@@ -340,6 +351,12 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+      return NextResponse.json(
+        { error: "Sign in to your merchant workspace to create products." },
+        { status: 401 }
+      );
+    }
     const message = err instanceof Error ? err.message : "Failed to create product";
     return NextResponse.json({ error: message }, { status: 400 });
   }

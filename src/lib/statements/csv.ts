@@ -60,7 +60,10 @@ export function formatAssetUnits(value: string | bigint, asset: StatementAsset):
 }
 
 export function csvEscape(value: string): string {
-  return /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  const neutralized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(neutralized)
+    ? `"${neutralized.replaceAll('"', '""')}"`
+    : neutralized;
 }
 
 export function renderSalesCsv(rows: readonly StatementSaleCsvRow[]): string {

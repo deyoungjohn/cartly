@@ -11,6 +11,7 @@ import {
 import {
   getOrCreateDefaultMerchant,
   isValidWalletAddress,
+  requireAuthenticatedMerchant,
   normalizeWalletAddress,
 } from "@/lib/merchant-session";
 
@@ -113,14 +114,14 @@ export async function GET() {
       })),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load settings";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/settings failed:", err);
+    return NextResponse.json({ error: "Failed to load settings" }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    const merchant = await getOrCreateDefaultMerchant();
+    const merchant = await requireAuthenticatedMerchant();
     const body = await req.json();
     const parsed = updateSettingsSchema.safeParse(body);
     if (!parsed.success) {
@@ -233,7 +234,13 @@ export async function PATCH(req: NextRequest) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to save settings";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+      return NextResponse.json(
+        { error: "Sign in to your merchant workspace to update settings." },
+        { status: 401 }
+      );
+    }
+    console.error("PATCH /api/settings failed:", err);
+    return NextResponse.json({ error: "Failed to save settings" }, { status: 500 });
   }
 }

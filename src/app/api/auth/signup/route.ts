@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { sendMerchantWelcomeEmail } from "@/lib/email";
 import {
   SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
 import { slugifyProductName } from "@/lib/slug";
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
       toEmail: merchant.email,
     });
 
-    const token = signMerchantSessionToken(merchant.id);
+    const token = signMerchantSessionToken(merchant.id, merchant.sessionVersion);
     const res = NextResponse.json(
       {
         authenticated: true,
@@ -84,13 +85,13 @@ export async function POST(request: Request) {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_TTL_SECONDS,
     });
 
     return res;
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Sign up failed" },
+      { error: "Sign up failed" },
       { status: 500 }
     );
   }

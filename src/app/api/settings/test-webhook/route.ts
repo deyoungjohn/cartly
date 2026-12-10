@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getAppBaseUrl, getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { getAppBaseUrl, requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import { assertSafeWebhookUrl, signWebhookPayload } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
 
 export async function POST() {
   try {
-    const merchant = await getOrCreateDefaultMerchant();
+    const merchant = await requireAuthenticatedMerchant();
     if (!merchant.webhookUrl) {
       return NextResponse.json(
         { error: "Save a Webhook URL first before sending a test event" },
@@ -61,7 +61,13 @@ export async function POST() {
       statusCode: res.status,
       signatureHeader: header,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+      return NextResponse.json(
+        { error: "Sign in to your merchant workspace to test webhooks." },
+        { status: 401 }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to deliver test webhook to target URL" },
       { status: 502 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
@@ -19,7 +19,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const merchant = await getOrCreateDefaultMerchant();
+    const merchant = await requireAuthenticatedMerchant();
     const existing = await db.product.findFirst({
       where: { id, merchantId: merchant.id },
     });
@@ -61,7 +61,13 @@ export async function PATCH(
 
     return NextResponse.json({ product: updated });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update product";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+      return NextResponse.json(
+        { error: "Sign in to your merchant workspace to update products." },
+        { status: 401 }
+      );
+    }
+    console.error("PATCH /api/products/[id] failed:", err);
+    return NextResponse.json({ error: "Failed to update product" }, { status: 500 });
   }
 }
