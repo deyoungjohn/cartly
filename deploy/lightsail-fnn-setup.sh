@@ -366,9 +366,7 @@ for i, line in enumerate(lines):
         break
 if not updated:
     lines.append(f"FIBER_RUSD_UDT_TYPE_SCRIPT_JSON='{udt_json}'")
-open(env_path, "w", encoding="utf-8").write("
-".join(lines) + "
-")
+open(env_path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 PYEOF
     echo "Updated FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in ${APP_DIR}/.env. Restarting web container..."
     (cd "$APP_DIR" && sudo docker compose --env-file .env -f deploy/docker-compose.vps.yml up -d web)
@@ -397,33 +395,21 @@ if args.lower() in txt.lower():
     print(f"  {cfg_path}: xUDT {args[:14]}... already in udt_whitelist")
     sys.exit(0)
 
-entry = (
-    f"    - name: {udt_name}
-"
-    f"      script:
-"
-    f"        code_hash: {code_hash}
-"
-    f"        hash_type: {hash_type}
-"
-    f"        args: {args}
-"
-    f"      cell_deps:
-"
-    f"        - type_id:
-"
-    f"            code_hash: {dep_ch}
-"
-    f"            hash_type: {dep_ht}
-"
-    f"            args: {dep_args}
-"
-    f"      auto_accept_amount: 0
-"
-)
+entry = "\n".join([
+    f"    - name: {udt_name}",
+    "      script:",
+    f"        code_hash: {code_hash}",
+    f"        hash_type: {hash_type}",
+    f"        args: {args}",
+    "      cell_deps:",
+    "        - type_id:",
+    f"            code_hash: {dep_ch}",
+    f"            hash_type: {dep_ht}",
+    f"            args: {dep_args}",
+    "      auto_accept_amount: 0",
+]) + "\n"
 
-marker = "  udt_whitelist:
-"
+marker = "  udt_whitelist:\n"
 if marker in txt:
     txt = txt.replace(marker, marker + entry, 1)
 else:
