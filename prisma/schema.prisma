@@ -31,14 +31,27 @@ enum FulfillmentStatus {
   SHIPPED
 }
 
+enum PayoutStatus {
+  WAITING
+  COMPLETED
+  FAILED
+}
+
+enum PayoutKind {
+  PAYOUT
+  REFUND
+  CHANNEL_CLOSE
+}
+
 model Merchant {
-  id              String   @id @default(cuid())
-  name            String
-  email           String   @unique
-  passwordHash    String
-  slug            String   @unique
-  walletAddress   String?  @unique
-  fiberNodePubkey String?
+  id                 String    @id @default(cuid())
+  name               String
+  email              String    @unique
+  passwordHash       String
+  slug               String    @unique
+  walletAddress      String?   @unique
+  fiberNodePubkey    String?
+  customFnnRpcUrl    String?
   webhookUrl         String?
   webhookSecret      String
   notifyOnSale       Boolean   @default(true)
@@ -53,6 +66,7 @@ model Merchant {
   products  Product[]
   orders    Order[]
   emailLogs EmailLog[]
+  payouts   Payout[]
 }
 
 model Product {
@@ -80,7 +94,7 @@ model Product {
   fileMimeType        String?
   fileSha256          String?
 
-  // Inventory management (applies to both DIGITAL and PHYSICAL products)
+  // Inventory management (PHYSICAL products)
   stockCount    Int?
   showInventory Boolean @default(true)
 
@@ -135,6 +149,27 @@ model Order {
 
   @@index([merchantId, createdAt])
   @@index([status, expiresAt])
+}
+
+model Payout {
+  id            String       @id @default(cuid())
+  merchantId    String
+  merchant      Merchant     @relation(fields: [merchantId], references: [id])
+  recipient     String
+  asset         AssetType    @default(CKB)
+  amount        String
+  amountDisplay String
+  kind          PayoutKind   @default(PAYOUT)
+  status        PayoutStatus @default(WAITING)
+  paymentHash   String?
+  feeDisplay    String?
+  errorMessage  String?
+  executedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([merchantId, createdAt])
+  @@index([merchantId, status])
 }
 
 model WebhookDelivery {

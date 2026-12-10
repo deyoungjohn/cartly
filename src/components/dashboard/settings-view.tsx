@@ -56,6 +56,7 @@ export function SettingsView() {
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
   const [walletAddress, setWalletAddress] = useState("");
+  const [customFnnRpcUrl, setCustomFnnRpcUrl] = useState("");
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [emailFrom, setEmailFrom] = useState(
     "Cartly <receipts@cartly.incepture.dev>"
@@ -84,6 +85,7 @@ export function SettingsView() {
             setWebNotifyStock(s.merchant.webNotifyStock !== false);
             setWebNotifyAccount(s.merchant.webNotifyAccount !== false);
             setWalletAddress(s.merchant.walletAddress ?? "");
+            setCustomFnnRpcUrl(s.merchant.customFnnRpcUrl ?? "");
           }
           setEmailLogs(s.emailLogs ?? []);
           if (s.emailProvider) {
@@ -105,6 +107,7 @@ export function SettingsView() {
   }, []);
 
   const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+  const usingCustomFnn = customFnnRpcUrl.trim().startsWith("https://");
 
   const handleSaveWebPrefs = async () => {
     setSavingPrefs(true);
@@ -148,6 +151,7 @@ export function SettingsView() {
           email: email.trim(),
           notifyOnSale: hasValidEmail ? notifyOnSale : false,
           walletAddress: walletAddress.trim(),
+          customFnnRpcUrl: customFnnRpcUrl.trim(),
         }),
       });
       const data = await res.json();
@@ -176,11 +180,38 @@ export function SettingsView() {
             title="Fiber settlement status"
             description="Live connection status for instant off-chain CKB and RUSD checkout settlement."
             aside={
-              <Chip tone="teal">
-                {formatFiberNetworkLabel(health?.currency)}
-              </Chip>
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone={usingCustomFnn ? "success" : "teal"}>
+                  {usingCustomFnn ? "Self-Hosted FNN" : "Hosted Testnet Relay"}
+                </Chip>
+                <Chip tone="teal">
+                  {formatFiberNetworkLabel(health?.currency)}
+                </Chip>
+              </div>
             }
           />
+
+          <div className="mt-4 rounded-[12px] border border-line bg-surface-2/40 px-4 py-3 text-[12.5px] leading-relaxed text-muted">
+            {usingCustomFnn ? (
+              <span>
+                <strong className="font-semibold text-fg">
+                  Non-custodial BYO-FNN mode active:
+                </strong>{" "}
+                Outbound Fiber payouts route directly through your configured HTTPS
+                Fiber Node RPC endpoint. Cartly never holds your node keys.
+              </span>
+            ) : (
+              <span>
+                <strong className="font-semibold text-fg">
+                  Hosted Pudge testnet relay active:
+                </strong>{" "}
+                By default, checkout invoices and Fiber payouts use Cartly&apos;s
+                shared Pudge testnet Fiber node for zero-setup testing. For
+                self-custodial production settlement, configure your own HTTPS
+                Fiber Node RPC URL below.
+              </span>
+            )}
+          </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {[
@@ -281,6 +312,22 @@ export function SettingsView() {
               onChange={(e) => setWalletAddress(e.target.value)}
               className="font-mono text-[13px]"
             />
+
+            <div>
+              <FloatingLabelInput
+                id="settings-custom-fnn-rpc"
+                label="Bring-Your-Own Fiber Node RPC URL (optional, https://...)"
+                type="url"
+                value={customFnnRpcUrl}
+                onChange={(e) => setCustomFnnRpcUrl(e.target.value)}
+                className="font-mono text-[13px]"
+              />
+              <p className="mt-1.5 text-[12px] text-muted">
+                Leave blank to use Cartly&apos;s hosted Pudge testnet relay.
+                Provide your own public HTTPS Fiber Network Node (FNN) RPC
+                endpoint to execute payouts directly from your own channels.
+              </p>
+            </div>
 
             <div
               className={`flex items-center justify-between gap-3 rounded-control border border-line bg-surface-2/40 px-4 py-3 ${
