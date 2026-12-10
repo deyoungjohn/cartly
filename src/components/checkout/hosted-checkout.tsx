@@ -136,7 +136,11 @@ export function HostedCheckout({
 
   // Trigger browser AES-256-GCM unlock once DIGITAL payment settles
   const runDigitalUnlock = useCallback(
-    async (unlock: DigitalUnlockPayload, sessionLinkKey?: string | null) => {
+    async (
+      unlock: DigitalUnlockPayload,
+      sessionLinkKey?: string | null,
+      downloadTokenOverride?: string | null
+    ) => {
       if (unlockStarted.current) return;
       unlockStarted.current = true;
       setUnlockStep("revealing");
@@ -159,8 +163,10 @@ export function HostedCheckout({
         setUnlockStep("decrypting");
 
         const blobHeaders: Record<string, string> = {};
-        if (session?.downloadToken) {
-          blobHeaders["x-download-token"] = session.downloadToken;
+        const effectiveDownloadToken =
+          downloadTokenOverride ?? session?.downloadToken;
+        if (effectiveDownloadToken) {
+          blobHeaders["x-download-token"] = effectiveDownloadToken;
         }
         const blobRes = await fetch(unlock.blobUrl, { headers: blobHeaders });
         if (!blobRes.ok) {
@@ -195,6 +201,7 @@ export function HostedCheckout({
             ? err.message
             : "Failed to decrypt digital deliverable"
         );
+        setStage("paid");
       }
     },
     [product.e2eeClientEncrypted]
@@ -299,13 +306,19 @@ export function HostedCheckout({
             );
           }
 
-          if (product.type === "DIGITAL" && data.digitalUnlock) {
+          if (
+            product.type === "DIGITAL" &&
+            data.digitalUnlock &&
+            !unlockStarted.current &&
+            !decryptedUrl
+          ) {
             setStage("unlocking");
             void runDigitalUnlock(
               data.digitalUnlock as DigitalUnlockPayload,
-              activeSession.e2eeLinkKey
+              activeSession.e2eeLinkKey,
+              activeSession.downloadToken
             );
-          } else {
+          } else if (!unlockStarted.current || decryptedUrl) {
             setStage("paid");
           }
           return;
@@ -324,7 +337,7 @@ export function HostedCheckout({
         // transient network error; retry on next poll tick
       }
     },
-    [embedded, persistSession, product.type, runDigitalUnlock]
+    [decryptedUrl, embedded, persistSession, product.type, runDigitalUnlock]
   );
 
   // Restore saved browser checkout session + extract #k= E2EE key fragment on mount
@@ -372,6 +385,7 @@ export function HostedCheckout({
     if (
       !session ||
       stage === "shipping" ||
+      stage === "unlocking" ||
       stage === "paid" ||
       stage === "expired" ||
       stage === "failed"
@@ -387,7 +401,13 @@ export function HostedCheckout({
 
   // Live 1-second countdown timer
   useEffect(() => {
-    if (!session || stage === "paid" || stage === "expired" || stage === "failed") {
+    if (
+      !session ||
+      stage === "unlocking" ||
+      stage === "paid" ||
+      stage === "expired" ||
+      stage === "failed"
+    ) {
       return;
     }
     const timer = setInterval(() => setNowMs(Date.now()), 1000);

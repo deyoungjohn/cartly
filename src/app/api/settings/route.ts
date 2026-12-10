@@ -9,7 +9,7 @@ import {
   sendNotificationEmailConfirmed,
 } from "@/lib/email";
 import {
-  getOrCreateDefaultMerchant,
+  getActiveMerchant,
   isValidWalletAddress,
   requireAuthenticatedMerchant,
   normalizeWalletAddress,
@@ -57,26 +57,30 @@ function isPlaceholderEmail(email: string): boolean {
 
 export async function GET() {
   try {
-    const merchant = await getOrCreateDefaultMerchant();
-    const [recentDeliveries, recentEmails] = await Promise.all([
-      db.webhookDelivery.findMany({
-        where: { order: { merchantId: merchant.id } },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      }),
-      db.emailLog.findMany({
-        where: { merchantId: merchant.id },
-        orderBy: { createdAt: "desc" },
-        take: 15,
-      }),
-    ]);
+    const { merchant, isDemo } = await getActiveMerchant();
+    const [recentDeliveries, recentEmails] = isDemo
+      ? [[], []]
+      : await Promise.all([
+          db.webhookDelivery.findMany({
+            where: { order: { merchantId: merchant.id } },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+          }),
+          db.emailLog.findMany({
+            where: { merchantId: merchant.id },
+            orderBy: { createdAt: "desc" },
+            take: 15,
+          }),
+        ]);
 
     return NextResponse.json({
+      isDemo,
       merchant: {
         id: merchant.id,
         name: merchant.name,
-        email: isPlaceholderEmail(merchant.email) ? "" : merchant.email,
-        hasRealEmail: !isPlaceholderEmail(merchant.email),
+        email:
+          isDemo || isPlaceholderEmail(merchant.email) ? "" : merchant.email,
+        hasRealEmail: !isDemo && !isPlaceholderEmail(merchant.email),
         notifyOnSale: merchant.notifyOnSale,
         webNotifySales: merchant.webNotifySales,
         webNotifyShipments: merchant.webNotifyShipments,
@@ -85,8 +89,8 @@ export async function GET() {
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
-        webhookUrl: merchant.webhookUrl,
-        webhookSecret: merchant.webhookSecret,
+        webhookUrl: isDemo ? null : merchant.webhookUrl,
+        webhookSecret: isDemo ? null : merchant.webhookSecret,
       },
       emailProvider: {
         configured: isEmailProviderConfigured(),

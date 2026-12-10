@@ -14,7 +14,7 @@ import {
   type Period,
 } from "@/components/ui/primitives";
 import {
-  formatUsd,
+  formatAssetTotals,
   sharePercent,
   type OverviewSnapshot,
 } from "@/lib/dashboard/mock-data";
@@ -38,6 +38,26 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
       color: "var(--chart-muted)",
     },
   ];
+
+  const radius = 70;
+  const circumference = 2 * Math.PI * radius;
+  let cumulativeFraction = 0;
+  const donutSegments =
+    stats.checkouts > 0
+      ? slices
+          .filter((s) => s.value > 0)
+          .map((slice) => {
+            const fraction = slice.value / stats.checkouts;
+            const dashLength = fraction * circumference;
+            const dashOffset = -cumulativeFraction * circumference;
+            cumulativeFraction += fraction;
+            return {
+              ...slice,
+              dashArray: `${dashLength} ${circumference - dashLength}`,
+              dashOffset,
+            };
+          })
+      : [];
 
   return (
     <>
@@ -71,11 +91,24 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
                   <circle
                     cx="90"
                     cy="90"
-                    r="70"
+                    r={radius}
                     fill="none"
                     stroke="var(--surface-2)"
                     strokeWidth="22"
                   />
+                  {donutSegments.map((seg) => (
+                    <circle
+                      key={seg.name}
+                      cx="90"
+                      cy="90"
+                      r={radius}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="22"
+                      strokeDasharray={seg.dashArray}
+                      strokeDashoffset={seg.dashOffset}
+                    />
+                  ))}
                 </svg>
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-7 text-center">
                   <span className="text-[12px] leading-snug text-muted">
@@ -127,15 +160,15 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
               icon="trendUp"
               tint="teal"
               label={`Paid revenue · ${span}`}
-              value={formatUsd(stats.revenueUsd)}
-              chip={<Chip tone="muted">steady</Chip>}
+              value={formatAssetTotals(stats.revenueByAsset)}
+              chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />
             <KpiCard
               icon="check"
               tint="success"
               label={`Paid · ${span}`}
               value={stats.checkoutsPaid}
-              chip={<Chip tone="muted">steady</Chip>}
+              chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />
             <KpiCard
               icon="payouts"

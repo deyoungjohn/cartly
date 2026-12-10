@@ -1,5 +1,19 @@
 import type { Period } from "@/components/ui/primitives";
 
+export interface AssetTotals {
+  CKB: number;
+  RUSD: number;
+}
+
+export interface PeriodSeriesPoint {
+  label: string;
+  revenueUsd: number;
+  ckb: number;
+  rusd: number;
+  created: number;
+  paid: number;
+}
+
 export interface PeriodStats {
   checkouts: number;
   finished: number;
@@ -8,9 +22,10 @@ export interface PeriodStats {
   refunds: number;
   expiredOrFailed: number;
   revenueUsd: number;
+  revenueByAsset: AssetTotals;
   previousRevenueUsd: number;
   previousCheckoutsPaid: number;
-  series: { label: string; revenueUsd: number; created: number; paid: number }[];
+  series: PeriodSeriesPoint[];
 }
 
 export interface HeatmapDay {
@@ -25,8 +40,10 @@ export interface HeatmapData {
 }
 
 export interface AssetRevenueRow {
-  asset: string;
+  asset: "CKB" | "RUSD";
   rail: string;
+  amount: number;
+  amountDisplay: string;
   revenueUsd: number;
   payments: number;
 }
@@ -62,6 +79,7 @@ export interface OverviewSnapshot {
   heatmap: HeatmapData;
   kpis: {
     revenueUsd: number;
+    revenueByAsset: AssetTotals;
     paidPayments: number;
     digitalUnlocks: number;
     pendingShipments: number;
@@ -82,40 +100,97 @@ export interface PayoutsSnapshot {
   rows: PayoutRow[];
 }
 
-const DEFAULT_DATES = ["Nov 6", "Nov 11", "Nov 17", "Nov 23", "Nov 29", "Dec 5"];
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
-function buildEmptyHeatmap(): HeatmapData {
+export function formatShortUtcDate(date: Date): string {
+  return `${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+}
+
+export function buildDynamicDateLabels(
+  period: Period,
+  nowDate = new Date()
+): string[] {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const endUtc = Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate()
+  );
+
+  if (period === "7d") {
+    return Array.from({ length: 7 }, (_, i) =>
+      formatShortUtcDate(new Date(endUtc - (6 - i) * dayMs))
+    );
+  }
+  if (period === "30d") {
+    return Array.from({ length: 6 }, (_, i) =>
+      formatShortUtcDate(new Date(endUtc - (5 - i) * 5 * dayMs))
+    );
+  }
+  // 12m -> 6 bi-monthly labels ending on current month
+  return Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(
+      Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() - (5 - i) * 2, 1)
+    );
+    return SHORT_MONTHS[d.getUTCMonth()];
+  });
+}
+
+export function buildEmptyHeatmap(nowDate = new Date()): HeatmapData {
   const weeksCount = 52;
-  const weeks: HeatmapDay[][] = [];
+  const dayMs = 24 * 60 * 60 * 1000;
+  const endUtc = Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate()
+  );
+  const endDow = new Date(endUtc).getUTCDay(); // 0=Sun..6=Sat
+  const startUtc = endUtc - ((weeksCount - 1) * 7 + endDow) * dayMs;
+
+  const weeks: (HeatmapDay | null)[][] = [];
+  const months: { column: number; label: string }[] = [];
+  let lastMonth = -1;
+
   for (let w = 0; w < weeksCount; w++) {
-    const col: HeatmapDay[] = [];
+    const col: (HeatmapDay | null)[] = [];
+    const colStart = new Date(startUtc + w * 7 * dayMs);
+    const colMonth = colStart.getUTCMonth();
+    if (colMonth !== lastMonth) {
+      months.push({ column: w, label: SHORT_MONTHS[colMonth] });
+      lastMonth = colMonth;
+    }
+
     for (let d = 0; d < 7; d++) {
-      col.push({ level: 0, title: "0 paid payments" });
+      const cellMs = startUtc + (w * 7 + d) * dayMs;
+      if (cellMs > endUtc) {
+        col.push(null);
+      } else {
+        col.push({
+          level: 0,
+          title: `${formatShortUtcDate(new Date(cellMs))}: 0 paid sales`,
+        });
+      }
     }
     weeks.push(col);
   }
-  const monthNames = [
-    "Dec",
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-  ];
-  const months = monthNames.map((label, i) => ({
-    column: Math.min(weeksCount - 2, Math.round((i * weeksCount) / 12)),
-    label,
-  }));
+
   return { total: 0, weeks, months };
 }
 
-function emptyPeriod(): PeriodStats {
+function emptyPeriod(period: Period, nowDate = new Date()): PeriodStats {
   return {
     checkouts: 0,
     finished: 0,
@@ -124,27 +199,33 @@ function emptyPeriod(): PeriodStats {
     refunds: 0,
     expiredOrFailed: 0,
     revenueUsd: 0,
+    revenueByAsset: { CKB: 0, RUSD: 0 },
     previousRevenueUsd: 0,
     previousCheckoutsPaid: 0,
-    series: DEFAULT_DATES.map((label) => ({
+    series: buildDynamicDateLabels(period, nowDate).map((label) => ({
       label,
       revenueUsd: 0,
+      ckb: 0,
+      rusd: 0,
       created: 0,
       paid: 0,
     })),
   };
 }
 
-export function getInitialOverviewSnapshot(): OverviewSnapshot {
+export function getInitialOverviewSnapshot(
+  nowDate = new Date()
+): OverviewSnapshot {
   return {
     periods: {
-      "7d": emptyPeriod(),
-      "30d": emptyPeriod(),
-      "12m": emptyPeriod(),
+      "7d": emptyPeriod("7d", nowDate),
+      "30d": emptyPeriod("30d", nowDate),
+      "12m": emptyPeriod("12m", nowDate),
     },
-    heatmap: buildEmptyHeatmap(),
+    heatmap: buildEmptyHeatmap(nowDate),
     kpis: {
       revenueUsd: 0,
+      revenueByAsset: { CKB: 0, RUSD: 0 },
       paidPayments: 0,
       digitalUnlocks: 0,
       pendingShipments: 0,
@@ -154,19 +235,56 @@ export function getInitialOverviewSnapshot(): OverviewSnapshot {
   };
 }
 
-export function getInitialPayoutsSnapshot(): PayoutsSnapshot {
+export function getInitialPayoutsSnapshot(
+  nowDate = new Date()
+): PayoutsSnapshot {
   return {
     pending: 0,
     completed: 0,
     failed: 0,
     sentTotalUsd: 0,
     periods: {
-      "7d": { totalUsd: 0, count: 0, labels: DEFAULT_DATES },
-      "30d": { totalUsd: 0, count: 0, labels: DEFAULT_DATES },
-      "12m": { totalUsd: 0, count: 0, labels: DEFAULT_DATES },
+      "7d": {
+        totalUsd: 0,
+        count: 0,
+        labels: buildDynamicDateLabels("7d", nowDate),
+      },
+      "30d": {
+        totalUsd: 0,
+        count: 0,
+        labels: buildDynamicDateLabels("30d", nowDate),
+      },
+      "12m": {
+        totalUsd: 0,
+        count: 0,
+        labels: buildDynamicDateLabels("12m", nowDate),
+      },
     },
     rows: [],
   };
+}
+
+export function formatAssetNumber(amount: number): string {
+  const isWhole = Math.abs(amount - Math.round(amount)) < 1e-6;
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+/**
+ * Formats multi-asset Fiber revenue honestly using native asset tickers
+ * (never prefixing CKB totals with a USD `$` sign).
+ */
+export function formatAssetTotals(totals: AssetTotals): string {
+  const parts: string[] = [];
+  if (totals.RUSD > 0) {
+    parts.push(`${formatAssetNumber(totals.RUSD)} RUSD`);
+  }
+  if (totals.CKB > 0) {
+    parts.push(`${formatAssetNumber(totals.CKB)} CKB`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "0 CKB";
 }
 
 export function formatUsd(amount: number): string {

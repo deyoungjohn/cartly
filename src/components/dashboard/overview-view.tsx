@@ -15,7 +15,8 @@ import {
   type Period,
 } from "@/components/ui/primitives";
 import {
-  formatUsd,
+  formatAssetNumber,
+  formatAssetTotals,
   sharePercent,
   type HeatmapData,
   type OverviewSnapshot,
@@ -50,7 +51,9 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
         <div>
           <p className="text-[15px] font-semibold text-fg">Daily rhythm</p>
           <p className="text-[13px] text-muted">
-            Completed sales across the last year
+            {heatmap.total > 0
+              ? `${heatmap.total} completed ${heatmap.total === 1 ? "sale" : "sales"} across the last year`
+              : "Completed sales across the last year"}
           </p>
         </div>
         <div
@@ -118,7 +121,7 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
         >
           {heatmap.months.map((month) => (
             <span
-              key={month.label}
+              key={`${month.column}-${month.label}`}
               className="absolute top-0"
               style={{ left: `${((month.column * pitch) / width) * 100}%` }}
             >
@@ -155,6 +158,44 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
     { label: "Returned", value: healthStats.refunds },
     { label: "Expired or failed", value: healthStats.expiredOrFailed },
   ];
+
+  // Dynamic Y-axis scaling for Paid revenue chart (never hardcodes USD "$" for CKB)
+  const revenueValues = revenueStats.series.map((pt) => pt.ckb + pt.rusd);
+  const maxRevenue = Math.max(...revenueValues, 0);
+  const revenueAxisMax = maxRevenue > 0 ? Math.ceil(maxRevenue) : 1;
+  const primaryRevenueAsset =
+    revenueStats.revenueByAsset.RUSD > 0 && revenueStats.revenueByAsset.CKB === 0
+      ? "RUSD"
+      : revenueStats.revenueByAsset.CKB > 0 && revenueStats.revenueByAsset.RUSD === 0
+        ? "CKB"
+        : null;
+  const revenueTicks = [1, 0.75, 0.5, 0.25, 0].map((frac) => {
+    const val = revenueAxisMax * frac;
+    const formatted = formatAssetNumber(val);
+    return primaryRevenueAsset && val > 0
+      ? `${formatted} ${primaryRevenueAsset}`
+      : formatted;
+  });
+
+  // Dynamic Y-axis scaling for Checkouts vs paid chart
+  const maxCheckoutCount = Math.max(
+    ...checkoutStats.series.map((pt) => Math.max(pt.created, pt.paid)),
+    0
+  );
+  const checkoutAxisMax = Math.max(1, maxCheckoutCount);
+  const checkoutTicks =
+    checkoutAxisMax <= 1
+      ? ["1", "0"]
+      : [
+          String(checkoutAxisMax),
+          String(Math.ceil(checkoutAxisMax / 2)),
+          "0",
+        ];
+
+  const totalAssetPayments = snapshot.assets.reduce(
+    (sum, row) => sum + row.payments,
+    0
+  );
 
   return (
     <>
@@ -250,11 +291,13 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[13px] font-medium text-muted">Paid revenue</p>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                   <span className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
-                    {formatUsd(revenueStats.revenueUsd)}
+                    {formatAssetTotals(revenueStats.revenueByAsset)}
                   </span>
-                  <Chip tone="muted">steady</Chip>
+                  <Chip tone={revenueStats.checkoutsPaid > 0 ? "success" : "muted"}>
+                    {revenueStats.checkoutsPaid > 0 ? "live" : "steady"}
+                  </Chip>
                 </div>
               </div>
               <PeriodTabs
@@ -265,31 +308,62 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             </div>
 
             <div className="relative flex flex-1 flex-col justify-between pt-4">
-              <div className="relative flex flex-1 flex-col justify-between min-h-[210px]">
-                {["$1", "$0.75", "$0.5", "$0.25", "$0"].map((tick, idx) => (
+              <div className="relative flex min-h-[210px] flex-1 flex-col justify-between">
+                {revenueTicks.map((tick, idx) => (
                   <div
-                    key={tick}
+                    key={`${idx}-${tick}`}
                     className="flex items-center gap-3 text-[11px] tabular-nums text-muted"
                   >
-                    <span className="w-8 text-right">{tick}</span>
+                    <span className="w-14 shrink-0 text-right">{tick}</span>
                     <div
                       className={`h-px flex-1 ${
-                        idx === 4
+                        idx === revenueTicks.length - 1
                           ? "h-[2px] bg-crypto-accent"
                           : "border-t border-dashed border-line"
                       }`}
                     />
                   </div>
                 ))}
-                {revenueStats.revenueUsd === 0 ? (
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center pl-10">
+
+                {maxRevenue > 0 ? (
+                  <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-end justify-between gap-2 px-1">
+                    {revenueStats.series.map((pt) => {
+                      const val = pt.ckb + pt.rusd;
+                      const heightPct =
+                        val > 0
+                          ? Math.max(8, Math.round((val / revenueAxisMax) * 100))
+                          : 0;
+                      const tooltip = [
+                        pt.rusd > 0 ? `${formatAssetNumber(pt.rusd)} RUSD` : null,
+                        pt.ckb > 0 ? `${formatAssetNumber(pt.ckb)} CKB` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <div
+                          key={pt.label}
+                          className="flex h-full flex-1 flex-col items-center justify-end"
+                        >
+                          {val > 0 ? (
+                            <div
+                              title={`${pt.label}: ${tooltip}`}
+                              className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-crypto-accent/85 transition-all hover:bg-crypto-accent"
+                              style={{ height: `${heightPct}%` }}
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center pl-14">
                     <span className="rounded bg-surface px-2.5 py-0.5 text-[13px] text-muted">
                       Revenue appears here after your first sale.
                     </span>
                   </div>
-                ) : null}
+                )}
               </div>
-              <div className="mt-2.5 flex justify-between pl-11 text-[11px] text-muted">
+              <div className="mt-2.5 flex justify-between pl-[68px] text-[11px] text-muted">
                 {revenueStats.series.map((pt) => (
                   <span key={pt.label}>{pt.label}</span>
                 ))}
@@ -304,15 +378,23 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             icon="trendUp"
             tint="teal"
             label="Revenue · 7 days"
-            value={formatUsd(snapshot.kpis.revenueUsd)}
-            chip={<Chip tone="muted">steady</Chip>}
+            value={formatAssetTotals(snapshot.kpis.revenueByAsset)}
+            chip={
+              <Chip tone={snapshot.kpis.paidPayments > 0 ? "success" : "muted"}>
+                {snapshot.kpis.paidPayments > 0 ? "live" : "steady"}
+              </Chip>
+            }
           />
           <KpiCard
             icon="payments"
             tint="accent"
             label="Sales"
             value={snapshot.kpis.paidPayments}
-            chip={<Chip tone="muted">steady</Chip>}
+            chip={
+              <Chip tone={snapshot.kpis.paidPayments > 0 ? "success" : "muted"}>
+                {snapshot.kpis.paidPayments > 0 ? "live" : "steady"}
+              </Chip>
+            }
           />
           <KpiCard
             icon="digital"
@@ -355,28 +437,47 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
               </div>
             </div>
 
-            <div className="flex min-h-[160px] flex-1 items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/30 px-4 text-center text-[13px] text-muted">
-              No sales in the last 30 days.
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-[13px] font-medium text-muted opacity-60"
-              >
-                <Icon name="arrowLeft" className="size-3.5" />
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-[13px] font-medium text-muted opacity-60"
-              >
-                Next
-                <Icon name="arrowRight" className="size-3.5" />
-              </button>
-            </div>
+            {snapshot.assets.length > 0 ? (
+              <ul className="flex flex-1 flex-col gap-3">
+                {snapshot.assets.map((row) => {
+                  const pct = sharePercent(row.payments, totalAssetPayments);
+                  return (
+                    <li
+                      key={row.asset}
+                      className="rounded-[14px] border border-line bg-surface-2/35 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[13px] font-semibold text-fg">
+                            {row.asset}
+                          </p>
+                          <p className="text-[11.5px] text-muted">{row.rail}</p>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="text-[13.5px] font-semibold text-fg">
+                            {row.amountDisplay}
+                          </p>
+                          <p className="text-[11.5px] text-muted">
+                            {row.payments}{" "}
+                            {row.payments === 1 ? "sale" : "sales"} · {pct}%
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                        <div
+                          className="h-full rounded-full bg-crypto-accent"
+                          style={{ width: `${Math.max(6, pct)}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="flex min-h-[160px] flex-1 items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/30 px-4 text-center text-[13px] text-muted">
+                No sales in the last 30 days.
+              </div>
+            )}
           </Card>
 
           <Card className="flex min-w-0 flex-col gap-5 p-5 sm:p-6">
@@ -393,7 +494,11 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                     <span className="font-heading text-2xl font-semibold tracking-tight tabular-nums text-fg">
                       {checkoutStats.checkoutsPaid} paid
                     </span>
-                    <Chip tone="muted">steady</Chip>
+                    <Chip
+                      tone={checkoutStats.checkoutsPaid > 0 ? "success" : "muted"}
+                    >
+                      {checkoutStats.checkoutsPaid > 0 ? "live" : "steady"}
+                    </Chip>
                   </div>
                 </div>
               </div>
@@ -406,24 +511,65 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
 
             <div className="relative flex flex-1 flex-col justify-between pt-2">
               <div className="relative flex min-h-[170px] flex-1 flex-col justify-between">
-                {["1", "0"].map((tick) => (
+                {checkoutTicks.map((tick, idx) => (
                   <div
-                    key={tick}
+                    key={`${idx}-${tick}`}
                     className="flex items-center gap-3 text-[11px] tabular-nums text-muted"
                   >
-                    <span className="w-4 text-right">{tick}</span>
+                    <span className="w-5 shrink-0 text-right">{tick}</span>
                     <div className="h-px flex-1 border-t border-dashed border-line" />
                   </div>
                 ))}
-                {checkoutStats.checkouts === 0 ? (
+
+                {maxCheckoutCount > 0 ? (
+                  <div className="pointer-events-none absolute inset-y-2 left-8 right-0 flex items-end justify-between gap-2 px-1">
+                    {checkoutStats.series.map((pt) => {
+                      const createdPct =
+                        pt.created > 0
+                          ? Math.max(
+                              8,
+                              Math.round((pt.created / checkoutAxisMax) * 100)
+                            )
+                          : 0;
+                      const paidPct =
+                        pt.paid > 0
+                          ? Math.max(
+                              8,
+                              Math.round((pt.paid / checkoutAxisMax) * 100)
+                            )
+                          : 0;
+                      return (
+                        <div
+                          key={pt.label}
+                          className="flex h-full flex-1 items-end justify-center gap-1"
+                        >
+                          {pt.created > 0 ? (
+                            <div
+                              title={`${pt.label}: ${pt.created} created`}
+                              className="pointer-events-auto w-3 rounded-t-[4px] bg-line transition-all"
+                              style={{ height: `${createdPct}%` }}
+                            />
+                          ) : null}
+                          {pt.paid > 0 ? (
+                            <div
+                              title={`${pt.label}: ${pt.paid} paid`}
+                              className="pointer-events-auto w-3 rounded-t-[4px] bg-crypto-accent transition-all"
+                              style={{ height: `${paidPct}%` }}
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center pl-6">
                     <span className="text-[13px] text-muted">
                       Checkouts appear here after the first one is created.
                     </span>
                   </div>
-                ) : null}
+                )}
               </div>
-              <div className="mt-2 flex justify-between pl-7 text-[11px] text-muted">
+              <div className="mt-2 flex justify-between pl-8 text-[11px] text-muted">
                 {checkoutStats.series.map((pt) => (
                   <span key={pt.label}>{pt.label}</span>
                 ))}
