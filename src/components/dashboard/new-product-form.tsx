@@ -66,6 +66,27 @@ export function NewProductForm() {
   const [description, setDescription] = useState("");
   const [priceDisplay, setPriceDisplay] = useState("2.00");
   const [asset, setAsset] = useState<"RUSD" | "CKB">("CKB");
+  const [rusdStatus, setRusdStatus] = useState<{
+    configured: boolean;
+    channelReady: boolean;
+  }>({ configured: false, channelReady: false });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/fiber/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setRusdStatus({
+          configured: Boolean(data.rusdConfigured),
+          channelReady: Boolean(data.rusdChannelReady),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [stockCount, setStockCount] = useState("25");
   const [showInventory, setShowInventory] = useState(true);
   const [file, setFile] = useState<File | null>(null);
@@ -520,11 +541,40 @@ export function NewProductForm() {
                       {
                         value: "RUSD",
                         label: "RUSD (Stablecoin on Fiber)",
-                        description: "RGB++ USD stablecoin over UDT channel",
+                        description: rusdStatus.channelReady
+                          ? "Live Pudge xUDT stablecoin channel ready"
+                          : rusdStatus.configured
+                            ? "xUDT script configured · open UDT channel to settle live"
+                            : "Requires FIBER_RUSD_UDT_TYPE_SCRIPT_JSON & xUDT channel",
+                        badge: rusdStatus.channelReady
+                          ? "Live"
+                          : rusdStatus.configured
+                            ? "Configured"
+                            : "UDT Setup",
                       },
                     ]}
                   />
                 </div>
+
+                {asset === "RUSD" && !rusdStatus.channelReady ? (
+                  <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
+                    <strong className="font-semibold text-fg">
+                      RUSD xUDT channel notice:
+                    </strong>{" "}
+                    The shared Pudge testnet relay currently has a live CKB
+                    channel active. You can still create RUSD products now, or
+                    connect a self-hosted Fiber node with an open xUDT channel
+                    in{" "}
+                    <Link href="/app/settings" className="font-semibold text-accent-text hover:underline">
+                      Settings
+                    </Link>{" "}
+                    (see{" "}
+                    <Link href="/docs#fiber-rpc" className="font-semibold text-accent-text hover:underline">
+                      Docs
+                    </Link>
+                    ).
+                  </p>
+                ) : null}
 
                 {productType === "PHYSICAL" ? (
                   <div className="grid gap-4 rounded-[14px] border border-line bg-surface-2/25 p-4 sm:grid-cols-2 sm:items-center">

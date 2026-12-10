@@ -217,6 +217,12 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
             Live Demo
           </Link>
           <Link
+            href="/docs"
+            className="flex h-10 items-center rounded-full px-4 text-[14px] font-medium text-fg transition-colors hover:bg-surface-2"
+          >
+            Docs
+          </Link>
+          <Link
             href="/#faq"
             className="flex h-10 items-center rounded-full px-4 text-[14px] font-medium text-fg transition-colors hover:bg-surface-2"
           >
@@ -280,6 +286,13 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
                 className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
               >
                 Live Demo
+              </Link>
+              <Link
+                href="/docs"
+                onClick={() => setMobile(false)}
+                className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
+              >
+                Docs
               </Link>
               <Link
                 href="/app/overview"

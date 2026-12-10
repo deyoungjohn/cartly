@@ -7,13 +7,180 @@ import { CartlyLogo } from "@/components/ui/primitives";
 import { ExternalNav } from "@/components/marketing/external-nav";
 import { FaqAccordion } from "@/components/marketing/faq-accordion";
 
-const SHOWCASE_TABS = [
-  { id: "overview", label: "Dashboard Overview" },
-  { id: "links", label: "Payment Links" },
-  { id: "digital", label: "Zero-Knowledge E2EE" },
-  { id: "physical", label: "Physical Orders" },
-  { id: "payouts", label: "Fiber Payouts" },
-  { id: "receipts", label: "Verifiable Receipts" },
+interface ShowcaseCardItem {
+  eyebrow: string;
+  headline: string;
+  body: string;
+  mono?: boolean;
+  highlight?: boolean;
+}
+
+interface ShowcaseTabConfig {
+  id: "overview" | "links" | "digital" | "physical" | "payouts" | "receipts";
+  label: string;
+  subtitle: string;
+  ctaHref: string;
+  ctaLabel: string;
+  cards: [ShowcaseCardItem, ShowcaseCardItem, ShowcaseCardItem];
+}
+
+const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
+  {
+    id: "overview",
+    label: "Dashboard Overview",
+    subtitle: "Live PostgreSQL telemetry · Asset-native CKB & RUSD accounting",
+    ctaHref: "/app/overview",
+    ctaLabel: "Open Overview →",
+    cards: [
+      {
+        eyebrow: "Asset-Native Revenue",
+        headline: "CKB + RUSD Split",
+        body: "Tracks CKB and RUSD balances natively without mixing units or fabricating fiat conversions.",
+        highlight: true,
+      },
+      {
+        eyebrow: "52-Week Activity Heatmap",
+        headline: "Live Daily Rhythm",
+        body: "Real-time settlement cadence, 7d/30d/12m revenue bars, and proportional rail donuts.",
+      },
+      {
+        eyebrow: "Instant Notifications",
+        headline: "Sales, Stock & Shipments",
+        body: "In-app bell alerts and optional Resend sale notifications whenever Fiber invoices settle.",
+      },
+    ],
+  },
+  {
+    id: "links",
+    label: "Payment Links",
+    subtitle: "Product-name URLs ready for WhatsApp, Instagram, and X",
+    ctaHref: "/app/products/new",
+    ctaLabel: "Create a Link →",
+    cards: [
+      {
+        eyebrow: "Human-Readable Slugs",
+        headline: "/pay/sea-fintech-ui-kit",
+        body: "Generated automatically from your product name with collision-safe suffixes and 1-click copy.",
+        mono: true,
+      },
+      {
+        eyebrow: "JoyID Passkey & Fiber QR",
+        headline: "5-Second Buyer Auth",
+        body: "Native Nervos CCC JoyID passkey sign-in alongside standard BOLT-style Fiber QR invoices.",
+        highlight: true,
+      },
+      {
+        eyebrow: "Active / Paused Controls",
+        headline: "Instant Link Toggle",
+        body: "Pause sales anytime—hosted pages switch cleanly to a Sales Paused card while APIs block new orders.",
+      },
+    ],
+  },
+  {
+    id: "digital",
+    label: "Zero-Knowledge E2EE",
+    subtitle: "2-of-2 XOR key split · 0 bytes plaintext ever touch Cartly",
+    ctaHref: "/demo",
+    ctaLabel: "Try E2EE Demo →",
+    cards: [
+      {
+        eyebrow: "Browser-Side Cipher",
+        headline: "AES-256-GCM + SHA-256",
+        body: "Files encrypt locally in the merchant browser before upload; Cartly stores only opaque ciphertext.",
+        mono: true,
+      },
+      {
+        eyebrow: "22-Char URL Fragment",
+        headline: "#Y2FydGx5LWRlbW8temswMQ",
+        body: "Half of the File Encryption Key stays in the # URL fragment (never transmitted to HTTP servers).",
+        mono: true,
+        highlight: true,
+      },
+      {
+        eyebrow: "Merchant Key Vault",
+        headline: ".txt & .json Backup",
+        body: "Export and restore all product #linkKeys offline so clearing browser storage never locks you out.",
+      },
+    ],
+  },
+  {
+    id: "physical",
+    label: "Physical Orders",
+    subtitle: "Shipping address capture, atomic stock decrement & fulfillment",
+    ctaHref: "/app/sales",
+    ctaLabel: "View Sales Ledger →",
+    cards: [
+      {
+        eyebrow: "Inventory Protection",
+        headline: "Atomic Stock Decrement",
+        body: "Stock counts decrement atomically on Fiber settlement and hard-block checkout when sold out.",
+        highlight: true,
+      },
+      {
+        eyebrow: "Fulfillment Workflow",
+        headline: "1-Click Mark Shipped",
+        body: "Attach carrier tracking numbers from your dashboard and notify buyers automatically via email.",
+      },
+      {
+        eyebrow: "Fiber Onion Metadata",
+        headline: "custom_records 0x3e9–0x3eb",
+        body: "Order commitment and shipping address SHA-256 hashes are anchored directly on the Fiber payment.",
+        mono: true,
+      },
+    ],
+  },
+  {
+    id: "payouts",
+    label: "Fiber Payouts",
+    subtitle: "Real Fiber send_payment RPC · Hosted relay or Self-Hosted BYO-FNN",
+    ctaHref: "/app/payouts",
+    ctaLabel: "Open Payouts →",
+    cards: [
+      {
+        eyebrow: "Batch CSV Queue",
+        headline: "PostgreSQL-Backed Ledger",
+        body: "Stage Fiber invoices or node pubkeys (keysend) in batches with validation before dispatch.",
+      },
+      {
+        eyebrow: "Live RPC Execution",
+        headline: "Approve & Send via FNN",
+        body: "Executes real Fiber send_payment calls and records the on-network payment hash and fee.",
+        highlight: true,
+      },
+      {
+        eyebrow: "Bring Your Own Node",
+        headline: "Custom HTTPS FNN RPC",
+        body: "Point Cartly at your own self-hosted Fiber Node RPC in Settings for direct non-custodial payouts.",
+        mono: true,
+      },
+    ],
+  },
+  {
+    id: "receipts",
+    label: "Verifiable Receipts",
+    subtitle: "Cryptographic proof-of-purchase + downloadable PDF receipts",
+    ctaHref: "/docs#zk-e2ee",
+    ctaLabel: "Read Verification Docs →",
+    cards: [
+      {
+        eyebrow: "Public Proof Page",
+        headline: "/receipt/[orderId]",
+        body: "Displays settled Fiber payment hash, SHA-256 file commitment, and copyable cryptographic IDs.",
+        mono: true,
+      },
+      {
+        eyebrow: "Instant PDF Export",
+        headline: "Branded Cartly Receipt",
+        body: "Zero-dependency client PDF export with full line-item totals and cryptographic verification block.",
+        highlight: true,
+      },
+      {
+        eyebrow: "Accounting Statements",
+        headline: "CSV Export + Date Ranges",
+        body: "Filter settled sales with a custom date-range picker and export formula-safe CSV statements.",
+      },
+    ],
+  },
 ] as const;
 
 const FAQS = [
@@ -23,7 +190,7 @@ const FAQS = [
   },
   {
     q: "How does Cartly work on Nervos Fiber Network?",
-    a: "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees with zero platform custody.",
+    a: "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees—using Cartly's Pudge testnet relay for instant demos or your own self-hosted Fiber node (BYO-FNN) for non-custodial settlement.",
   },
   {
     q: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
@@ -58,7 +225,8 @@ const ECOSYSTEM_PILLS = [
   "RUSD Stablecoin",
   "HTLC Preimages",
   "AES-256-GCM",
-  "Non-Custodial",
+  "JoyID Passkey (CCC)",
+  "BYO-FNN Self-Hosted",
   "Sub-Second Finality",
 ];
 
@@ -134,7 +302,7 @@ export function LandingPage() {
               </h1>
 
               <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-muted">
-                Non-custodial merchant checkout powered by Nervos Fiber Network.
+                Hosted merchant checkout powered by Nervos Fiber Network and JoyID passkeys.
                 Digital products are{" "}
                 <strong className="font-semibold text-fg">
                   end-to-end encrypted in your browser
@@ -166,10 +334,10 @@ export function LandingPage() {
                 </div>
                 <div>
                   <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
-                    0%
+                    BYO
                   </p>
                   <p className="mt-1 text-[12px] text-muted">
-                    Platform Custody
+                    Self-Hosted FNN
                   </p>
                 </div>
                 <div>
@@ -380,63 +548,63 @@ export function LandingPage() {
           {/* Framed Dashboard Preview */}
           <div className="mt-8 rounded-[28px] border border-line bg-gradient-to-br from-accent/15 via-surface-2 to-crypto-accent/15 p-4 sm:p-8">
             <div className="rounded-[20px] border border-line bg-surface p-5 shadow-card sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-                <div className="flex items-center gap-3">
-                  <CartlyLogo className="size-8" />
-                  <div>
-                    <p className="font-heading text-[15px] font-semibold text-fg">
-                      Nusantara Studio ·{" "}
-                      {SHOWCASE_TABS.find((t) => t.id === activeTab)?.label}
-                    </p>
-                    <p className="text-[12px] text-muted">
-                      Connected to Pudge Testnet Fiber Node · RUSD &amp; CKB
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  href="/app/overview"
-                  className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover"
-                >
-                  Open Live App →
-                </Link>
-              </div>
+              {(() => {
+                const current =
+                  SHOWCASE_TABS.find((t) => t.id === activeTab) ??
+                  SHOWCASE_TABS[0];
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
+                      <div className="flex items-center gap-3">
+                        <CartlyLogo className="size-8" />
+                        <div>
+                          <p className="font-heading text-[15px] font-semibold text-fg">
+                            Nusantara Studio · {current.label}
+                          </p>
+                          <p className="text-[12px] text-muted">
+                            {current.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <Link
+                        href={current.ctaHref}
+                        className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover"
+                      >
+                        {current.ctaLabel}
+                      </Link>
+                    </div>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-[16px] border border-line bg-bg p-4">
-                  <p className="text-[12px] text-muted">Instant Hosted Links</p>
-                  <p className="mt-1 font-mono text-[13px] font-semibold text-fg">
-                    /pay/sea-fintech-ui-kit
-                  </p>
-                  <p className="mt-2 text-[12px] text-muted">
-                    Share directly on WhatsApp, Instagram bio, or X with zero
-                    coding.
-                  </p>
-                </div>
-                <div className="rounded-[16px] border border-line bg-bg p-4">
-                  <p className="text-[12px] text-muted">
-                    Zero-Knowledge Digital Rail
-                  </p>
-                  <p className="mt-1 font-heading text-[15px] font-semibold text-crypto-accent">
-                    Client E2EE + Fiber HTLC
-                  </p>
-                  <p className="mt-2 text-[12px] text-muted">
-                    Encrypted in your browser before upload. Cartly never sees
-                    your file—we only hold ciphertext until payment unlocks it.
-                  </p>
-                </div>
-                <div className="rounded-[16px] border border-line bg-bg p-4">
-                  <p className="text-[12px] text-muted">
-                    Physical Rail (Fulfillment)
-                  </p>
-                  <p className="mt-1 font-heading text-[15px] font-semibold text-fg">
-                    Shipping + Atomic Stock
-                  </p>
-                  <p className="mt-2 text-[12px] text-muted">
-                    Collects buyer shipping details, decrements stock safely,
-                    and issues verifiable receipts.
-                  </p>
-                </div>
-              </div>
+                    <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                      {current.cards.map((card) => (
+                        <div
+                          key={card.eyebrow}
+                          className="rounded-[16px] border border-line bg-bg p-4"
+                        >
+                          <p className="text-[12px] text-muted">
+                            {card.eyebrow}
+                          </p>
+                          <p
+                            className={`mt-1 truncate font-semibold ${
+                              card.mono
+                                ? "font-mono text-[13px]"
+                                : "font-heading text-[15px]"
+                            } ${
+                              card.highlight
+                                ? "text-crypto-accent"
+                                : "text-fg"
+                            }`}
+                          >
+                            {card.headline}
+                          </p>
+                          <p className="mt-2 text-[12px] leading-relaxed text-muted">
+                            {card.body}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -459,8 +627,8 @@ export function LandingPage() {
               },
               {
                 icon: "payouts" as const,
-                title: "Non-Custodial Fiber Settlement",
-                body: "Funds flow peer-to-peer through Fiber channels directly to your node with verifiable SHA-256 receipts.",
+                title: "Live Fiber Payouts & BYO-FNN",
+                body: "Test instantly on our Pudge testnet relay or connect your own HTTPS Fiber Node RPC for self-custodial payouts.",
                 href: "/app/payouts",
                 cta: "View payouts →",
               },
@@ -652,6 +820,9 @@ export function LandingPage() {
           <div className="flex flex-wrap gap-6 text-[13px] font-medium text-muted">
             <Link href="/demo" className="hover:text-fg">
               Live Demo
+            </Link>
+            <Link href="/docs" className="hover:text-fg">
+              Docs
             </Link>
             <Link href="/app/overview" className="hover:text-fg">
               Overview
