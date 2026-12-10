@@ -444,12 +444,19 @@ cmd_setup_stablecoin() {
     exit 1
   fi
 
-  local buyer_privkey
-  buyer_privkey="$(tr -d '[:space:]' < "$buyer_key_file")"
+  if [ ! -f "${FNN_DIR}/.fnn.env" ]; then
+    echo "ERROR: ${FNN_DIR}/.fnn.env not found (needed for FIBER_SECRET_KEY_PASSWORD)." >&2
+    exit 1
+  fi
+  # shellcheck disable=SC1091
+  source "${FNN_DIR}/.fnn.env"
 
-  echo "=== [1/4] Issuing Pudge testnet xUDT stablecoin (${mint_amount} tokens, 8 decimals) via CCC ==="
+  local buyer_key_b64
+  buyer_key_b64="$(base64 -w0 "$buyer_key_file" 2>/dev/null || base64 "$buyer_key_file" | tr -d '\n')"
+
+  echo "=== [1/4] Issuing Pudge testnet CUSD xUDT stablecoin (${mint_amount} CUSD, 8 decimals) via CCC ==="
   local issue_json
-  issue_json="$(sudo docker exec -e "ISSUER_PRIVKEY=${buyer_privkey}" cartly-web npx tsx scripts/issue-testnet-xudt.ts --amount "$mint_amount" --json | tail -n 1)"
+  issue_json="$(sudo docker exec -e "ISSUER_KEY_B64=${buyer_key_b64}" -e "FIBER_SECRET_KEY_PASSWORD=${FIBER_SECRET_KEY_PASSWORD}" cartly-web npx tsx scripts/issue-testnet-xudt.ts --amount "$mint_amount" --json | tail -n 1)"
   echo "Issuance result: ${issue_json}"
 
   local udt_json code_hash hash_type args dep_ch dep_ht dep_args
@@ -475,13 +482,13 @@ PYEOF
 )
 
   echo ""
-  echo "=== [2/4] Adding CartlyUSD xUDT to both FNN nodes' udt_whitelist & restarting FNNs ==="
-  whitelist_udt_in_config "${FNN_DIR}/merchant/config.yml" "CartlyUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
-  whitelist_udt_in_config "${FNN_DIR}/buyer/config.yml" "CartlyUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
+  echo "=== [2/4] Adding CUSD xUDT to both FNN nodes' udt_whitelist & restarting FNNs ==="
+  whitelist_udt_in_config "${FNN_DIR}/merchant/config.yml" "CUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
+  whitelist_udt_in_config "${FNN_DIR}/buyer/config.yml" "CUSD" "$code_hash" "$hash_type" "$args" "$dep_ch" "$dep_ht" "$dep_args"
   cmd_restart
 
   echo ""
-  echo "=== [3/4] Opening ${chan_amount} CartlyUSD xUDT Fiber channel (Buyer FNN -> Merchant FNN) ==="
+  echo "=== [3/4] Opening ${chan_amount} CUSD xUDT Fiber channel (Buyer FNN -> Merchant FNN) ==="
   cmd_open_udt_channel "$chan_amount" "$udt_json"
 
   echo ""

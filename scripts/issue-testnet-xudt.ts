@@ -1,6 +1,7 @@
+import { createDecipheriv, scryptSync } from "node:crypto";
 import { ccc } from "@ckb-ccc/core";
 
-const DECIMALS = BigInt(100_000_000); // 8 decimals (matches RUSD / CKB base units)
+const DECIMALS = BigInt(100_000_000); // 8 decimals (matches CUSD / RUSD / CKB base units)
 
 function parseArgs(argv: string[]) {
   let amountTokens = BigInt(10_000);
@@ -32,6 +33,85 @@ function normalizePrivKey(raw: string): `0x${string}` {
     );
   }
   return `0x${cleaned.toLowerCase()}`;
+}
+
+/**
+ * Decrypts a Fiber Network Node (`fnn`) encrypted `ckb/key` file:
+ *   format: version(1B=0x00) || salt(16B) || nonce(12B) || ciphertext || gcmTag(16B)
+ *   KDF:    scrypt(password, salt, N=131072 or 32768, r=8, p=1, dkLen=32)
+ */
+export function decryptFiberKeyBytes(
+  fileBytes: Buffer,
+  password: string
+): `0x${string}` {
+  // Handle unencrypted plaintext 64-char hex key file
+  const asText = fileBytes.toString("utf8").trim();
+  if (/^(0x)?[0-9a-fA-F]{64}$/.test(asText)) {
+    return normalizePrivKey(asText);
+  }
+  // Handle raw 32-byte binary key
+  if (fileBytes.length === 32) {
+    return `0x${fileBytes.toString("hex")}`;
+  }
+  if (fileBytes.length < 1 + 16 + 12 + 16 + 32 || fileBytes[0] !== 0) {
+    throw new Error(
+      `Unsupported Fiber ckb/key format (length=${fileBytes.length}, version=${fileBytes[0]}).`
+    );
+  }
+
+  const salt = fileBytes.subarray(1, 17);
+  const nonce = fileBytes.subarray(17, 29);
+  const authTag = fileBytes.subarray(fileBytes.length - 16);
+  const ciphertext = fileBytes.subarray(29, fileBytes.length - 16);
+
+  // Rust `scrypt::Params::recommended()` uses log_n=17 (N=131072, r=8, p=1);
+  // older versions used log_n=15 (N=32768). Try both in order.
+  for (const N of [131072, 32768]) {
+    try {
+      const derivedKey = scryptSync(Buffer.from(password, "utf8"), salt, 32, {
+        N,
+        r: 8,
+        p: 1,
+        maxmem: 256 * 1024 * 1024,
+      });
+      const decipher = createDecipheriv("aes-256-gcm", derivedKey, nonce);
+      decipher.setAuthTag(authTag);
+      const plain = Buffer.concat([
+        decipher.update(ciphertext),
+        decipher.final(),
+      ]);
+      if (plain.length === 32) {
+        return `0x${plain.toString("hex")}`;
+      }
+      const plainText = plain.toString("utf8").trim();
+      if (/^(0x)?[0-9a-fA-F]{64}$/.test(plainText)) {
+        return normalizePrivKey(plainText);
+      }
+    } catch {
+      // try next scrypt N parameter
+    }
+  }
+
+  throw new Error(
+    "Failed to decrypt Fiber ckb/key with FIBER_SECRET_KEY_PASSWORD."
+  );
+}
+
+function resolveIssuerPrivKey(): `0x${string}` {
+  const rawHex = process.env.ISSUER_PRIVKEY?.trim();
+  if (rawHex) {
+    return normalizePrivKey(rawHex);
+  }
+
+  const b64 = process.env.ISSUER_KEY_B64?.trim();
+  if (b64) {
+    const password = process.env.FIBER_SECRET_KEY_PASSWORD ?? "";
+    return decryptFiberKeyBytes(Buffer.from(b64, "base64"), password);
+  }
+
+  throw new Error(
+    "Provide either ISSUER_PRIVKEY (64 hex chars) or ISSUER_KEY_B64 + FIBER_SECRET_KEY_PASSWORD."
+  );
 }
 
 async function waitForCommitted(
@@ -68,14 +148,7 @@ async function main() {
     }
   };
 
-  const rawKey = process.env.ISSUER_PRIVKEY;
-  if (!rawKey) {
-    throw new Error(
-      "Missing ISSUER_PRIVKEY env var (pass buyer FNN private key from ~/cartly-fnn/buyer/ckb/key)."
-    );
-  }
-
-  const privKey = normalizePrivKey(rawKey);
+  const privKey = resolveIssuerPrivKey();
   const client = new ccc.ClientPublicTestnet({ url: rpcUrl });
   const signer = new ccc.SignerCkbPrivateKey(client, privKey);
   const addrObj = await signer.getAddressObjSecp256k1();
@@ -104,7 +177,7 @@ async function main() {
     : null;
 
   log(`Issuer address: ${issuerAddress}`);
-  log(`xUDT args:      ${xudtArgs}`);
+  log(`CUSD xUDT args: ${xudtArgs}`);
 
   // Check existing live xUDT balance for idempotency
   let existingBalance = BigInt(0);
@@ -125,12 +198,12 @@ async function main() {
 
   if (existingBalance > BigInt(0) && !forceMint) {
     log(
-      `Existing xUDT balance found (${(existingBalance / DECIMALS).toString()} tokens). Skipping mint (pass --force to mint more).`
+      `Existing CUSD balance found (${(existingBalance / DECIMALS).toString()} CUSD). Skipping mint (pass --force to mint more).`
     );
   } else {
     const baseUnits = amountTokens * DECIMALS;
     log(
-      `Minting ${amountTokens.toString()} Cartly Testnet USD (${baseUnits.toString()} base units) on Pudge testnet…`
+      `Minting ${amountTokens.toString()} CUSD (${baseUnits.toString()} base units) on Pudge testnet…`
     );
 
     const tx = ccc.Transaction.from({
@@ -143,13 +216,16 @@ async function main() {
     await tx.completeFeeBy(signer, 1500);
 
     txHash = await signer.sendTransaction(tx);
-    log(`Broadcasted xUDT issuance tx: ${txHash}`);
+    log(`Broadcasted CUSD xUDT issuance tx: ${txHash}`);
     await waitForCommitted(client, txHash, log);
     finalBalance = existingBalance + baseUnits;
-    log(`Committed! Total issuer balance: ${(finalBalance / DECIMALS).toString()} tokens.`);
+    log(
+      `Committed! Total issuer balance: ${(finalBalance / DECIMALS).toString()} CUSD.`
+    );
   }
 
   const output = {
+    symbol: "CUSD",
     issuerAddress,
     txHash,
     balanceBaseUnits: finalBalance.toString(),
@@ -161,7 +237,12 @@ async function main() {
   console.log(JSON.stringify(output));
 }
 
-main().catch((err) => {
-  console.error("xUDT issuance failed:", err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (process.argv[1]?.includes("issue-testnet-xudt")) {
+  main().catch((err) => {
+    console.error(
+      "CUSD xUDT issuance failed:",
+      err instanceof Error ? err.message : err
+    );
+    process.exit(1);
+  });
+}
