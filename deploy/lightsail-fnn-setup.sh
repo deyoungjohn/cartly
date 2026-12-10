@@ -323,14 +323,18 @@ print(pubkey, peer_id)
 PYEOF
 )
 
-  if [ -z "$m_pubkey" ] || [ -z "$m_peer_id" ]; then
-    echo "ERROR: Could not read Merchant FNN pubkey/peer_id from node_info: $m_info"
+  if [ -z "$m_pubkey" ]; then
+    echo "ERROR: Could not read Merchant FNN pubkey from node_info: $m_info"
     exit 1
   fi
 
-  local m_addr="/ip4/${MERCHANT_IP}/tcp/8228/p2p/${m_peer_id}"
-  echo "Connecting Demo Buyer FNN -> ${m_addr}..."
-  rpc_call "$BUYER_IP" "connect_peer" "[{\"address\":\"${m_addr}\"}]" >/dev/null || true
+  if [ -n "$m_peer_id" ]; then
+    local m_addr="/ip4/${MERCHANT_IP}/tcp/8228/p2p/${m_peer_id}"
+    echo "Connecting Demo Buyer FNN -> ${m_addr}..."
+    rpc_call "$BUYER_IP" "connect_peer" "[{\"address\":\"${m_addr}\"}]" >/dev/null || true
+  else
+    echo "Merchant FNN addresses[] empty right after restart; using existing peer connection for pubkey ${m_pubkey}..."
+  fi
 
   local payload
   payload="$(python3 - "$m_pubkey" "$base_units_hex" "$udt_json" << 'PYEOF'
