@@ -1,10 +1,26 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { ccc } from "@ckb-ccc/core";
 import { verifyMessage } from "viem";
+import { z } from "zod";
+import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 
 export const WALLET_NONCE_COOKIE_NAME = "cartly_wallet_nonce";
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 
-import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
+export const CccSignatureSchema = z.object({
+  signature: z.string().trim().min(10).max(4000),
+  identity: z.string().trim().min(10).max(4000),
+  signType: z.enum([
+    "JoyId",
+    "CkbSecp256k1",
+    "EvmPersonal",
+    "BtcEcdsa",
+    "DogeEcdsa",
+    "NostrEvent",
+  ]),
+});
+
+export type CccSignaturePayload = z.infer<typeof CccSignatureSchema>;
 
 function getNonceSigningSecret(): Buffer {
   return createHmac("sha256", getMasterKeyBuffer())
@@ -46,7 +62,11 @@ export function verifySignedWalletNonce(
   if (parts.length !== 3) return null;
 
   const [nonce, expRaw, sig] = parts;
-  if (!/^[0-9a-f]{32}$/.test(nonce) || !/^[0-9]+$/.test(expRaw) || !/^[0-9a-f]{64}$/.test(sig)) {
+  if (
+    !/^[0-9a-f]{32}$/.test(nonce) ||
+    !/^[0-9]+$/.test(expRaw) ||
+    !/^[0-9a-f]{64}$/.test(sig)
+  ) {
     return null;
   }
 
@@ -93,9 +113,7 @@ export async function verifyEvmWalletSignature(params: {
   if (!params.message.includes(`Nonce: ${params.expectedNonce}`)) {
     return false;
   }
-  if (
-    !params.message.toLowerCase().includes(params.address.toLowerCase())
-  ) {
+  if (!params.message.toLowerCase().includes(params.address.toLowerCase())) {
     return false;
   }
 
@@ -105,6 +123,47 @@ export async function verifyEvmWalletSignature(params: {
       message: params.message,
       signature: params.signature as `0x${string}`,
     });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies a CCC multi-wallet signature (JoyID Passkey, CKB Secp256k1,
+ * EVM Personal via CCC, BTC, Doge, or Nostr) against the signed message,
+ * optional single-use nonce, and claimed wallet address.
+ */
+export async function verifyCccWalletSignature(params: {
+  address: string;
+  message: string;
+  cccSignature: CccSignaturePayload;
+  expectedNonce?: string;
+}): Promise<boolean> {
+  if (
+    params.expectedNonce &&
+    !params.message.includes(`Nonce: ${params.expectedNonce}`)
+  ) {
+    return false;
+  }
+
+  if (!params.message.toLowerCase().includes(params.address.toLowerCase())) {
+    return false;
+  }
+
+  // Enforce identity binding when EVM address is claimed directly
+  if (
+    params.cccSignature.signType === "EvmPersonal" &&
+    /^0x[0-9a-fA-F]{40}$/.test(params.address) &&
+    params.cccSignature.identity.toLowerCase() !== params.address.toLowerCase()
+  ) {
+    return false;
+  }
+
+  try {
+    return await ccc.Signer.verifyMessage(
+      params.message,
+      params.cccSignature as unknown as ccc.Signature
+    );
   } catch {
     return false;
   }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { dmSans, figtree } from "@/app/fonts";
+import { CccProvider } from "@/components/providers/ccc-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,7 +40,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-bg font-sans text-fg antialiased">
-        {children}
+        <CccProvider>{children}</CccProvider>
       </body>
     </html>
   );

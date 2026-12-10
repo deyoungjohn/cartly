@@ -1,5 +1,6 @@
 "use client";
 
+import { ccc } from "@ckb-ccc/connector-react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -79,7 +80,29 @@ export function HostedCheckout({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedInvoice, setCopiedInvoice] = useState(false);
+  const { open: openCccModal, wallet: cccWallet } = ccc.useCcc();
+  const cccSigner = ccc.useSigner();
   const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
+  const [cccBuyerAddress, setCccBuyerAddress] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!cccSigner) {
+      setCccBuyerAddress(null);
+      return;
+    }
+    void cccSigner
+      .getRecommendedAddress()
+      .then((addr) => {
+        if (active) setCccBuyerAddress(addr);
+      })
+      .catch(() => {
+        if (active) setCccBuyerAddress(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cccSigner]);
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [e2eeLinkKey, setE2eeLinkKey] = useState<string | null>(null);
   const [hashChecked, setHashChecked] = useState(false);
@@ -456,6 +479,98 @@ export function HostedCheckout({
       await pollOrderStatus(detectedSession);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Payment failed");
+      setStage("awaiting_payment");
+      persistSession({ ...session, stage: "awaiting_payment" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Connect JoyID Passkey / CKB wallet via Nervos CCC & sign Fiber authorization
+  const handleCccWalletPay = async () => {
+    if (!session || busy) return;
+    if (!cccSigner) {
+      openCccModal();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+
+    try {
+      const payerAddress = await cccSigner.getRecommendedAddress();
+      if (!payerAddress) {
+        throw new Error("Could not read CKB address from connected wallet.");
+      }
+      setConnectedWallet(payerAddress);
+
+      const authMessage = [
+        "Cartly Fiber Payment Authorization",
+        `Merchant: ${product.merchantName}`,
+        `Product: ${product.title}`,
+        `Amount: ${product.priceDisplay} ${product.asset}`,
+        `Payer: ${payerAddress}`,
+        `Order ID: ${session.orderId}`,
+        `Payment Hash: ${session.paymentHash}`,
+        `Invoice: ${session.invoiceString}`,
+      ].join("\n");
+
+      let signed: ccc.Signature;
+      try {
+        signed = await cccSigner.signMessage(authMessage);
+      } catch {
+        throw new Error("Payment authorization cancelled in wallet.");
+      }
+
+      const sentSession: PersistedCheckoutSession = {
+        ...session,
+        stage: "sent",
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(sentSession);
+      setStage("sent");
+
+      const res = await fetch(`/api/checkout/${product.slug}/wallet-pay`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": session.paymentIdempotencyKey,
+        },
+        body: JSON.stringify({
+          orderId: session.orderId,
+          payerAddress,
+          cccSignature: {
+            signature: signed.signature,
+            identity: signed.identity,
+            signType: signed.signType,
+          },
+          message: authMessage,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to settle Fiber payment");
+      }
+
+      const nextStage: CheckoutStage =
+        data.stage === "paid"
+          ? "paid"
+          : data.stage === "detected"
+            ? "detected"
+            : "sent";
+
+      const updated: PersistedCheckoutSession = {
+        ...sentSession,
+        stage: nextStage,
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(updated);
+      setStage(nextStage);
+
+      await new Promise((r) => setTimeout(r, 450));
+      await pollOrderStatus(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Wallet payment failed");
       setStage("awaiting_payment");
       persistSession({ ...session, stage: "awaiting_payment" });
     } finally {
@@ -1054,23 +1169,46 @@ export function HostedCheckout({
                       Pay {product.priceDisplay} {product.asset} with Demo Wallet
                     </button>
                   ) : (
-                    /* Live Merchant Checkout: Supported EVM Wallet (MetaMask / OKX / Rabby) + Native Fiber QR */
+                    /* Live Merchant Checkout: JoyID Passkey / CKB Wallet (CCC) + EVM Wallet + Native Fiber QR */
                     <div className="flex w-full flex-col gap-2.5">
                       <button
                         type="button"
-                        onClick={handleEvmWalletPay}
+                        onClick={() => void handleCccWalletPay()}
                         disabled={busy}
                         className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
                       >
                         <Icon name="wallet" className="size-4" />
                         {busy
                           ? "Authorizing in Wallet…"
-                          : connectedWallet
-                            ? `Pay with Wallet (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
-                            : "Connect Wallet & Pay"}
+                          : cccSigner && cccBuyerAddress
+                            ? `Pay with ${cccWallet?.name ?? "CKB Wallet"} (${cccBuyerAddress.slice(0, 8)}…${cccBuyerAddress.slice(-5)})`
+                            : "Connect JoyID / CKB Wallet & Pay"}
                       </button>
+
+                      {cccSigner && cccBuyerAddress ? (
+                        <button
+                          type="button"
+                          onClick={() => openCccModal()}
+                          disabled={busy}
+                          className="text-center text-[12px] font-medium text-accent-text hover:underline"
+                        >
+                          Switch CKB / JoyID wallet
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => void handleEvmWalletPay()}
+                        disabled={busy}
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        {connectedWallet && /^0x/i.test(connectedWallet)
+                          ? `Pay with MetaMask / EVM (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
+                          : "Pay with MetaMask / EVM Wallet"}
+                      </button>
+
                       <p className="text-[12px] text-muted">
-                        Supports MetaMask, OKX, Rabby &amp; EVM wallets (EIP-191 signature settled live on Nervos Fiber) — or scan the QR with a native Fiber wallet.
+                        Supports <strong>JoyID Passkey</strong> &amp; CKB wallets via Nervos CCC, MetaMask/EVM wallets, or scan the QR with a native Fiber wallet.
                       </p>
                     </div>
                   )}
