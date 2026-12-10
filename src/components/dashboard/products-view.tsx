@@ -1,14 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
 import { Card, Chip } from "@/components/ui/primitives";
 import {
   appendLinkKeyToUrl,
+  buildSingleProductKeyBackupText,
+  downloadTextFile,
+  exportMerchantKeyBackupJson,
+  getAllMerchantLinkKeys,
   getMerchantLinkKey,
+  importMerchantKeyBackupJson,
 } from "@/lib/crypto/browser";
+
+const DEMO_DIGITAL_SLUG = "sea-fintech-ui-kit";
+const DEMO_DIGITAL_LINK_KEY = "Y2FydGx5LWRlbW8temswMQ";
 
 export interface ProductListItem {
   id: string;
@@ -36,6 +44,12 @@ export function ProductsView() {
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [vaultNotice, setVaultNotice] = useState<{
+    tone: "success" | "danger";
+    text: string;
+  } | null>(null);
+  const [vaultVersion, setVaultVersion] = useState(0);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   // Smooth expandable row state (Openrail double-rAF + CSS grid-template-rows formula)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -85,10 +99,27 @@ export function ProductsView() {
     void loadProducts();
   }, []);
 
+  const resolveLinkKey = (item: ProductListItem): string | null => {
+    if (!item.e2eeClientEncrypted) return null;
+    void vaultVersion;
+    const localKey = getMerchantLinkKey(item.slug);
+    if (localKey) return localKey;
+    if (item.slug === DEMO_DIGITAL_SLUG) return DEMO_DIGITAL_LINK_KEY;
+    return null;
+  };
+
   const copyLink = async (item: ProductListItem) => {
     try {
+      const key = resolveLinkKey(item);
+      if (item.e2eeClientEncrypted && !key) {
+        setVaultNotice({
+          tone: "danger",
+          text: `Decryption key for "${item.title}" is not in this browser. Import your E2EE key backup JSON first.`,
+        });
+        return;
+      }
       const fullLink = item.e2eeClientEncrypted
-        ? appendLinkKeyToUrl(item.paymentLink, getMerchantLinkKey(item.slug))
+        ? appendLinkKeyToUrl(item.paymentLink, key)
         : item.paymentLink;
       await navigator.clipboard.writeText(fullLink);
       setCopiedId(item.id);
@@ -98,6 +129,75 @@ export function ProductsView() {
       );
     } catch {
       // ignore clipboard restrictions
+    }
+  };
+
+  const backupProductKey = (item: ProductListItem) => {
+    const key = resolveLinkKey(item);
+    if (!key) return;
+    const fullLink = appendLinkKeyToUrl(item.paymentLink, key);
+    const text = buildSingleProductKeyBackupText({
+      title: item.title,
+      slug: item.slug,
+      paymentLink: fullLink,
+      fileName: item.fileName,
+      fileSha256: item.fileSha256,
+    });
+    downloadTextFile(`${item.slug}-e2ee-key-backup.txt`, text);
+  };
+
+  const handleExportVault = () => {
+    const keys = { ...getAllMerchantLinkKeys() };
+    if (
+      products.some(
+        (p) => p.slug === DEMO_DIGITAL_SLUG && p.e2eeClientEncrypted
+      ) &&
+      !keys[DEMO_DIGITAL_SLUG]
+    ) {
+      keys[DEMO_DIGITAL_SLUG] = DEMO_DIGITAL_LINK_KEY;
+    }
+    const count = Object.keys(keys).length;
+    if (count === 0) {
+      setVaultNotice({
+        tone: "danger",
+        text: "No local E2EE product keys found in this browser to export.",
+      });
+      return;
+    }
+    const json = exportMerchantKeyBackupJson(keys);
+    downloadTextFile(
+      "cartly-e2ee-keys-backup.json",
+      json,
+      "application/json;charset=utf-8"
+    );
+    setVaultNotice({
+      tone: "success",
+      text: `Exported ${count} E2EE product ${count === 1 ? "key" : "keys"} to cartly-e2ee-keys-backup.json.`,
+    });
+  };
+
+  const handleImportVault = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const result = importMerchantKeyBackupJson(raw);
+      setVaultVersion((v) => v + 1);
+      setVaultNotice({
+        tone: "success",
+        text: `Imported ${result.imported} E2EE product ${result.imported === 1 ? "key" : "keys"} into this browser vault.`,
+      });
+    } catch (err) {
+      setVaultNotice({
+        tone: "danger",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not import E2EE key backup.",
+      });
     }
   };
 
@@ -177,14 +277,60 @@ export function ProductsView() {
       />
 
       <Card className="p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold text-fg">All products</h2>
             <p className="text-[13px] text-muted">
               {products.length} {products.length === 1 ? "product" : "products"}
             </p>
           </div>
+
+          {products.some((p) => p.e2eeClientEncrypted) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleImportVault(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={handleExportVault}
+                className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-text"
+              >
+                Export E2EE keys
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-text"
+              >
+                Import E2EE keys
+              </button>
+            </div>
+          ) : null}
         </div>
+
+        {vaultNotice ? (
+          <div
+            role="status"
+            className={`mb-4 flex items-center justify-between gap-3 rounded-control px-3.5 py-2.5 text-[12.5px] font-medium ${
+              vaultNotice.tone === "success"
+                ? "bg-success-bg text-success"
+                : "border border-danger/25 bg-danger-bg text-danger"
+            }`}
+          >
+            <span>{vaultNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setVaultNotice(null)}
+              className="shrink-0 text-[11px] underline hover:no-underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="flex min-h-[180px] items-center justify-center text-[13px] text-muted">
@@ -395,27 +541,68 @@ export function ProductsView() {
                                       <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                                         Hosted payment link
                                       </span>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <code className="break-all font-mono text-[12px] text-fg">
-                                          /pay/{item.slug}
-                                          {item.e2eeClientEncrypted
-                                            ? "#<key>"
-                                            : ""}
-                                        </code>
-                                        <button
-                                          type="button"
-                                          onClick={() => void copyLink(item)}
-                                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-text"
-                                        >
-                                          <Icon
-                                            name="links"
-                                            className="size-3.5"
-                                          />
-                                          {copiedId === item.id
-                                            ? "Copied!"
-                                            : "Copy link"}
-                                        </button>
-                                      </div>
+                                      {(() => {
+                                        const resolvedKey = resolveLinkKey(item);
+                                        const missingKey =
+                                          Boolean(item.e2eeClientEncrypted) &&
+                                          !resolvedKey;
+                                        return (
+                                          <div className="flex flex-col gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              <code className="break-all font-mono text-[12px] text-fg">
+                                                /pay/{item.slug}
+                                                {resolvedKey
+                                                  ? `#${resolvedKey}`
+                                                  : item.e2eeClientEncrypted
+                                                    ? "#<missing-key>"
+                                                    : ""}
+                                              </code>
+                                              <button
+                                                type="button"
+                                                disabled={missingKey}
+                                                onClick={() =>
+                                                  void copyLink(item)
+                                                }
+                                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-accent hover:text-accent-text disabled:cursor-not-allowed disabled:opacity-50"
+                                              >
+                                                <Icon
+                                                  name="links"
+                                                  className="size-3.5"
+                                                />
+                                                {copiedId === item.id
+                                                  ? "Copied!"
+                                                  : "Copy link"}
+                                              </button>
+                                              {item.e2eeClientEncrypted &&
+                                              resolvedKey ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    backupProductKey(item)
+                                                  }
+                                                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-[12px] font-medium text-muted transition-colors hover:border-accent hover:text-fg"
+                                                >
+                                                  Backup key
+                                                </button>
+                                              ) : null}
+                                            </div>
+                                            {missingKey ? (
+                                              <p className="text-[11.5px] font-medium text-warn">
+                                                Decryption key not found on this
+                                                browser. Use{" "}
+                                                <strong>
+                                                  Import E2EE keys
+                                                </strong>{" "}
+                                                above to restore the full{" "}
+                                                <code className="font-mono">
+                                                  #...
+                                                </code>{" "}
+                                                link.
+                                              </p>
+                                            ) : null}
+                                          </div>
+                                        );
+                                      })()}
                                     </div>
 
                                     {/* Inventory (PHYSICAL) or Unlimited Digital Delivery (DIGITAL) */}

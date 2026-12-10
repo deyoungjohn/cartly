@@ -265,6 +265,145 @@ export function getMerchantLinkKey(slug: string): string | null {
   }
 }
 
+export function getAllMerchantLinkKeys(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MERCHANT_E2EE_KEYS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, string> = {};
+    for (const [slug, value] of Object.entries(parsed ?? {})) {
+      if (typeof value === "string") {
+        const valid = validateLinkKeyCandidate(value);
+        if (valid) clean[slug] = valid;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export interface MerchantKeyBackupPayload {
+  version: 1;
+  exportedAt: string;
+  warning: string;
+  keys: Record<string, string>;
+}
+
+export function exportMerchantKeyBackupJson(
+  keysOverride?: Record<string, string>
+): string {
+  const keys = keysOverride ?? getAllMerchantLinkKeys();
+  const payload: MerchantKeyBackupPayload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    warning:
+      "Keep this file safe in your password manager. Cartly never stores these zero-knowledge #fragment keys and cannot recover them if browser storage is cleared.",
+    keys,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function importMerchantKeyBackupJson(rawJson: string): {
+  imported: number;
+  keys: Record<string, string>;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("Invalid backup file: expected valid JSON.");
+  }
+
+  const candidateMap =
+    parsed &&
+    typeof parsed === "object" &&
+    "keys" in parsed &&
+    parsed.keys &&
+    typeof parsed.keys === "object"
+      ? (parsed.keys as Record<string, unknown>)
+      : parsed && typeof parsed === "object"
+        ? (parsed as Record<string, unknown>)
+        : null;
+
+  if (!candidateMap) {
+    throw new Error("Backup file does not contain any E2EE product keys.");
+  }
+
+  const validIncoming: Record<string, string> = {};
+  for (const [slug, value] of Object.entries(candidateMap)) {
+    if (typeof value !== "string" || !slug.trim()) continue;
+    const valid = validateLinkKeyCandidate(value) ?? parseLinkKeyFromHash(value);
+    if (valid) {
+      validIncoming[slug.trim()] = valid;
+    }
+  }
+
+  const importedCount = Object.keys(validIncoming).length;
+  if (importedCount === 0) {
+    throw new Error("No valid Cartly E2EE keys were found in this backup file.");
+  }
+
+  const merged = { ...getAllMerchantLinkKeys(), ...validIncoming };
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        MERCHANT_E2EE_KEYS_STORAGE_KEY,
+        JSON.stringify(merged)
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  return { imported: importedCount, keys: merged };
+}
+
+export function buildSingleProductKeyBackupText(info: {
+  title: string;
+  slug: string;
+  paymentLink: string;
+  fileName?: string | null;
+  fileSha256?: string | null;
+}): string {
+  const lines = [
+    "CARTLY ZERO-KNOWLEDGE E2EE PRODUCT KEY BACKUP",
+    "=============================================",
+    `Product:       ${info.title}`,
+    `Slug:          ${info.slug}`,
+    `Full Link:     ${info.paymentLink}`,
+    info.fileName ? `File:          ${info.fileName}` : null,
+    info.fileSha256 ? `SHA-256:       ${info.fileSha256}` : null,
+    `Exported At:   ${new Date().toISOString()}`,
+    "",
+    "IMPORTANT:",
+    "- The #fragment at the end of Full Link never leaves your browser.",
+    "- Cartly servers do not store this key and cannot recover it if you",
+    "  clear browser storage or switch devices.",
+    "- Save this file in a password manager or secure backup.",
+  ].filter((line): line is string => line !== null);
+
+  return `${lines.join("\n")}\n`;
+}
+
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mimeType = "text/plain;charset=utf-8"
+): void {
+  if (typeof window === "undefined") return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Unwraps the order's wrappedFek (or wrapped serverShare for E2EE products)
  * using the Fiber payment_preimage revealed on settlement.
