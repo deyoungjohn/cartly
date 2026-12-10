@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import {
-  parseMasterKey,
-  unwrapPreimageFromStorage,
-} from "@/lib/crypto/envelope";
+  extractDownloadTokenFromRequest,
+  verifyBuyerDownloadToken,
+} from "@/lib/crypto/download-token";
+import { unwrapPreimageFromStorage } from "@/lib/crypto/envelope";
+import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 import { createMerchantFiberClient } from "@/lib/fiber/client";
-import { getAppBaseUrl } from "@/lib/merchant-session";
+import { getActiveMerchant, getAppBaseUrl } from "@/lib/merchant-session";
 import { sendOrderPaidEmails } from "@/lib/email";
 import { dispatchOrderPaidWebhook } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ orderId: string }> }
 ) {
   try {
@@ -156,31 +158,46 @@ export async function GET(
     };
 
     if (status === "PAID" && order.productType === "DIGITAL") {
-      const masterKey = parseMasterKey(
-        process.env.CARTLY_MASTER_KEY ??
-          "0000000000000000000000000000000000000000000000000000000000000000"
+      const suppliedToken = extractDownloadTokenFromRequest(req, order.id);
+      let authorized = verifyBuyerDownloadToken(
+        suppliedToken,
+        order.downloadTokenHash
       );
-      const preimage = unwrapPreimageFromStorage(
-        order.encryptedPreimage,
-        masterKey
-      );
-      return NextResponse.json({
-        ...baseResponse,
-        digitalUnlock: {
-          preimage,
-          wrappedFek: order.wrappedFek,
-          blobUrl: `/api/orders/${order.id}/blob`,
-          fileName: order.product.fileName,
-          fileMimeType: order.product.fileMimeType,
-          fileSha256: order.product.fileSha256,
-        },
-      });
+      if (!authorized) {
+        try {
+          const { merchant, isDemo } = await getActiveMerchant();
+          authorized = !isDemo && merchant.id === order.merchantId;
+        } catch {
+          authorized = false;
+        }
+      }
+
+      if (authorized) {
+        const masterKey = getMasterKeyBuffer();
+        const preimage = unwrapPreimageFromStorage(
+          order.encryptedPreimage,
+          masterKey
+        );
+        return NextResponse.json({
+          ...baseResponse,
+          digitalUnlock: {
+            preimage,
+            wrappedFek: order.wrappedFek,
+            blobUrl: `/api/orders/${order.id}/blob`,
+            fileName: order.product.fileName,
+            fileMimeType: order.product.fileMimeType,
+            fileSha256: order.product.fileSha256,
+          },
+        });
+      }
     }
 
     return NextResponse.json(baseResponse);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to check order status";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/orders/[orderId]/status failed:", err);
+    return NextResponse.json(
+      { error: "Failed to check order status" },
+      { status: 500 }
+    );
   }
 }

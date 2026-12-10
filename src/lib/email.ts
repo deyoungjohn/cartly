@@ -27,6 +27,15 @@ export function getEmailFromAddress(): string {
   );
 }
 
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function wrapEmailLayout(title: string, bodyHtml: string): string {
   const appUrl = getAppBaseUrl();
   return `<!doctype html>
@@ -38,11 +47,11 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
         <span style="margin-left:8px;font-size:12px;color:#f04e13;">Nervos Fiber Commerce</span>
       </div>
       <div style="padding:24px;">
-        <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#1c1917;">${title}</h1>
+        <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#1c1917;">${escapeHtml(title)}</h1>
         ${bodyHtml}
       </div>
       <div style="padding:16px 24px;border-top:1px solid #e6e1da;background:#f5f2ee;font-size:12px;color:#78716c;">
-        Powered by <a href="${appUrl}" style="color:#f04e13;text-decoration:none;font-weight:600;">Cartly</a> · Non-custodial checkout on Nervos Fiber Network.
+        Powered by <a href="${escapeHtml(appUrl)}" style="color:#f04e13;text-decoration:none;font-weight:600;">Cartly</a> · Non-custodial checkout on Nervos Fiber Network.
       </div>
     </div>
   </body>
@@ -176,7 +185,7 @@ export async function sendMerchantWelcomeEmail(params: {
       Your merchant workspace is ready. Next step: add your payout wallet address (CKB, Fiber pubkey, or EVM) so payments settle directly to you with 0% platform custody, then publish your first Digital or Physical product.
     </p>
     <p style="margin:20px 0 0;">
-      <a href="${appUrl}/app/products/new" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Set Payout Wallet &amp; Create Product →</a>
+      <a href="${escapeHtml(appUrl)}/app/products/new" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Set Payout Wallet &amp; Create Product →</a>
     </p>`
   );
 
@@ -211,16 +220,16 @@ export async function sendOrderPaidEmails(params: {
   const merchantHtml = wrapEmailLayout(
     `New ${params.amountDisplay} ${params.asset} Sale!`,
     `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
-      <strong>${params.productTitle}</strong> (${params.productType}) just settled on Nervos Fiber Network.
+      <strong>${escapeHtml(params.productTitle)}</strong> (${escapeHtml(params.productType)}) just settled on Nervos Fiber Network.
     </p>
     <div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
-      <div><strong>Amount:</strong> ${params.amountDisplay} ${params.asset}</div>
-      <div><strong>Order ID:</strong> ${params.orderId}</div>
-      <div><strong>Payment Hash:</strong> <code>${params.paymentHash.slice(0, 18)}…</code></div>
-      ${params.buyerName ? `<div><strong>Buyer:</strong> ${params.buyerName}</div>` : ""}
+      <div><strong>Amount:</strong> ${escapeHtml(params.amountDisplay)} ${escapeHtml(params.asset)}</div>
+      <div><strong>Order ID:</strong> ${escapeHtml(params.orderId)}</div>
+      <div><strong>Payment Hash:</strong> <code>${escapeHtml(params.paymentHash.slice(0, 18))}…</code></div>
+      ${params.buyerName ? `<div><strong>Buyer:</strong> ${escapeHtml(params.buyerName)}</div>` : ""}
     </div>
     <p style="margin:18px 0 0;">
-      <a href="${appUrl}/app/sales" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
+      <a href="${escapeHtml(appUrl)}/app/sales" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
     </p>`
   );
 
@@ -239,19 +248,19 @@ export async function sendOrderPaidEmails(params: {
     const buyerHtml = wrapEmailLayout(
       `Payment Confirmed — ${params.productTitle}`,
       `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
-        Thanks for your purchase from <strong>${params.merchantName}</strong>. Your payment of <strong>${params.amountDisplay} ${params.asset}</strong> settled on Nervos Fiber Network.
+        Thanks for your purchase from <strong>${escapeHtml(params.merchantName)}</strong>. Your payment of <strong>${escapeHtml(params.amountDisplay)} ${escapeHtml(params.asset)}</strong> settled on Nervos Fiber Network.
       </p>
       <div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
-        <div><strong>Order ID:</strong> ${params.orderId}</div>
+        <div><strong>Order ID:</strong> ${escapeHtml(params.orderId)}</div>
         <div><strong>Fulfillment:</strong> ${
           params.productType === "DIGITAL"
             ? "Cryptographically unlocked via Fiber HTLC preimage"
             : "Awaiting shipment from merchant"
         }</div>
-        <div><strong>Payment Hash:</strong> <code>${params.paymentHash.slice(0, 18)}…</code></div>
+        <div><strong>Payment Hash:</strong> <code>${escapeHtml(params.paymentHash.slice(0, 18))}…</code></div>
       </div>
       <p style="margin:18px 0 0;">
-        <a href="${receiptUrl}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Verifiable Receipt →</a>
+        <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Verifiable Receipt →</a>
       </p>`
     );
 
@@ -281,17 +290,17 @@ export async function sendOrderShippedEmail(params: {
   const html = wrapEmailLayout(
     `Your order has shipped!`,
     `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
-      <strong>${params.merchantName}</strong> marked your order for <strong>${params.productTitle}</strong> as shipped.
+      <strong>${escapeHtml(params.merchantName)}</strong> marked your order for <strong>${escapeHtml(params.productTitle)}</strong> as shipped.
     </p>
     ${
       params.trackingNumber
         ? `<div style="background:#f5f2ee;border-radius:12px;padding:14px;font-size:13px;margin:14px 0;">
-             <strong>Tracking Number:</strong> <code>${params.trackingNumber}</code>
+             <strong>Tracking Number:</strong> <code>${escapeHtml(params.trackingNumber)}</code>
            </div>`
         : ""
     }
     <p style="margin:18px 0 0;">
-      <a href="${receiptUrl}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order Receipt →</a>
+      <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order Receipt →</a>
     </p>`
   );
 
@@ -317,7 +326,7 @@ export async function sendNotificationEmailConfirmed(params: {
       This email address is now linked to your existing Cartly merchant workspace. You can toggle per-sale email alerts on or off anytime in Settings.
     </p>
     <p style="margin:18px 0 0;">
-      <a href="${appUrl}/app/settings" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Manage Notification Preferences →</a>
+      <a href="${escapeHtml(appUrl)}/app/settings" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Manage Notification Preferences →</a>
     </p>`
   );
 

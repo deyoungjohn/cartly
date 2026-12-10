@@ -3,6 +3,7 @@ import {
   createDemoBuyerFiberClient,
   createMerchantFiberClient,
 } from "@/lib/fiber/client";
+import { getActiveMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
@@ -17,10 +18,15 @@ interface NodeHealth {
 
 async function probeNode(
   envVar: string,
-  factory: () => ReturnType<typeof createMerchantFiberClient>
+  factory: () => ReturnType<typeof createMerchantFiberClient>,
+  includeDetails: boolean
 ): Promise<NodeHealth> {
   if (!process.env[envVar]) {
-    return { configured: false, online: false, error: `${envVar} not set` };
+    return {
+      configured: false,
+      online: false,
+      ...(includeDetails ? { error: `${envVar} not set` } : {}),
+    };
   }
   try {
     const client = factory();
@@ -31,26 +37,43 @@ async function probeNode(
     return {
       configured: true,
       online: true,
-      nodeId: info.node_id,
-      version: info.version,
-      channelCount: channels.channels.length,
+      ...(includeDetails
+        ? {
+            nodeId: info.node_id,
+            version: info.version,
+            channelCount: channels.channels.length,
+          }
+        : {}),
     };
   } catch (err) {
     return {
       configured: true,
       online: false,
-      error: err instanceof Error ? err.message : "Unreachable",
+      ...(includeDetails
+        ? { error: err instanceof Error ? err.message : "Unreachable" }
+        : {}),
     };
   }
 }
 
 export async function GET() {
+  let includeDetails = false;
+  try {
+    const { isDemo } = await getActiveMerchant();
+    includeDetails = !isDemo;
+  } catch {
+    includeDetails = false;
+  }
+
   const [merchantNode, demoBuyerNode] = await Promise.all([
-    probeNode("MERCHANT_FNN_RPC_URL", createMerchantFiberClient),
-    probeNode("DEMO_BUYER_FNN_RPC_URL", createDemoBuyerFiberClient),
+    probeNode("MERCHANT_FNN_RPC_URL", createMerchantFiberClient, includeDetails),
+    probeNode("DEMO_BUYER_FNN_RPC_URL", createDemoBuyerFiberClient, includeDetails),
   ]);
 
+  const status = merchantNode.online ? "ok" : "degraded";
+
   return NextResponse.json({
+    status,
     currency: process.env.FIBER_CURRENCY ?? "Fibt",
     merchantNode,
     demoBuyerNode,

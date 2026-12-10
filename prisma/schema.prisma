@@ -46,6 +46,7 @@ model Merchant {
   webNotifyShipments Boolean   @default(true)
   webNotifyStock     Boolean   @default(true)
   webNotifyAccount   Boolean   @default(true)
+  sessionVersion     Int       @default(1)
   welcomeEmailSentAt DateTime?
   createdAt          DateTime  @default(now())
 
@@ -118,6 +119,7 @@ model Order {
 
   // DIGITAL fulfillment
   wrappedFek        String?
+  downloadTokenHash String?
 
   // PHYSICAL fulfillment
   buyerName         String?

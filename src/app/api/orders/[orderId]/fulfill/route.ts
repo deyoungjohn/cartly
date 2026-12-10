@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sendOrderShippedEmail } from "@/lib/email";
-import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
@@ -16,7 +16,7 @@ export async function POST(
 ) {
   try {
     const { orderId } = await context.params;
-    const merchant = await getOrCreateDefaultMerchant();
+    const merchant = await requireAuthenticatedMerchant();
     const order = await db.order.findFirst({
       where: { id: orderId, merchantId: merchant.id },
       include: { product: { select: { title: true } } },
@@ -67,7 +67,13 @@ export async function POST(
 
     return NextResponse.json({ order: updated });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to fulfill order";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+      return NextResponse.json(
+        { error: "Sign in to your merchant workspace to fulfill orders." },
+        { status: 401 }
+      );
+    }
+    console.error("POST /api/orders/[orderId]/fulfill failed:", err);
+    return NextResponse.json({ error: "Failed to fulfill order" }, { status: 500 });
   }
 }

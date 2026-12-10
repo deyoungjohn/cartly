@@ -158,7 +158,11 @@ export function HostedCheckout({
         await new Promise((r) => setTimeout(r, 250));
         setUnlockStep("decrypting");
 
-        const blobRes = await fetch(unlock.blobUrl);
+        const blobHeaders: Record<string, string> = {};
+        if (session?.downloadToken) {
+          blobHeaders["x-download-token"] = session.downloadToken;
+        }
+        const blobRes = await fetch(unlock.blobUrl, { headers: blobHeaders });
         if (!blobRes.ok) {
           throw new Error("Could not fetch encrypted deliverable");
         }
@@ -238,6 +242,7 @@ export function HostedCheckout({
           expiresAt: data.expiresAt,
           stage: "awaiting_payment",
           e2eeLinkKey: e2eeLinkKeyRef.current ?? undefined,
+          downloadToken: data.downloadToken ?? undefined,
           updatedAt: new Date().toISOString(),
         };
         persistSession(nextSession);
@@ -257,8 +262,13 @@ export function HostedCheckout({
   const pollOrderStatus = useCallback(
     async (activeSession: PersistedCheckoutSession) => {
       try {
+        const statusHeaders: Record<string, string> = {};
+        if (activeSession.downloadToken) {
+          statusHeaders["x-download-token"] = activeSession.downloadToken;
+        }
         const res = await fetch(`/api/orders/${activeSession.orderId}/status`, {
           cache: "no-store",
+          headers: statusHeaders,
         });
         if (!res.ok) return;
         const data = await res.json();

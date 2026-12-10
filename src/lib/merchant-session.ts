@@ -1,40 +1,65 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Merchant } from "@prisma/client";
 import { cookies } from "next/headers";
+import { getSessionSigningKey } from "@/lib/crypto/master-key";
 import { db } from "@/lib/db";
 
 export const DEFAULT_MERCHANT_SLUG = "nusantara-studio";
 export const SESSION_COOKIE_NAME = "cartly_merchant_session";
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-function getSigningSecret(): string {
-  return (
-    process.env.CARTLY_MASTER_KEY ??
-    "0000000000000000000000000000000000000000000000000000000000000000"
-  );
+export interface VerifiedSessionPayload {
+  merchantId: string;
+  sessionVersion: number;
 }
 
-export function signMerchantSessionToken(merchantId: string): string {
-  const sig = createHmac("sha256", getSigningSecret())
-    .update(merchantId)
+export function signMerchantSessionToken(
+  merchantId: string,
+  sessionVersion = 1,
+  ttlSec = SESSION_TTL_SECONDS,
+  nowSec = Math.floor(Date.now() / 1000)
+): string {
+  const exp = nowSec + ttlSec;
+  const payload = `${merchantId}.${sessionVersion}.${exp}`;
+  const sig = createHmac("sha256", getSessionSigningKey())
+    .update(payload)
     .digest("hex");
-  return `${merchantId}.${sig}`;
+  return `${payload}.${sig}`;
 }
 
-export function verifyMerchantSessionToken(token: string): string | null {
-  const idx = token.lastIndexOf(".");
-  if (idx <= 0) return null;
-  const merchantId = token.slice(0, idx);
-  const sigHex = token.slice(idx + 1);
-  if (!/^[0-9a-f]{64}$/i.test(sigHex)) return null;
+export function verifyMerchantSessionToken(
+  token: string,
+  nowSec = Math.floor(Date.now() / 1000)
+): VerifiedSessionPayload | null {
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
 
-  const expectedHex = createHmac("sha256", getSigningSecret())
-    .update(merchantId)
+  const [merchantId, verRaw, expRaw, sigHex] = parts;
+  if (
+    !merchantId ||
+    !/^\d+$/.test(verRaw) ||
+    !/^\d+$/.test(expRaw) ||
+    !/^[0-9a-f]{64}$/i.test(sigHex)
+  ) {
+    return null;
+  }
+
+  const sessionVersion = Number(verRaw);
+  const exp = Number(expRaw);
+  if (!Number.isSafeInteger(sessionVersion) || !Number.isFinite(exp) || exp <= nowSec) {
+    return null;
+  }
+
+  const payload = `${merchantId}.${verRaw}.${expRaw}`;
+  const expectedHex = createHmac("sha256", getSessionSigningKey())
+    .update(payload)
     .digest("hex");
 
   const a = Buffer.from(sigHex, "hex");
   const b = Buffer.from(expectedHex, "hex");
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  return merchantId;
+
+  return { merchantId, sessionVersion };
 }
 
 export function normalizeWalletAddress(raw: string): string {
@@ -83,7 +108,7 @@ export async function getDemoMerchant(): Promise<Merchant> {
 
 /**
  * Resolves the active merchant for the current request:
- * 1. If a signed wallet session cookie is present and valid, returns that wallet's merchant.
+ * 1. If a signed, unexpired session cookie is present and matches `sessionVersion`, returns that merchant.
  * 2. Otherwise falls back to the demo merchant so unauthenticated exploration works cleanly.
  */
 export async function getActiveMerchant(): Promise<{
@@ -94,12 +119,12 @@ export async function getActiveMerchant(): Promise<{
     const cookieStore = await cookies();
     const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (rawToken) {
-      const merchantId = verifyMerchantSessionToken(rawToken);
-      if (merchantId) {
+      const verified = verifyMerchantSessionToken(rawToken);
+      if (verified) {
         const found = await db.merchant.findUnique({
-          where: { id: merchantId },
+          where: { id: verified.merchantId },
         });
-        if (found) {
+        if (found && found.sessionVersion === verified.sessionVersion) {
           return {
             merchant: found,
             isDemo: found.slug === DEFAULT_MERCHANT_SLUG && !found.walletAddress,
@@ -116,8 +141,19 @@ export async function getActiveMerchant(): Promise<{
 }
 
 /**
- * Backward-compatible helper used across API routes and server pages.
- * Automatically scopes to the connected wallet's merchant workspace when signed in.
+ * Enforces an authenticated non-demo merchant session for all state-changing endpoints.
+ */
+export async function requireAuthenticatedMerchant(): Promise<Merchant> {
+  const { merchant, isDemo } = await getActiveMerchant();
+  if (isDemo) {
+    throw new Error("AUTH_REQUIRED");
+  }
+  return merchant;
+}
+
+/**
+ * Read-only helper for dashboard pages and GET routes.
+ * Automatically scopes to the signed-in merchant workspace or demo preview.
  */
 export async function getOrCreateDefaultMerchant(): Promise<Merchant> {
   const { merchant } = await getActiveMerchant();

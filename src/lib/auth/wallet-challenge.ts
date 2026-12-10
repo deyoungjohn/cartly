@@ -4,12 +4,10 @@ import { verifyMessage } from "viem";
 export const WALLET_NONCE_COOKIE_NAME = "cartly_wallet_nonce";
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 
+import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
+
 function getNonceSigningSecret(): Buffer {
-  const base =
-    process.env.CARTLY_MASTER_KEY ||
-    process.env.SESSION_SECRET ||
-    "0000000000000000000000000000000000000000000000000000000000000000";
-  return createHmac("sha256", base)
+  return createHmac("sha256", getMasterKeyBuffer())
     .update("cartly-wallet-nonce-v1")
     .digest();
 }

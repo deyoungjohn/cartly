@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/wallet-challenge";
 import {
   SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
   findOrCreateWalletMerchant,
   getActiveMerchant,
   isValidWalletAddress,
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const token = signMerchantSessionToken(merchant.id);
+    const token = signMerchantSessionToken(merchant.id, merchant.sessionVersion);
     const res = NextResponse.json({
       authenticated: true,
       isDemo: false,
@@ -187,7 +188,7 @@ export async function POST(request: Request) {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: SESSION_TTL_SECONDS,
     });
 
     // Clear single-use challenge nonce cookie after verification
@@ -204,13 +205,24 @@ export async function POST(request: Request) {
     return res;
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Wallet sign-in failed" },
+      { error: "Wallet sign-in failed" },
       { status: 500 }
     );
   }
 }
 
 export async function DELETE() {
+  try {
+    const active = await getActiveMerchant();
+    if (!active.isDemo) {
+      await db.merchant.update({
+        where: { id: active.merchant.id },
+        data: { sessionVersion: { increment: 1 } },
+      });
+    }
+  } catch {
+    // Best-effort server-side token revocation
+  }
   const res = NextResponse.json({ authenticated: false, isDemo: true });
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
