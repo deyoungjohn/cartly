@@ -9,6 +9,8 @@ import { MorphSelect } from "@/components/ui/morph-select";
 import { Card, Chip, IconBox } from "@/components/ui/primitives";
 import {
   appendLinkKeyToUrl,
+  buildSingleProductKeyBackupText,
+  downloadTextFile,
   encryptFileZeroKnowledgeInBrowser,
   saveMerchantLinkKey,
 } from "@/lib/crypto/browser";
@@ -225,6 +227,18 @@ export function NewProductForm() {
     }
   };
 
+  const downloadKeyBackup = () => {
+    if (!created) return;
+    const text = buildSingleProductKeyBackupText({
+      title: created.title,
+      slug: created.slug,
+      paymentLink: created.paymentLink,
+      fileName: created.fileName,
+      fileSha256: created.fileSha256,
+    });
+    downloadTextFile(`${created.slug}-e2ee-key-backup.txt`, text);
+  };
+
   return (
     <>
       <PageHeader
@@ -268,14 +282,25 @@ export function NewProductForm() {
             <code className="break-all font-mono text-[13px] font-medium text-fg">
               {created.paymentLink}
             </code>
-            <button
-              type="button"
-              onClick={copyHostedLink}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-            >
-              <Icon name="links" className="size-4" />
-              {copied ? "Copied!" : "Copy payment link"}
-            </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={copyHostedLink}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+              >
+                <Icon name="links" className="size-4" />
+                {copied ? "Copied!" : "Copy payment link"}
+              </button>
+              {created.e2eeClientEncrypted ? (
+                <button
+                  type="button"
+                  onClick={downloadKeyBackup}
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-accent hover:text-accent-text"
+                >
+                  Download key backup (.txt)
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {created.type === "DIGITAL" && created.fileSha256 ? (
@@ -290,13 +315,22 @@ export function NewProductForm() {
                 <code className="font-mono">{created.fileSha256}</code>)
               </p>
               {created.e2eeClientEncrypted ? (
-                <p className="opacity-90">
-                  Encrypted in your browser before upload—Cartly never saw your
-                  file or full key. Always share the complete link above
-                  including <code className="font-mono">#...</code> (the
-                  fragment never reaches our servers, and unlocks only after
-                  Fiber payment).
-                </p>
+                <div className="space-y-1 opacity-95">
+                  <p>
+                    Encrypted in your browser before upload—Cartly never saw
+                    your file or full key. Always share the complete link above
+                    including <code className="font-mono">#...</code> (the
+                    fragment never reaches our servers, and unlocks only after
+                    Fiber payment).
+                  </p>
+                  <p className="font-medium">
+                    Key recovery notice: This <code className="font-mono">#...</code>{" "}
+                    key is stored only in this browser&apos;s local vault.
+                    Download the backup file above or save the full link in your
+                    password manager—Cartly cannot recover it if you clear
+                    browser data or switch devices.
+                  </p>
+                </div>
               ) : null}
             </div>
           ) : null}
