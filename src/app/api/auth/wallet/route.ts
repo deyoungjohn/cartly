@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import {
+  CccSignatureSchema,
   WALLET_NONCE_COOKIE_NAME,
+  verifyCccWalletSignature,
   verifyEvmWalletSignature,
   verifySignedWalletNonce,
 } from "@/lib/auth/wallet-challenge";
@@ -26,7 +28,7 @@ const ConnectWalletSchema = z.object({
     .min(10, "Wallet address is required")
     .refine(isValidWalletAddress, {
       message:
-        "Enter a valid EVM (0x...), CKB (ckt1.../ckb1...), or Fiber pubkey address",
+        "Enter a valid CKB (ckt1.../ckb1...), EVM (0x...), or Fiber pubkey address",
     }),
   storeName: z.string().trim().max(80).optional(),
   bindToCurrent: z.boolean().optional(),
@@ -36,6 +38,7 @@ const ConnectWalletSchema = z.object({
     .trim()
     .regex(/^0x[0-9a-fA-F]{128,132}$/, "Invalid EIP-191 wallet signature")
     .optional(),
+  cccSignature: CccSignatureSchema.optional(),
 });
 
 export async function POST(request: Request) {
@@ -62,36 +65,40 @@ export async function POST(request: Request) {
     const nonceCookie = cookieStore.get(WALLET_NONCE_COOKIE_NAME)?.value;
     let consumedNonce = false;
 
-    // Require cryptographic ownership verification for wallet sign-in (and for
-    // EVM signatures when supplied during payout binding).
+    const hasCccProof = Boolean(parsed.data.cccSignature && parsed.data.message);
+    const hasEvmProof = Boolean(
+      parsed.data.signature &&
+        parsed.data.message &&
+        /^0x[0-9a-fA-F]{40}$/.test(normalized)
+    );
+
+    // Require cryptographic ownership verification for direct wallet sign-in
+    // (supports JoyID Passkey / CKB wallets via CCC AND MetaMask/EVM EIP-191).
     if (!isBindingToAuthenticatedAccount) {
-      if (!/^0x[0-9a-fA-F]{40}$/.test(normalized)) {
-        return NextResponse.json(
-          {
-            error:
-              "Direct wallet sign-in requires an EVM browser wallet signature. Sign in with Email first to link a CKB or Fiber payout address.",
-          },
-          { status: 401 }
-        );
-      }
-
       const expectedNonce = verifySignedWalletNonce(nonceCookie);
-      if (!expectedNonce || !parsed.data.message || !parsed.data.signature) {
+      if (!expectedNonce || (!hasCccProof && !hasEvmProof)) {
         return NextResponse.json(
           {
             error:
-              "Wallet ownership signature verification failed (missing or expired challenge nonce).",
+              "Direct wallet sign-in requires a cryptographic signature from JoyID / CKB (CCC) or an EVM wallet.",
           },
           { status: 401 }
         );
       }
 
-      const valid = await verifyEvmWalletSignature({
-        address: normalized,
-        message: parsed.data.message,
-        signature: parsed.data.signature,
-        expectedNonce,
-      });
+      const valid = hasCccProof
+        ? await verifyCccWalletSignature({
+            address: normalized,
+            message: parsed.data.message!,
+            cccSignature: parsed.data.cccSignature!,
+            expectedNonce,
+          })
+        : await verifyEvmWalletSignature({
+            address: normalized,
+            message: parsed.data.message!,
+            signature: parsed.data.signature!,
+            expectedNonce,
+          });
 
       if (!valid) {
         return NextResponse.json(
@@ -100,7 +107,7 @@ export async function POST(request: Request) {
         );
       }
       consumedNonce = true;
-    } else if (parsed.data.signature && parsed.data.message && /^0x[0-9a-fA-F]{40}$/.test(normalized)) {
+    } else if (hasCccProof || hasEvmProof) {
       const expectedNonce = verifySignedWalletNonce(nonceCookie);
       if (!expectedNonce) {
         return NextResponse.json(
@@ -108,12 +115,19 @@ export async function POST(request: Request) {
           { status: 401 }
         );
       }
-      const valid = await verifyEvmWalletSignature({
-        address: normalized,
-        message: parsed.data.message,
-        signature: parsed.data.signature,
-        expectedNonce,
-      });
+      const valid = hasCccProof
+        ? await verifyCccWalletSignature({
+            address: normalized,
+            message: parsed.data.message!,
+            cccSignature: parsed.data.cccSignature!,
+            expectedNonce,
+          })
+        : await verifyEvmWalletSignature({
+            address: normalized,
+            message: parsed.data.message!,
+            signature: parsed.data.signature!,
+            expectedNonce,
+          });
       if (!valid) {
         return NextResponse.json(
           { error: "Wallet ownership signature verification failed." },
@@ -169,7 +183,10 @@ export async function POST(request: Request) {
       });
     }
 
-    const token = signMerchantSessionToken(merchant.id, merchant.sessionVersion);
+    const token = signMerchantSessionToken(
+      merchant.id,
+      merchant.sessionVersion
+    );
     const res = NextResponse.json({
       authenticated: true,
       isDemo: false,
@@ -204,26 +221,27 @@ export async function POST(request: Request) {
 
     return res;
   } catch (err) {
+    console.error("POST /api/auth/wallet failed:", err);
     return NextResponse.json(
-      { error: "Wallet sign-in failed" },
+      { error: "Failed to connect wallet" },
       { status: 500 }
     );
   }
 }
 
 export async function DELETE() {
-  try {
-    const active = await getActiveMerchant();
-    if (!active.isDemo) {
-      await db.merchant.update({
-        where: { id: active.merchant.id },
-        data: { sessionVersion: { increment: 1 } },
-      });
-    }
-  } catch {
-    // Best-effort server-side token revocation
+  const active = await getActiveMerchant();
+  if (!active.isDemo) {
+    await db.merchant.update({
+      where: { id: active.merchant.id },
+      data: { sessionVersion: { increment: 1 } },
+    });
   }
-  const res = NextResponse.json({ authenticated: false, isDemo: true });
+
+  const res = NextResponse.json({
+    authenticated: false,
+    isDemo: true,
+  });
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",

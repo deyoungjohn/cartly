@@ -1,7 +1,8 @@
 "use client";
 
+import { ccc } from "@ckb-ccc/connector-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
 
@@ -40,6 +41,9 @@ export function WalletConnectModal({
   onSessionChange: (next: MerchantSessionSummary) => void;
 }) {
   const router = useRouter();
+  const { open: openCccModal, wallet: cccWallet, disconnect: disconnectCcc } = ccc.useCcc();
+  const cccSigner = ccc.useSigner();
+
   const [authTab, setAuthTab] = useState<"email" | "wallet">("email");
   const [emailMode, setEmailMode] = useState<"signup" | "login">("signup");
 
@@ -47,16 +51,44 @@ export function WalletConnectModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [manualAddress, setManualAddress] = useState("");
+  const [cccAddress, setCccAddress] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!cccSigner) {
+      setCccAddress(null);
+      return;
+    }
+    void cccSigner
+      .getRecommendedAddress()
+      .then((addr) => {
+        if (active) setCccAddress(addr);
+      })
+      .catch(() => {
+        if (active) setCccAddress(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cccSigner]);
 
   if (!open) return null;
 
   async function completeWalletLogin(
     walletAddress: string,
     bindToCurrent = false,
-    authProof?: { message: string; signature: string }
+    authProof?: {
+      message: string;
+      signature?: string;
+      cccSignature?: {
+        signature: string;
+        identity: string;
+        signType: string;
+      };
+    }
   ) {
     const res = await fetch("/api/auth/wallet", {
       method: "POST",
@@ -67,6 +99,7 @@ export function WalletConnectModal({
         bindToCurrent,
         message: authProof?.message,
         signature: authProof?.signature,
+        cccSignature: authProof?.cccSignature,
       }),
     });
     const data = await res.json();
@@ -109,17 +142,81 @@ export function WalletConnectModal({
     }
   }
 
+  async function handleCccWalletAuth(bindToCurrent = false) {
+    setError(null);
+    if (!cccSigner) {
+      openCccModal();
+      return;
+    }
+    if (!bindToCurrent && storeName.trim().length < 2) {
+      setError(
+        "Please enter your business name (at least 2 characters) before signing in with your wallet."
+      );
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const address = await cccSigner.getRecommendedAddress();
+      if (!address) {
+        throw new Error("Could not read CKB address from connected wallet.");
+      }
+
+      const nonceRes = await fetch("/api/auth/wallet/nonce", {
+        cache: "no-store",
+      });
+      if (!nonceRes.ok) {
+        throw new Error("Could not initialize wallet sign-in challenge.");
+      }
+      const { nonce, issuedAt } = (await nonceRes.json()) as {
+        nonce: string;
+        issuedAt: string;
+      };
+
+      const message = [
+        "Sign in to Cartly Merchant Workspace",
+        `Address: ${address}`,
+        `Nonce: ${nonce}`,
+        `Issued At: ${issuedAt}`,
+      ].join("\n");
+
+      let signed: ccc.Signature;
+      try {
+        signed = await cccSigner.signMessage(message);
+      } catch {
+        throw new Error("Signature cancelled in wallet.");
+      }
+
+      await completeWalletLogin(address, bindToCurrent, {
+        message,
+        cccSignature: {
+          signature: signed.signature,
+          identity: signed.identity,
+          signType: signed.signType,
+        },
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "CKB / JoyID wallet sign-in failed"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleBrowserWallet(bindToCurrent = false) {
     setError(null);
     if (!bindToCurrent && storeName.trim().length < 2) {
-      setError("Please enter your business name (at least 2 characters) before connecting your wallet.");
+      setError(
+        "Please enter your business name (at least 2 characters) before connecting your wallet."
+      );
       return;
     }
     setBusy(true);
     try {
       if (typeof window === "undefined" || !window.ethereum) {
         throw new Error(
-          "No browser wallet detected (MetaMask / Rabby / OKX). Paste a CKB, Fiber, or 0x address below instead."
+          "No EVM browser wallet detected (MetaMask / Rabby / OKX). Use JoyID Passkey / CKB Wallet above instead."
         );
       }
 
@@ -172,7 +269,9 @@ export function WalletConnectModal({
     e.preventDefault();
     setError(null);
     if (!bindToCurrent && storeName.trim().length < 2) {
-      setError("Please enter your business name (at least 2 characters) before continuing.");
+      setError(
+        "Please enter your business name (at least 2 characters) before continuing."
+      );
       return;
     }
     setBusy(true);
@@ -190,6 +289,9 @@ export function WalletConnectModal({
     setBusy(true);
     try {
       await fetch("/api/auth/wallet", { method: "DELETE" });
+      if (cccWallet) {
+        await disconnectCcc();
+      }
       const res = await fetch("/api/auth/session");
       const data = await res.json();
       onSessionChange(data as MerchantSessionSummary);
@@ -228,9 +330,9 @@ export function WalletConnectModal({
             <p className="mt-1 text-[13px] text-muted">
               {session.authenticated
                 ? needsPayoutWallet
-                  ? "Add a wallet address to receive non-custodial Fiber payments before creating your first product."
+                  ? "Add a CKB, JoyID, or EVM wallet address to receive Fiber settlements before creating your first product."
                   : "Your products, payment links, orders, and customer receipts are isolated to this store."
-                : "Create your own merchant store with email or connect a wallet directly."}
+                : "Create your merchant store with JoyID Passkey, a CKB/EVM wallet, or email."}
             </p>
           </div>
           <button
@@ -268,12 +370,24 @@ export function WalletConnectModal({
               <div className="space-y-3">
                 <button
                   type="button"
-                  onClick={() => handleBrowserWallet(true)}
+                  onClick={() => void handleCccWalletAuth(true)}
                   disabled={busy}
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                 >
                   <Icon name="wallet" className="size-4" />
-                  {busy ? "Linking..." : "Connect Browser Wallet (MetaMask / EVM)"}
+                  {busy
+                    ? "Linking..."
+                    : cccSigner && cccAddress
+                      ? `Link ${cccWallet?.name ?? "CKB Wallet"} (${cccAddress.slice(0, 8)}…${cccAddress.slice(-5)})`
+                      : "Connect JoyID Passkey / CKB Wallet (CCC)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleBrowserWallet(true)}
+                  disabled={busy}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
+                >
+                  Connect MetaMask / EVM Wallet
                 </button>
                 <form
                   onSubmit={(e) => handleManualSubmit(e, true)}
@@ -281,7 +395,7 @@ export function WalletConnectModal({
                 >
                   <FloatingLabelInput
                     id="modal-link-wallet"
-                    label="CKB, Fiber pubkey, or 0x address"
+                    label="Or paste CKB, Fiber pubkey, or 0x address"
                     type="text"
                     required
                     value={manualAddress}
@@ -361,7 +475,7 @@ export function WalletConnectModal({
                     : "text-muted hover:text-fg"
                 }`}
               >
-                Wallet Direct
+                JoyID / Wallet
               </button>
             </div>
 
@@ -390,7 +504,11 @@ export function WalletConnectModal({
 
                 <FloatingLabelInput
                   id="cartly-auth-password"
-                  label={emailMode === "signup" ? "Password (min 8 chars)" : "Password"}
+                  label={
+                    emailMode === "signup"
+                      ? "Password (min 8 chars)"
+                      : "Password"
+                  }
                   type="password"
                   required
                   minLength={emailMode === "signup" ? 8 : 1}
@@ -445,7 +563,7 @@ export function WalletConnectModal({
                 </p>
               </form>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <FloatingLabelInput
                   id="cartly-store-name"
                   label="Business / Store Name"
@@ -458,30 +576,47 @@ export function WalletConnectModal({
 
                 <button
                   type="button"
-                  onClick={() => handleBrowserWallet(false)}
+                  onClick={() => void handleCccWalletAuth(false)}
                   disabled={busy}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
                 >
                   <Icon name="wallet" className="size-4" />
                   {busy
-                    ? "Connecting..."
-                    : "Connect Browser Wallet (MetaMask / EVM)"}
+                    ? "Signing in..."
+                    : cccSigner && cccAddress
+                      ? `Sign In with ${cccWallet?.name ?? "CKB Wallet"}`
+                      : "Connect JoyID Passkey / CKB Wallet"}
+                </button>
+
+                {cccSigner && cccAddress ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2 text-[11.5px] text-muted">
+                    <span className="truncate font-mono text-fg">
+                      {cccWallet?.name ?? "CCC"} · {cccAddress.slice(0, 10)}…
+                      {cccAddress.slice(-6)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openCccModal()}
+                      className="shrink-0 font-semibold text-accent-text hover:underline"
+                    >
+                      Switch
+                    </button>
+                  </div>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => void handleBrowserWallet(false)}
+                  disabled={busy}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-60"
+                >
+                  Connect MetaMask / EVM Browser Wallet
                 </button>
 
                 <p className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] leading-relaxed text-muted">
-                  Direct wallet sign-in requires a cryptographic signature. Using a CKB or Fiber pubkey? Create an{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab("email");
-                      setEmailMode("signup");
-                      setError(null);
-                    }}
-                    className="font-semibold text-accent-text hover:underline"
-                  >
-                    Email Account
-                  </button>{" "}
-                  first, then link your CKB or Fiber payout address.
+                  Powered by <strong>Nervos CCC</strong> — sign in passwordlessly with{" "}
+                  <strong>JoyID Passkey</strong> (FaceID / TouchID, no browser
+                  extension required), UTXO Global, OKX, Rei, or MetaMask.
                 </p>
               </div>
             )}

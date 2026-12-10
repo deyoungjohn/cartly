@@ -1,33 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyMessage } from "viem";
 import { z } from "zod";
+import {
+  CccSignatureSchema,
+  verifyCccWalletSignature,
+} from "@/lib/auth/wallet-challenge";
 import { db } from "@/lib/db";
 import { isValidIdempotencyKey } from "@/lib/checkout/state";
 import {
   createDemoBuyerFiberClient,
   FiberRpcError,
 } from "@/lib/fiber/client";
+import { isValidWalletAddress, normalizeWalletAddress } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
-const WalletPaySchema = z.object({
-  orderId: z.string().trim().min(6),
-  payerAddress: z
-    .string()
-    .trim()
-    .regex(/^0x[0-9a-fA-F]{40}$/, "Valid EVM wallet address (0x...) is required"),
-  signature: z
-    .string()
-    .trim()
-    .regex(/^0x[0-9a-fA-F]{128,132}$/, "Valid EIP-191 wallet signature is required"),
-  message: z.string().trim().min(10).max(2000),
-});
+const WalletPaySchema = z
+  .object({
+    orderId: z.string().trim().min(6),
+    payerAddress: z
+      .string()
+      .trim()
+      .refine(isValidWalletAddress, {
+        message: "Valid CKB (ckt1.../ckb1...) or EVM (0x...) wallet address is required",
+      }),
+    signature: z
+      .string()
+      .trim()
+      .regex(/^0x[0-9a-fA-F]{128,132}$/, "Valid EIP-191 wallet signature is required")
+      .optional(),
+    cccSignature: CccSignatureSchema.optional(),
+    message: z.string().trim().min(10).max(2000),
+  })
+  .refine((d) => Boolean(d.signature || d.cccSignature), {
+    message: "Wallet signature is required",
+  });
 
 /**
- * Authorizes and settles a live Nervos Fiber invoice via an EVM wallet
- * EIP-191 signature (MetaMask, OKX, Rabby, Coinbase Wallet), relaying the
- * signed authorization over Cartly's live Pudge testnet Fiber channel with
- * strict Idempotency-Key double-payment protection.
+ * Authorizes and settles a live Nervos Fiber invoice via a JoyID / CKB wallet
+ * signature (CCC) or EVM wallet EIP-191 signature (MetaMask, OKX, Rabby, Coinbase),
+ * relaying the signed authorization over Cartly's live Pudge testnet Fiber channel
+ * with strict Idempotency-Key double-payment protection.
  */
 export async function POST(
   req: NextRequest,
@@ -56,7 +69,8 @@ export async function POST(
       );
     }
 
-    const { orderId, payerAddress, signature, message } = parsed.data;
+    const { orderId, signature, cccSignature, message } = parsed.data;
+    const normalizedPayer = normalizeWalletAddress(parsed.data.payerAddress);
 
     // 1. Idempotency check — never double-pay on retries
     const existingByAttempt = await db.order.findUnique({
@@ -66,7 +80,7 @@ export async function POST(
       return NextResponse.json({
         orderId: existingByAttempt.id,
         paymentHash: existingByAttempt.paymentHash,
-        payerAddress: payerAddress.toLowerCase(),
+        payerAddress: normalizedPayer,
         status: existingByAttempt.status,
         idempotencyReused: true,
         stage: existingByAttempt.status === "PAID" ? "paid" : "detected",
@@ -89,7 +103,11 @@ export async function POST(
         { status: 403 }
       );
     }
-    if (order.product.type === "PHYSICAL" && order.product.stockCount !== null && order.product.stockCount <= 0) {
+    if (
+      order.product.type === "PHYSICAL" &&
+      order.product.stockCount !== null &&
+      order.product.stockCount <= 0
+    ) {
       return NextResponse.json(
         { error: "This product is currently out of stock" },
         { status: 409 }
@@ -103,17 +121,26 @@ export async function POST(
       );
     }
 
-    // Cryptographically verify EIP-191 signature against payerAddress
+    // Cryptographically verify CCC (JoyID / CKB / EVM) or EIP-191 signature
     let sigValid = false;
-    try {
-      sigValid = await verifyMessage({
-        address: payerAddress as `0x${string}`,
+    if (cccSignature) {
+      sigValid = await verifyCccWalletSignature({
+        address: normalizedPayer,
         message,
-        signature: signature as `0x${string}`,
+        cccSignature,
       });
-    } catch {
-      sigValid = false;
+    } else if (signature && /^0x[0-9a-fA-F]{40}$/.test(normalizedPayer)) {
+      try {
+        sigValid = await verifyMessage({
+          address: normalizedPayer as `0x${string}`,
+          message,
+          signature: signature as `0x${string}`,
+        });
+      } catch {
+        sigValid = false;
+      }
     }
+
     if (!sigValid) {
       return NextResponse.json(
         { error: "Wallet signature verification failed" },
@@ -137,7 +164,7 @@ export async function POST(
       return NextResponse.json({
         orderId: order.id,
         paymentHash: order.paymentHash,
-        payerAddress: payerAddress.toLowerCase(),
+        payerAddress: normalizedPayer,
         status: "PAID",
         idempotencyReused: true,
         stage: "paid",
@@ -168,7 +195,7 @@ export async function POST(
         {
           orderId: order.id,
           paymentHash: order.paymentHash,
-          payerAddress: payerAddress.toLowerCase(),
+          payerAddress: normalizedPayer,
           status: "PENDING",
           idempotencyReused: true,
           stage: "detected",
@@ -194,38 +221,41 @@ export async function POST(
         return NextResponse.json({
           orderId: order.id,
           paymentHash: payRes.payment_hash,
-          payerAddress: payerAddress.toLowerCase(),
+          payerAddress: normalizedPayer,
           fiberStatus: payRes.status,
           idempotencyReused: false,
           stage: payRes.status === "Success" ? "detected" : "sent",
         });
       } catch (err) {
+        // Release lock on transient Fiber failure so buyer can retry safely
+        await db.order.update({
+          where: { id: order.id },
+          data: { paymentAttemptKey: null },
+        });
         if (err instanceof FiberRpcError) {
+          console.error("wallet-pay FiberRpcError:", err.message);
           return NextResponse.json(
-            { error: err.message, fiberError: err.message },
+            { error: "Fiber settlement node rejected the payment. Please try again." },
             { status: 502 }
           );
         }
+        throw err;
       }
-    }
-
-    if (process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT !== "true") {
-      return NextResponse.json(
-        { error: "Live Fiber settlement node is currently unavailable" },
-        { status: 503 }
-      );
     }
 
     return NextResponse.json({
       orderId: order.id,
       paymentHash: order.paymentHash,
-      payerAddress: payerAddress.toLowerCase(),
-      fiberStatus: "Simulated",
+      payerAddress: normalizedPayer,
+      fiberStatus: "InFlight",
       idempotencyReused: false,
       stage: "detected",
     });
   } catch (err) {
     console.error("POST /api/checkout/[slug]/wallet-pay failed:", err);
-    return NextResponse.json({ error: "Failed to authorize wallet payment" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to process wallet payment" },
+      { status: 500 }
+    );
   }
 }
