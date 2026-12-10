@@ -25,6 +25,7 @@ Commands:
   --init                Download Fiber (${FNN_IMAGE}), generate keys, start Merchant + Demo Buyer FNN nodes on private subnet ${FNN_SUBNET}, wire Cartly .env, and print testnet faucet addresses [default]
   --addresses           Print both nodes' Pudge testnet ckt1... addresses for https://faucet.nervos.org/
   --open-channel [CKB]  Connect Demo Buyer FNN -> Merchant FNN and open a live CKB channel (default: 500 CKB)
+  --open-udt-channel [AMT] [JSON]  Open an xUDT/RUSD Fiber channel using funding_udt_type_script JSON (or FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in .env)
   --status              Show container status, node_info, and channel list for both FNN nodes + Cartly health
   --logs [m|b] [N|-f]   Show logs for merchant (m, default) or buyer (b) node
   --restart             Restart both FNN containers and ensure cartly-web is attached to ${FNN_NET}
@@ -287,6 +288,93 @@ PYEOF
   echo "Channel is still confirming on Pudge. Check again with: bash ~/cartly/deploy/lightsail-fnn-setup.sh --status"
 }
 
+
+cmd_open_udt_channel() {
+  local udt_amount="${1:-100}"
+  local udt_json="${2:-}"
+
+  if [ -z "$udt_json" ] && [ -f "${APP_DIR}/.env" ]; then
+    udt_json="$(grep -E '^FIBER_RUSD_UDT_TYPE_SCRIPT_JSON=' "${APP_DIR}/.env" | head -n1 | cut -d= -f2- | sed -e "s/^'//" -e "s/'$//" -e 's/^"//' -e 's/"$//')"
+  fi
+
+  if [ -z "$udt_json" ]; then
+    echo "ERROR: Provide UDT type_script JSON as arg 2 or set FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in ${APP_DIR}/.env"
+    echo 'Example: bash ~/cartly/deploy/lightsail-fnn-setup.sh --open-udt-channel 100 '''{"code_hash":"0x...","hash_type":"type","args":"0x..."}''''
+    exit 1
+  fi
+
+  local base_units_hex
+  base_units_hex="$(python3 -c "print(hex(int(${udt_amount}) * 100_000_000))")"
+
+  echo "=== Reading Merchant FNN pubkey & peer_id ==="
+  local m_info m_pubkey m_peer_id
+  m_info="$(rpc_call "$MERCHANT_IP" "node_info" "[]")"
+  read -r m_pubkey m_peer_id < <(python3 - "$m_info" << 'PYEOF'
+import json, sys
+res = json.loads(sys.argv[1]).get("result") or {}
+pubkey = res.get("pubkey") or res.get("node_id") or ""
+peer_id = ""
+for a in res.get("addresses") or []:
+    if "/p2p/" in a:
+        peer_id = a.split("/p2p/")[-1]
+        break
+print(pubkey, peer_id)
+PYEOF
+)
+
+  if [ -z "$m_pubkey" ] || [ -z "$m_peer_id" ]; then
+    echo "ERROR: Could not read Merchant FNN pubkey/peer_id from node_info: $m_info"
+    exit 1
+  fi
+
+  local m_addr="/ip4/${MERCHANT_IP}/tcp/8228/p2p/${m_peer_id}"
+  echo "Connecting Demo Buyer FNN -> ${m_addr}..."
+  rpc_call "$BUYER_IP" "connect_peer" "[{\"address\":\"${m_addr}\"}]" >/dev/null || true
+
+  local payload
+  payload="$(python3 - "$m_pubkey" "$base_units_hex" "$udt_json" << 'PYEOF'
+import json, sys
+pubkey, amount_hex, udt_raw = sys.argv[1], sys.argv[2], sys.argv[3]
+udt_script = json.loads(udt_raw)
+for k in ("code_hash", "hash_type", "args"):
+    if k not in udt_script:
+        raise SystemExit(f"UDT JSON missing required key: {k}")
+print(json.dumps([{
+    "pubkey": pubkey,
+    "funding_amount": amount_hex,
+    "funding_udt_type_script": udt_script,
+    "public": True,
+}]))
+PYEOF
+)"
+
+  echo "Opening ${udt_amount} RUSD/xUDT (${base_units_hex} base units) channel to pubkey ${m_pubkey}..."
+  rpc_call "$BUYER_IP" "open_channel" "$payload"
+  echo ""
+
+  if [ -f "${APP_DIR}/.env" ]; then
+    python3 - "${APP_DIR}/.env" "$udt_json" << 'PYEOF'
+import sys
+env_path, udt_json = sys.argv[1], sys.argv[2]
+lines = open(env_path, "r", encoding="utf-8").read().splitlines()
+updated = False
+for i, line in enumerate(lines):
+    if line.startswith("FIBER_RUSD_UDT_TYPE_SCRIPT_JSON="):
+        lines[i] = f"FIBER_RUSD_UDT_TYPE_SCRIPT_JSON='{udt_json}'"
+        updated = True
+        break
+if not updated:
+    lines.append(f"FIBER_RUSD_UDT_TYPE_SCRIPT_JSON='{udt_json}'")
+open(env_path, "w", encoding="utf-8").write("
+".join(lines) + "
+")
+PYEOF
+    echo "Updated FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in ${APP_DIR}/.env. Restarting web container..."
+    (cd "$APP_DIR" && sudo docker compose --env-file .env -f deploy/docker-compose.vps.yml up -d web)
+    attach_web_to_fnn_net
+  fi
+}
+
 cmd_status() {
   echo "=== FNN Containers ==="
   sudo docker ps -a --filter "name=cartly-fnn-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
@@ -334,6 +422,7 @@ case "$ACTION" in
   --init|init) cmd_init ;;
   --addresses|addresses) cmd_addresses ;;
   --open-channel|open-channel) cmd_open_channel "${1:-500}" ;;
+  --open-udt-channel|open-udt-channel) cmd_open_udt_channel "${1:-100}" "${2:-}" ;;
   --status|status) cmd_status ;;
   --logs|logs) cmd_logs "${1:-m}" "${2:-60}" ;;
   --restart|restart) cmd_restart ;;
