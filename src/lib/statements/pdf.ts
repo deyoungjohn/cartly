@@ -370,7 +370,7 @@ function drawStatementTable(
       fitText(row.from ?? row.to ?? "", explorerX - (SMARGIN + 116) - 10, 8, "/F1"),
     );
     if (row.explorerUrl) {
-      const label = "Explorer ->";
+      const label = "Explorer";
       text(builder, explorerX, y, 7.5, "/F2", ACCENT, label);
       builder.annots.push({
         pageIndex: builder.page - 1,

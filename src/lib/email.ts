@@ -186,7 +186,7 @@ export async function sendMerchantWelcomeEmail(params: {
       Your merchant workspace is ready. Next step: add your payout wallet address (CKB, Fiber pubkey, or EVM) so payments settle directly to you with 0% platform custody, then publish your first Digital or Physical product.
     </p>
     <p style="margin:20px 0 0;">
-      <a href="${escapeHtml(appUrl)}/app/products/new" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Set Payout Wallet &amp; Create Product →</a>
+      <a href="${escapeHtml(appUrl)}/app/products/new" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Set Payout Wallet &amp; Create Product</a>
     </p>`
   );
 
@@ -230,7 +230,7 @@ export async function sendOrderPaidEmails(params: {
       ${params.buyerName ? `<div><strong>Buyer:</strong> ${escapeHtml(params.buyerName)}</div>` : ""}
     </div>
     <p style="margin:18px 0 0;">
-      <a href="${escapeHtml(appUrl)}/app/sales" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard →</a>
+      <a href="${escapeHtml(appUrl)}/app/sales" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order in Dashboard</a>
     </p>`
   );
 
@@ -261,7 +261,7 @@ export async function sendOrderPaidEmails(params: {
         <div><strong>Payment Hash:</strong> <code>${escapeHtml(params.paymentHash.slice(0, 18))}…</code></div>
       </div>
       <p style="margin:18px 0 0;">
-        <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Verifiable Receipt →</a>
+        <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Verifiable Receipt</a>
       </p>`
     );
 
@@ -301,7 +301,7 @@ export async function sendOrderShippedEmail(params: {
         : ""
     }
     <p style="margin:18px 0 0;">
-      <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order Receipt →</a>
+      <a href="${escapeHtml(receiptUrl)}" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">View Order Receipt</a>
     </p>`
   );
 
@@ -327,7 +327,7 @@ export async function sendNotificationEmailConfirmed(params: {
       This email address is now linked to your existing Cartly merchant workspace. You can toggle per-sale email alerts on or off anytime in Settings.
     </p>
     <p style="margin:18px 0 0;">
-      <a href="${escapeHtml(appUrl)}/app/settings" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Manage Notification Preferences →</a>
+      <a href="${escapeHtml(appUrl)}/app/settings" style="display:inline-block;background:#f04e13;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:14px;">Manage Notification Preferences</a>
     </p>`
   );
 

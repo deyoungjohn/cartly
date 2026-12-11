@@ -64,7 +64,7 @@ export default function DocsPage() {
                   href="/demo"
                   className="block rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-accent-text hover:bg-surface-2"
                 >
-                  Try Live Demo →
+                  Try Live Demo
                 </Link>
               </div>
             </nav>

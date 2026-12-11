@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
  *    or non-text file/checkbox/radio/hidden inputs).
  * 3. Every date / date-range picker across Cartly MUST use <DateRangePicker />
  *    (never raw type="date" inputs).
+ * 4. No arrows (→, ↗, ←, etc. or arrowLeft/arrowRight icons) in buttons or UI.
  */
 function collectTsxFiles(dir: string, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -76,6 +77,27 @@ describe("Cartly UI invariants (FloatingLabelInput + MorphSelect + DateRangePick
       const content = readFileSync(file, "utf8");
       if (/type\s*=\s*["']date["']/.test(content)) {
         violations.push(`${rel} contains type="date" (use DateRangePicker)`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids arrow glyphs and arrow icons in TSX UI components and pages", () => {
+    const srcRoot = path.join(process.cwd(), "src");
+    const files = collectTsxFiles(srcRoot);
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const rel = path.relative(process.cwd(), file);
+      if (rel.endsWith(path.join("components", "ui", "icons.tsx"))) continue;
+
+      const content = readFileSync(file, "utf8");
+      if (/[→↗←↖↘↙➜➔➤⟶]/.test(content)) {
+        violations.push(`${rel} contains forbidden arrow glyph in UI`);
+      }
+      if (/name=["'](arrowLeft|arrowRight)["']/.test(content)) {
+        violations.push(`${rel} contains forbidden arrow icon in UI`);
       }
     }
 

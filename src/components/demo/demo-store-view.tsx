@@ -61,7 +61,7 @@ export function DemoStoreView({
           href="/app/overview"
           className="font-semibold underline underline-offset-2"
         >
-          Merchant Dashboard →
+          Merchant Dashboard
         </Link>
       </div>
 

@@ -122,7 +122,7 @@ function ResetPasswordForm() {
 
         <p className="mt-5 text-center text-[12px] text-muted">
           <Link href="/app/overview" className="font-semibold text-accent-text hover:underline">
-            ← Back to Merchant Dashboard
+            Back to Merchant Dashboard
           </Link>
         </p>
       </div>

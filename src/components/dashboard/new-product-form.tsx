@@ -274,7 +274,6 @@ export function NewProductForm() {
             href="/app/products"
             className="inline-flex h-9 items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
           >
-            <Icon name="arrowLeft" className="size-3.5" />
             All products
           </Link>
         }
@@ -590,7 +589,7 @@ export function NewProductForm() {
                       rel="noopener noreferrer"
                       className="font-semibold text-accent-text hover:underline"
                     >
-                      susd.truthixify.dev ↗
+                      susd.truthixify.dev
                     </a>
                     .
                   </p>
@@ -608,7 +607,7 @@ export function NewProductForm() {
                       rel="noopener noreferrer"
                       className="font-semibold text-accent-text hover:underline"
                     >
-                      Cartly CUSD Faucet ↗
+                      Cartly CUSD Faucet
                     </a>
                     .
                   </p>

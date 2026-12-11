@@ -1264,7 +1264,7 @@ export function HostedCheckout({
                           href={recoveredPaidReceipt.receiptUrl}
                           className="font-semibold underline"
                         >
-                          View Receipt →
+                          View Receipt
                         </Link>
                       </div>
                     ) : null}
@@ -1302,7 +1302,7 @@ export function HostedCheckout({
                       rel="noopener noreferrer"
                       className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
                     >
-                      Need testnet SUSD? Open Faucet ↗
+                      Need testnet SUSD? Open Faucet
                     </a>
                   ) : product.asset === "CUSD" ? (
                     <a
@@ -1311,7 +1311,7 @@ export function HostedCheckout({
                       rel="noopener noreferrer"
                       className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
                     >
-                      Need testnet CUSD? Open Faucet ↗
+                      Need testnet CUSD? Open Faucet
                     </a>
                   ) : null}
                 </div>
@@ -1524,7 +1524,7 @@ export function HostedCheckout({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
                     >
-                      View on Nervos Explorer ↗
+                      View on Nervos Explorer
                     </a>
                   </dd>
                 </div>
