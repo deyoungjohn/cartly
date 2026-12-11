@@ -23,7 +23,7 @@ interface CreatedProductResult {
   type: "DIGITAL" | "PHYSICAL";
   title: string;
   priceDisplay: string;
-  asset: "RUSD" | "CKB";
+  asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   e2eeClientEncrypted?: boolean;
   fileName?: string | null;
   fileSha256?: string | null;
@@ -65,11 +65,13 @@ export function NewProductForm() {
   const [slugSuffix, setSlugSuffix] = useState("");
   const [description, setDescription] = useState("");
   const [priceDisplay, setPriceDisplay] = useState("2.00");
-  const [asset, setAsset] = useState<"RUSD" | "CKB">("CKB");
-  const [rusdStatus, setRusdStatus] = useState<{
-    configured: boolean;
-    channelReady: boolean;
-  }>({ configured: false, channelReady: false });
+  const [asset, setAsset] = useState<"CKB" | "SUSD" | "CUSD" | "RUSD">("CKB");
+  const [udtStatus, setUdtStatus] = useState<{
+    susdReady: boolean;
+    cusdReady: boolean;
+    rusdConfigured: boolean;
+    rusdReady: boolean;
+  }>({ susdReady: false, cusdReady: false, rusdConfigured: false, rusdReady: false });
 
   useEffect(() => {
     let active = true;
@@ -77,9 +79,11 @@ export function NewProductForm() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data) return;
-        setRusdStatus({
-          configured: Boolean(data.rusdConfigured),
-          channelReady: Boolean(data.rusdChannelReady),
+        setUdtStatus({
+          susdReady: Boolean(data.susdChannelReady),
+          cusdReady: Boolean(data.cusdChannelReady),
+          rusdConfigured: Boolean(data.rusdConfigured),
+          rusdReady: Boolean(data.rusdChannelReady),
         });
       })
       .catch(() => {});
@@ -530,7 +534,9 @@ export function NewProductForm() {
                     id="product-asset"
                     label="Fiber settlement asset"
                     value={asset}
-                    onChange={(v) => setAsset(v as "RUSD" | "CKB")}
+                    onChange={(v) =>
+                      setAsset(v as "CKB" | "SUSD" | "CUSD" | "RUSD")
+                    }
                     options={[
                       {
                         value: "CKB",
@@ -539,40 +545,68 @@ export function NewProductForm() {
                         badge: "Live",
                       },
                       {
+                        value: "SUSD",
+                        label: "SUSD (Sapa USD Stablecoin)",
+                        description: udtStatus.susdReady
+                          ? "Live Pudge SUSD xUDT channel ready"
+                          : "Pudge community stablecoin (8 decimals) · 500 SUSD faucet",
+                        badge: udtStatus.susdReady ? "Live" : "Pudge xUDT",
+                      },
+                      {
+                        value: "CUSD",
+                        label: "CUSD (CartlyUSD Stablecoin)",
+                        description: udtStatus.cusdReady
+                          ? "Live Pudge CUSD xUDT channel ready"
+                          : "Cartly Pudge testnet stablecoin (8 decimals)",
+                        badge: udtStatus.cusdReady ? "Live" : "Pudge xUDT",
+                      },
+                      {
                         value: "RUSD",
-                        label: "RUSD (Stablecoin on Fiber)",
-                        description: rusdStatus.channelReady
-                          ? "Live Pudge xUDT stablecoin channel ready"
-                          : rusdStatus.configured
-                            ? "xUDT script configured · open UDT channel to settle live"
-                            : "Requires FIBER_RUSD_UDT_TYPE_SCRIPT_JSON & xUDT channel",
-                        badge: rusdStatus.channelReady
+                        label: "RUSD (Legacy Stablecoin)",
+                        description: udtStatus.rusdReady
+                          ? "Live Pudge RUSD xUDT channel ready"
+                          : "Legacy testnet stablecoin (6 decimals)",
+                        badge: udtStatus.rusdReady
                           ? "Live"
-                          : rusdStatus.configured
+                          : udtStatus.rusdConfigured
                             ? "Configured"
-                            : "UDT Setup",
+                            : "Legacy",
                       },
                     ]}
                   />
                 </div>
 
-                {asset === "RUSD" && !rusdStatus.channelReady ? (
+                {asset === "SUSD" ? (
                   <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
                     <strong className="font-semibold text-fg">
-                      RUSD xUDT channel notice:
+                      Sapa USD (SUSD) on Pudge Testnet:
                     </strong>{" "}
-                    The shared Pudge testnet relay currently has a live CKB
-                    channel active. You can still create RUSD products now, or
-                    connect a self-hosted Fiber node with an open xUDT channel
-                    in{" "}
+                    {udtStatus.susdReady
+                      ? "Live SUSD Fiber channel active. Buyers can claim 500 testnet SUSD from "
+                      : "SUSD xUDT script is built in. Claim 500 testnet SUSD & open an inbound 500 SUSD channel at "}
+                    <a
+                      href="https://susd.truthixify.dev/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-accent-text hover:underline"
+                    >
+                      susd.truthixify.dev ↗
+                    </a>
+                    .
+                  </p>
+                ) : asset === "RUSD" && !udtStatus.rusdReady ? (
+                  <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
+                    <strong className="font-semibold text-fg">
+                      RUSD xUDT notice:
+                    </strong>{" "}
+                    Testnet RUSD faucet availability is limited; we recommend{" "}
+                    <strong className="text-fg">SUSD</strong> or{" "}
+                    <strong className="text-fg">CKB</strong> for live Pudge
+                    testing, or connect your own Fiber node in{" "}
                     <Link href="/app/settings" className="font-semibold text-accent-text hover:underline">
                       Settings
-                    </Link>{" "}
-                    (see{" "}
-                    <Link href="/docs#fiber-rpc" className="font-semibold text-accent-text hover:underline">
-                      Docs
                     </Link>
-                    ).
+                    .
                   </p>
                 ) : null}
 

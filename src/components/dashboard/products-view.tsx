@@ -25,7 +25,7 @@ export interface ProductListItem {
   title: string;
   description: string;
   priceDisplay: string;
-  asset: "RUSD" | "CKB";
+  asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   active: boolean;
   e2eeClientEncrypted?: boolean;
   fileName: string | null;

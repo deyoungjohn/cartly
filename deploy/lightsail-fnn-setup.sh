@@ -500,6 +500,36 @@ PYEOF
   echo "UDT channel is still confirming on Pudge. Check status with: bash ~/cartly/deploy/lightsail-fnn-setup.sh --status"
 }
 
+cmd_setup_susd() {
+  local susd_code_hash="0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb"
+  local susd_hash_type="type"
+  local susd_args="0x6ff0537e5c2510e58ecf8c82766d42e8ff281c993a90189b85178ba6ee19cdc000000000"
+  local dep_ch="0x00000000000000000000000000000000000000000000000000545950455f4944"
+  local dep_ht="type"
+  local dep_args="0x44ec8b96663e06cc94c8c468a4d46d7d9af69eaf418f6390c9f11bb763dda0ae"
+  local susd_hub_addr="/ip4/143.198.77.158/tcp/8228/p2p/QmNb3v9r2ewLpb5LQM2eQz57gR2CZrKgy12SWg3XroEon1"
+
+  echo "=== [1/3] Whitelisting Sapa USD (SUSD) xUDT in Merchant & Buyer FNN configs ==="
+  whitelist_udt_in_config "${FNN_DIR}/merchant/config.yml" "SUSD" "$susd_code_hash" "$susd_hash_type" "$susd_args" "$dep_ch" "$dep_ht" "$dep_args"
+  whitelist_udt_in_config "${FNN_DIR}/buyer/config.yml" "SUSD" "$susd_code_hash" "$susd_hash_type" "$susd_args" "$dep_ch" "$dep_ht" "$dep_args"
+  cmd_restart
+
+  echo ""
+  echo "=== [2/3] Connecting Merchant & Buyer FNNs to Public SUSD Fiber Hub ==="
+  rpc_call "$MERCHANT_IP" "connect_peer" "[{\"address\":\"${susd_hub_addr}\",\"save\":true}]" >/dev/null || true
+  rpc_call "$BUYER_IP" "connect_peer" "[{\"address\":\"${susd_hub_addr}\",\"save\":true}]" >/dev/null || true
+  echo "Connected peers to SUSD Hub: ${susd_hub_addr}"
+
+  echo ""
+  echo "=== [3/3] Next step: Claim 500 SUSD & Open Inbound Channel ==="
+  cmd_addresses
+  echo ""
+  echo "  1. L1 Faucet (500 SUSD + CKB cell capacity): https://susd.truthixify.dev/"
+  echo "  2. Inbound 500 SUSD Fiber Channel Hub:       https://susd.truthixify.dev/hub"
+  echo "  3. Or open a local Buyer -> Merchant SUSD channel once funded:"
+  echo "     bash ~/cartly/deploy/lightsail-fnn-setup.sh --open-udt-channel 250 '{\"code_hash\":\"${susd_code_hash}\",\"hash_type\":\"type\",\"args\":\"${susd_args}\"}'"
+}
+
 cmd_status() {
   echo "=== FNN Containers ==="
   sudo docker ps -a --filter "name=cartly-fnn-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
@@ -549,6 +579,7 @@ case "$ACTION" in
   --open-channel|open-channel) cmd_open_channel "${1:-500}" ;;
   --open-udt-channel|open-udt-channel) cmd_open_udt_channel "${1:-100}" "${2:-}" ;;
   --setup-stablecoin|setup-stablecoin) cmd_setup_stablecoin "${1:-10000}" "${2:-5000}" ;;
+  --setup-susd|setup-susd) cmd_setup_susd ;;
   --status|status) cmd_status ;;
   --logs|logs) cmd_logs "${1:-m}" "${2:-60}" ;;
   --restart|restart) cmd_restart ;;

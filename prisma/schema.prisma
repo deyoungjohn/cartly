@@ -14,6 +14,8 @@ enum ProductType {
 
 enum AssetType {
   RUSD
+  SUSD
+  CUSD
   CKB
 }
 

@@ -1,8 +1,12 @@
 import type { Period } from "@/components/ui/primitives";
 
+import type { SupportedAsset } from "@/lib/assets";
+
 export interface AssetTotals {
   CKB: number;
   RUSD: number;
+  SUSD?: number;
+  CUSD?: number;
 }
 
 export interface PeriodSeriesPoint {
@@ -40,7 +44,7 @@ export interface HeatmapData {
 }
 
 export interface AssetRevenueRow {
-  asset: "CKB" | "RUSD";
+  asset: SupportedAsset;
   rail: string;
   amount: number;
   amountDisplay: string;
@@ -52,7 +56,7 @@ export interface PaymentRow {
   id: string;
   productTitle: string;
   productType: "DIGITAL" | "PHYSICAL";
-  asset: "RUSD" | "CKB";
+  asset: SupportedAsset;
   amountDisplay: string;
   status: "PAID" | "PENDING" | "EXPIRED" | "FAILED";
   fulfillmentStatus:
@@ -67,7 +71,7 @@ export interface PaymentRow {
 export interface PayoutRow {
   id: string;
   recipient: string;
-  asset: "RUSD" | "CKB";
+  asset: SupportedAsset;
   amountDisplay: string;
   kind: "Payout" | "Refund" | "Channel close";
   status: "WAITING" | "COMPLETED" | "FAILED";
@@ -290,6 +294,12 @@ export function formatAssetNumber(amount: number): string {
  */
 export function formatAssetTotals(totals: AssetTotals): string {
   const parts: string[] = [];
+  if ((totals.SUSD ?? 0) > 0) {
+    parts.push(`${formatAssetNumber(totals.SUSD ?? 0)} SUSD`);
+  }
+  if ((totals.CUSD ?? 0) > 0) {
+    parts.push(`${formatAssetNumber(totals.CUSD ?? 0)} CUSD`);
+  }
   if (totals.RUSD > 0) {
     parts.push(`${formatAssetNumber(totals.RUSD)} RUSD`);
   }

@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
 
     if (format === "csv") {
       const csvRows: StatementSaleCsvRow[] = orders.map((order) => {
-        const asset: StatementAsset = order.asset === "CKB" ? "CKB" : "RUSD";
+        const asset: StatementAsset = order.asset as StatementAsset;
         const settledAt = (order.paidAt ?? order.createdAt).toISOString();
         return {
           order_id: order.id,
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
     }
 
     const payments: StatementPaymentRow[] = orders.map((order) => {
-      const asset: StatementAsset = order.asset === "CKB" ? "CKB" : "RUSD";
+      const asset: StatementAsset = order.asset as StatementAsset;
       const settledAt = (order.paidAt ?? order.createdAt).toISOString();
       const buyerLabel = order.buyerName || order.buyerEmail || "";
       const fromLabel = buyerLabel

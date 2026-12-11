@@ -18,7 +18,7 @@ import {
   createMerchantFiberClient,
   decimalToHexUint,
   getConfiguredFiberCurrency,
-  getConfiguredRusdUdtScript,
+  getConfiguredUdtScript,
 } from "@/lib/fiber/client";
 import {
   encodeCartlyCustomRecords,
@@ -177,7 +177,7 @@ export async function POST(
           expiry: decimalToHexUint(INVOICE_TTL_SEC),
           hash_algorithm: "sha256",
           udt_type_script:
-            product.asset === "RUSD" ? getConfiguredRusdUdtScript() : undefined,
+            getConfiguredUdtScript(product.asset),
         });
         invoiceString = invoiceRes.invoice_address;
       } catch {

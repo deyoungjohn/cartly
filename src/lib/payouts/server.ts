@@ -1,3 +1,4 @@
+import { isSupportedAsset, type SupportedAsset } from "@/lib/assets";
 import type { Period } from "@/components/ui/primitives";
 import { db } from "@/lib/db";
 import {
@@ -13,7 +14,7 @@ import { decimalPriceToMinorUnits } from "@/lib/slug";
 export interface PayoutRecord {
   id: string;
   recipient: string;
-  asset: "RUSD" | "CKB";
+  asset: SupportedAsset;
   amountDisplay: string;
   kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
   status: "WAITING" | "COMPLETED" | "FAILED";
@@ -26,7 +27,7 @@ export interface PayoutRecord {
 
 export interface ParsedPayoutInput {
   recipient: string;
-  asset: "RUSD" | "CKB";
+  asset: SupportedAsset;
   amountDisplay: string;
   amount: string;
   kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
@@ -101,8 +102,8 @@ export function parsePayoutCsvLines(rawCsv: string): {
       };
     }
     const asset = rawAsset.toUpperCase();
-    if (asset !== "RUSD" && asset !== "CKB") {
-      return { items: [], error: `Line ${i + 1}: asset must be RUSD or CKB` };
+    if (!isSupportedAsset(asset)) {
+      return { items: [], error: `Line ${i + 1}: asset must be CKB, SUSD, CUSD, or RUSD` };
     }
     if (!/^\d+(?:\.\d{1,8})?$/.test(rawAmount) || Number(rawAmount) <= 0) {
       return { items: [], error: `Line ${i + 1}: invalid positive amount` };
@@ -196,8 +197,8 @@ function buildPayoutPeriodSeries(
       if (ts >= b.start && ts < b.end) {
         count += 1;
         const amt = Number(p.amountDisplay) || 0;
-        if (p.asset === "RUSD") rusd += amt;
-        else ckb += amt;
+        if (p.asset === "CKB") ckb += amt;
+        else rusd += amt;
       }
     }
     return { label: b.label, ckb, rusd, count };
@@ -223,6 +224,8 @@ export function buildPayoutsSnapshotFromRecords(
   for (const r of completed) {
     const amt = Number(r.amountDisplay) || 0;
     if (r.asset === "RUSD") sentByAsset.RUSD += amt;
+    else if (r.asset === "SUSD") sentByAsset.SUSD = (sentByAsset.SUSD ?? 0) + amt;
+    else if (r.asset === "CUSD") sentByAsset.CUSD = (sentByAsset.CUSD ?? 0) + amt;
     else sentByAsset.CKB += amt;
   }
 
@@ -234,11 +237,13 @@ export function buildPayoutsSnapshotFromRecords(
     for (const r of inWin) {
       const amt = Number(r.amountDisplay) || 0;
       if (r.asset === "RUSD") periodAssets.RUSD += amt;
+      else if (r.asset === "SUSD") periodAssets.SUSD = (periodAssets.SUSD ?? 0) + amt;
+      else if (r.asset === "CUSD") periodAssets.CUSD = (periodAssets.CUSD ?? 0) + amt;
       else periodAssets.CKB += amt;
     }
     const series = buildPayoutPeriodSeries(period, completed, nowDate);
     return {
-      totalUsd: periodAssets.RUSD + periodAssets.CKB,
+      totalUsd: periodAssets.RUSD + periodAssets.CKB + (periodAssets.SUSD ?? 0) + (periodAssets.CUSD ?? 0),
       sentByAsset: periodAssets,
       count: inWin.length,
       labels: series.map((s) => s.label),
@@ -264,7 +269,7 @@ export function buildPayoutsSnapshotFromRecords(
     pending,
     completed: completed.length,
     failed,
-    sentTotalUsd: sentByAsset.RUSD + sentByAsset.CKB,
+    sentTotalUsd: sentByAsset.RUSD + sentByAsset.CKB + (sentByAsset.SUSD ?? 0) + (sentByAsset.CUSD ?? 0),
     sentByAsset,
     usingCustomFnn,
     periods: {

@@ -83,9 +83,9 @@ export async function buildUniqueProductSlug(
  */
 export function decimalPriceToMinorUnits(
   priceDisplay: string,
-  asset: "RUSD" | "CKB"
+  asset: "RUSD" | "SUSD" | "CUSD" | "CKB"
 ): string {
-  const decimals = asset === "CKB" ? 8 : 6;
+  const decimals = asset === "RUSD" ? 6 : 8;
   const trimmed = priceDisplay.trim();
   if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
     throw new Error("Invalid decimal price");

@@ -31,7 +31,7 @@ export interface CheckoutProductData {
   title: string;
   description: string;
   priceDisplay: string;
-  asset: "RUSD" | "CKB";
+  asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   e2eeClientEncrypted?: boolean;
   fileName: string | null;
   fileSizeBytes: number | null;
@@ -1287,8 +1287,20 @@ export function HostedCheckout({
                     {product.asset}
                   </span>
                 </p>
-                <div className="inline-flex items-center rounded-full border border-line bg-surface-2/60 px-3.5 py-1 text-[12px] font-semibold text-fg">
-                  {product.asset} on Nervos Fiber Network
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="inline-flex items-center rounded-full border border-line bg-surface-2/60 px-3.5 py-1 text-[12px] font-semibold text-fg">
+                    {product.asset} on Nervos Fiber Network
+                  </div>
+                  {product.asset === "SUSD" ? (
+                    <a
+                      href="https://susd.truthixify.dev/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
+                    >
+                      Need testnet SUSD? Open Faucet ↗
+                    </a>
+                  ) : null}
                 </div>
               </div>
 

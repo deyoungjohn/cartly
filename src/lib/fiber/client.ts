@@ -1,3 +1,8 @@
+import {
+  PUDGE_CUSD_UDT_SCRIPT,
+  PUDGE_SUSD_UDT_SCRIPT,
+  type SupportedAsset,
+} from "@/lib/assets";
 import type {
   FiberCurrency,
   GetInvoiceResult,
@@ -49,6 +54,34 @@ export function getConfiguredRusdUdtScript(): UdtTypeScript | undefined {
   const raw = process.env.FIBER_RUSD_UDT_TYPE_SCRIPT_JSON?.trim();
   if (!raw) return undefined;
   return JSON.parse(raw) as UdtTypeScript;
+}
+
+export function getConfiguredSusdUdtScript(): UdtTypeScript {
+  const raw = process.env.FIBER_SUSD_UDT_TYPE_SCRIPT_JSON?.trim();
+  if (raw) return JSON.parse(raw) as UdtTypeScript;
+  return PUDGE_SUSD_UDT_SCRIPT;
+}
+
+export function getConfiguredCusdUdtScript(): UdtTypeScript {
+  const raw = process.env.FIBER_CUSD_UDT_TYPE_SCRIPT_JSON?.trim();
+  if (raw) return JSON.parse(raw) as UdtTypeScript;
+  return PUDGE_CUSD_UDT_SCRIPT;
+}
+
+export function getConfiguredUdtScript(
+  asset: SupportedAsset
+): UdtTypeScript | undefined {
+  switch (asset) {
+    case "SUSD":
+      return getConfiguredSusdUdtScript();
+    case "CUSD":
+      return getConfiguredCusdUdtScript();
+    case "RUSD":
+      return getConfiguredRusdUdtScript();
+    case "CKB":
+    default:
+      return undefined;
+  }
 }
 
 /**

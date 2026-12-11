@@ -47,3 +47,21 @@ describe("Pudge testnet CUSD xUDT stablecoin encoding & Fiber key decryption", (
     expect(recovered).toBe(`0x${rawKey.toString("hex")}`);
   });
 });
+
+describe("Sapa USD (SUSD) & CartlyUSD (CUSD) integration", () => {
+  it("resolves verified Pudge SUSD & CUSD xUDT scripts and 8-decimal formatting", async () => {
+    const { PUDGE_SUSD_UDT_SCRIPT, PUDGE_CUSD_UDT_SCRIPT } = await import("@/lib/assets");
+    const { getConfiguredUdtScript } = await import("@/lib/fiber/client");
+    const { decimalPriceToMinorUnits } = await import("@/lib/slug");
+    const { formatAssetUnits } = await import("@/lib/statements/csv");
+
+    expect(getConfiguredUdtScript("SUSD")).toEqual(PUDGE_SUSD_UDT_SCRIPT);
+    expect(getConfiguredUdtScript("CUSD")).toEqual(PUDGE_CUSD_UDT_SCRIPT);
+    expect(getConfiguredUdtScript("CKB")).toBeUndefined();
+
+    expect(decimalPriceToMinorUnits("2.50", "SUSD")).toBe("250000000");
+    expect(decimalPriceToMinorUnits("10.00", "CUSD")).toBe("1000000000");
+    expect(formatAssetUnits("500000000", "SUSD")).toBe("5.00 SUSD");
+    expect(formatAssetUnits("1250000000", "CUSD")).toBe("12.50 CUSD");
+  });
+});
