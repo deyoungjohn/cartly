@@ -10,6 +10,8 @@ export interface StatementPaymentRow {
   /** Asset minor units string (8 decimals for CKB, 6 decimals for RUSD). */
   amount: string;
   asset: StatementAsset;
+  /** Direct Nervos Explorer URL for on-chain verification. */
+  explorerUrl?: string;
 }
 
 export interface StatementCashoutRow {
@@ -19,6 +21,8 @@ export interface StatementCashoutRow {
   /** Asset minor units string (8 decimals for CKB, 6 decimals for RUSD). */
   amount: string;
   asset: StatementAsset;
+  /** Direct Nervos Explorer URL for on-chain verification. */
+  explorerUrl?: string;
 }
 
 export interface StatementDocument {
@@ -91,8 +95,18 @@ const TIMES_BOLD = [
   444, 394, 220, 394, 520,
 ];
 
+interface PdfLinkAnnotation {
+  pageIndex: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  uri: string;
+}
+
 interface StatementBuilder {
   pages: string[];
+  annots: PdfLinkAnnotation[];
   content: string;
   y: number;
   page: number;
@@ -280,14 +294,16 @@ function drawStatementTableHeader(
     kind === "sales"
       ? [
           ["NO", SMARGIN + 8],
-          ["DATE (UTC)", SMARGIN + 40],
-          ["ITEM / BUYER", SMARGIN + 135],
+          ["DATE (UTC)", SMARGIN + 36],
+          ["ITEM / BUYER", SMARGIN + 116],
+          ["EXPLORER", SRIGHT - 132],
           ["AMOUNT", SRIGHT - 8],
         ]
       : [
           ["NO", SMARGIN + 8],
-          ["DATE (UTC)", SMARGIN + 40],
-          ["TO", SMARGIN + 135],
+          ["DATE (UTC)", SMARGIN + 36],
+          ["TO", SMARGIN + 116],
+          ["EXPLORER", SRIGHT - 132],
           ["AMOUNT", SRIGHT - 8],
         ];
   for (const [label, x] of columns) {
@@ -321,6 +337,7 @@ function drawStatementTable(
     to?: string;
     amount: string;
     asset: StatementAsset;
+    explorerUrl?: string;
   }[],
   totalLabel: string,
   emptyText: string,
@@ -340,17 +357,32 @@ function drawStatementTable(
       drawStatementTableHeader(builder, kind);
     }
     const y = builder.y - 13;
+    const explorerX = SRIGHT - 132;
     text(builder, SMARGIN + 8, y, 8, "/F1", INK, String(index + 1));
-    text(builder, SMARGIN + 40, y, 8, "/F1", INK, formatDate(row.date));
+    text(builder, SMARGIN + 36, y, 8, "/F1", INK, formatDate(row.date));
     text(
       builder,
-      SMARGIN + 135,
+      SMARGIN + 116,
       y,
       8,
       "/F1",
       INK,
-      fitText(row.from ?? row.to ?? "", SRIGHT - (SMARGIN + 135) - 96, 8, "/F1"),
+      fitText(row.from ?? row.to ?? "", explorerX - (SMARGIN + 116) - 10, 8, "/F1"),
     );
+    if (row.explorerUrl) {
+      const label = "Explorer ->";
+      text(builder, explorerX, y, 7.5, "/F2", ACCENT, label);
+      builder.annots.push({
+        pageIndex: builder.page - 1,
+        x1: explorerX - 2,
+        y1: y - 3,
+        x2: explorerX + measureTextWidth("/F2", label, 7.5) + 4,
+        y2: y + 9,
+        uri: row.explorerUrl,
+      });
+    } else {
+      text(builder, explorerX, y, 7.5, "/F1", GRAY, "-");
+    }
     text(
       builder,
       SRIGHT - 8,
@@ -397,6 +429,7 @@ function drawStatementFooter(
 export function renderStatementPdf(document: StatementDocument): Uint8Array {
   const builder: StatementBuilder = {
     pages: [],
+    annots: [],
     content: "",
     y: SPAGE_HEIGHT - SMARGIN,
     page: 0,
@@ -508,12 +541,35 @@ export function renderStatementPdf(document: StatementDocument): Uint8Array {
   if (builder.content !== "") builder.pages.push(builder.content);
   const totalPages = builder.pages.length;
   builder.pages = builder.pages.map((page, index) => {
-    const pb: StatementBuilder = { pages: [], content: page, y: 0, page: index + 1 };
+    const pb: StatementBuilder = {
+      pages: [],
+      annots: [],
+      content: page,
+      y: 0,
+      page: index + 1,
+    };
     drawStatementFooter(pb, index + 1, totalPages, "Cartly");
     return pb.content;
   });
 
   // Assemble deterministic PDF-1.4 binary with exact byte-offset xref table
+  // Objects 1..6: Catalog, Pages, 4 Type1 fonts
+  // Objects 7..(6 + 2*N): Page & Content stream pairs
+  // Objects (7 + 2*N)..: Link annotations (/Subtype /Link /URI)
+  const annotStartObj = 7 + builder.pages.length * 2;
+  const pageAnnotRefs: string[][] = builder.pages.map(() => []);
+  const annotObjects: string[] = [];
+
+  builder.annots.forEach((annot, idx) => {
+    const objNum = annotStartObj + idx;
+    if (annot.pageIndex >= 0 && annot.pageIndex < pageAnnotRefs.length) {
+      pageAnnotRefs[annot.pageIndex]!.push(`${objNum} 0 R`);
+    }
+    annotObjects.push(
+      `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${annot.x1.toFixed(2)} ${annot.y1.toFixed(2)} ${annot.x2.toFixed(2)} ${annot.y2.toFixed(2)}] /A << /Type /Action /S /URI /URI (${escapePdfText(annot.uri)}) >> >>`,
+    );
+  });
+
   const objects: string[] = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${builder.pages.map((_, i) => `${7 + i * 2} 0 R`).join(" ")}] /Count ${builder.pages.length} >>`,
@@ -523,13 +579,19 @@ export function renderStatementPdf(document: StatementDocument): Uint8Array {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>",
   ];
   builder.pages.forEach((content, index) => {
+    const annotsList = pageAnnotRefs[index] ?? [];
+    const annotsEntry =
+      annotsList.length > 0 ? ` /Annots [${annotsList.join(" ")}]` : "";
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SPAGE_WIDTH} ${SPAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${8 + index * 2} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SPAGE_WIDTH} ${SPAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${8 + index * 2} 0 R${annotsEntry} >>`,
     );
     objects.push(
       `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}endstream`,
     );
   });
+  for (const aObj of annotObjects) {
+    objects.push(aObj);
+  }
 
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];

@@ -47,13 +47,15 @@ describe("Openrail-formula CSV & PDF statements", () => {
         amount_display: "56.00 CKB",
         status: "PAID",
         fulfillment_status: "DELIVERED_CRYPTOGRAPHICALLY",
-        payment_hash: "0x8d5af65416000000000000000000000000000000000000000000000000923cc66a",
+        explorer_url: "https://pudge.explorer.nervos.org/transaction/0x8d5af654160000000000000000000000000000000000000000000000923cc66a",
       },
     ];
 
     const csv = renderSalesCsv(rows);
     const parsed = csvToTable(csv);
     expect(parsed.header).toContain("amount_minor_units");
+    expect(parsed.header).toContain("explorer_url");
+    expect(parsed.header).not.toContain("payment_hash");
     expect(parsed.rows).toHaveLength(1);
     expect(parsed.rows[0]?.[2]).toBe('Liquid Glass, "Pro" Formula');
     expect(parsed.rows[0]?.[7]).toBe("5600000000");
@@ -72,6 +74,7 @@ describe("Openrail-formula CSV & PDF statements", () => {
       from: `Liquid Glass Formula #${i + 1} (buyer${i + 1}@example.com)`,
       amount: "5600000000",
       asset: "CKB" as const,
+      explorerUrl: "https://pudge.explorer.nervos.org/transaction/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     }));
 
     const doc: StatementDocument = {
@@ -94,6 +97,8 @@ describe("Openrail-formula CSV & PDF statements", () => {
     expect(pdfText).toContain("2352.00 CKB"); // 42 * 56 CKB exact BigInt total
     expect(pdfText).toContain("1 / 2");
     expect(pdfText).toContain("2 / 2");
+    expect(pdfText).toContain("/Subtype /Link");
+    expect(pdfText).toContain("https://pudge.explorer.nervos.org/transaction/0xaaaa");
     expect(pdfText).toContain("xref\n");
 
     // Verify deterministic byte output

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { decodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
+import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
 import { getActiveMerchant } from "@/lib/merchant-session";
 import { CopyableHash } from "@/components/receipt/copyable-hash";
 import { DownloadPdfButton } from "@/components/receipt/download-pdf-button";
@@ -70,6 +71,10 @@ export default async function PublicReceiptPage({
 
   const settledAtDisplay = formatSettledTime(order.paidAt);
   const fulfillmentDisplay = order.fulfillmentStatus.replace(/_/g, " ");
+  const { explorerUrl } = await resolveOrderExplorerInfo({
+    asset: order.asset,
+    channelFundingTxHash: order.channelFundingTxHash,
+  });
 
   if (effectiveStatus !== "PAID") {
     return (
@@ -167,9 +172,16 @@ export default async function PublicReceiptPage({
               <dd className="font-medium text-fg">{fulfillmentDisplay}</dd>
             </div>
             <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt className="text-muted">Fiber Payment Hash</dt>
+              <dt className="text-muted">On-Chain Proof</dt>
               <dd>
-                <CopyableHash value={order.paymentHash} />
+                <a
+                  href={explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
+                >
+                  View on Nervos Explorer ↗
+                </a>
               </dd>
             </div>
             {decodedRecords ? (
@@ -205,7 +217,7 @@ export default async function PublicReceiptPage({
                 productType: order.productType,
                 status: effectiveStatus,
                 fulfillment: fulfillmentDisplay,
-                paymentHash: order.paymentHash,
+                explorerUrl,
                 commitment: decodedRecords?.commitment ?? null,
                 settledAt: settledAtDisplay,
               }}

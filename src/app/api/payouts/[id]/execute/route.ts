@@ -6,6 +6,7 @@ import {
   FiberRpcError,
   getConfiguredUdtScript,
 } from "@/lib/fiber/client";
+import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
 import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import {
   getLivePayoutsSnapshot,
@@ -97,11 +98,15 @@ export async function POST(
       }
 
       const failed = result.status === "Failed";
+      const explorerInfo = await resolveOrderExplorerInfo({
+        asset: payout.asset,
+      });
       await db.payout.update({
         where: { id: payout.id },
         data: {
           status: failed ? "FAILED" : "COMPLETED",
           paymentHash: result.payment_hash,
+          channelFundingTxHash: explorerInfo.channelFundingTxHash ?? undefined,
           feeDisplay: result.fee ?? null,
           errorMessage: failed
             ? (result.failed_error ?? "Fiber payment failed")
@@ -115,6 +120,7 @@ export async function POST(
         payoutId: payout.id,
         status: failed ? "FAILED" : "COMPLETED",
         paymentHash: result.payment_hash,
+        explorerUrl: explorerInfo.explorerUrl,
         snapshot,
       });
     } catch (err) {

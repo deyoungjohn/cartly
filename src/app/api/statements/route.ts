@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import {
+  resolveChannelFundingTxMap,
+  resolvePaymentExplorerUrl,
+} from "@/lib/fiber/explorer";
 import { getActiveMerchant } from "@/lib/merchant-session";
 import {
   baseUnits,
@@ -67,6 +71,7 @@ export async function GET(request: NextRequest) {
     });
 
     const now = new Date();
+    const channelTxMap = await resolveChannelFundingTxMap();
 
     if (format === "csv") {
       const csvRows: StatementSaleCsvRow[] = orders.map((order) => {
@@ -84,7 +89,11 @@ export async function GET(request: NextRequest) {
           amount_display: formatAssetUnits(order.amount, asset),
           status: order.status,
           fulfillment_status: order.fulfillmentStatus,
-          payment_hash: order.paymentHash,
+          explorer_url: resolvePaymentExplorerUrl({
+            asset,
+            channelFundingTxHash: order.channelFundingTxHash,
+            txMap: channelTxMap,
+          }),
         };
       });
 
@@ -104,6 +113,11 @@ export async function GET(request: NextRequest) {
         from: fromLabel,
         amount: order.amount,
         asset,
+        explorerUrl: resolvePaymentExplorerUrl({
+          asset,
+          channelFundingTxHash: order.channelFundingTxHash,
+          txMap: channelTxMap,
+        }),
       };
     });
 
