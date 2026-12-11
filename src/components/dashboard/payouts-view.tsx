@@ -141,7 +141,7 @@ export function PayoutsView({
             href="/app/settings"
             className="shrink-0 font-semibold text-accent-text hover:underline"
           >
-            Configure node →
+            Configure node
           </Link>
         </div>
 
@@ -374,7 +374,7 @@ export function PayoutsView({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-text hover:underline"
                           >
-                            View on Explorer ↗
+                            View on Explorer
                           </a>
                         ) : row.errorMessage ? (
                           <p className="max-w-[280px] truncate text-[11px] text-danger">

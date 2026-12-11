@@ -31,7 +31,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Dashboard Overview",
     subtitle: "Live PostgreSQL telemetry · Asset-native CKB & RUSD accounting",
     ctaHref: "/app/overview",
-    ctaLabel: "Open Overview →",
+    ctaLabel: "Open Overview",
     cards: [
       {
         eyebrow: "Asset-Native Revenue",
@@ -56,7 +56,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Payment Links",
     subtitle: "Product-name URLs ready for WhatsApp, Instagram, and X",
     ctaHref: "/app/products/new",
-    ctaLabel: "Create a Link →",
+    ctaLabel: "Create a Link",
     cards: [
       {
         eyebrow: "Human-Readable Slugs",
@@ -82,7 +82,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Zero-Knowledge E2EE",
     subtitle: "2-of-2 XOR key split · 0 bytes plaintext ever touch Cartly",
     ctaHref: "/demo",
-    ctaLabel: "Try E2EE Demo →",
+    ctaLabel: "Try E2EE Demo",
     cards: [
       {
         eyebrow: "Browser-Side Cipher",
@@ -109,7 +109,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Physical Orders",
     subtitle: "Shipping address capture, atomic stock decrement & fulfillment",
     ctaHref: "/app/sales",
-    ctaLabel: "View Sales Ledger →",
+    ctaLabel: "View Sales Ledger",
     cards: [
       {
         eyebrow: "Inventory Protection",
@@ -135,7 +135,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Fiber Payouts",
     subtitle: "Real Fiber send_payment RPC · Hosted relay or Self-Hosted BYO-FNN",
     ctaHref: "/app/payouts",
-    ctaLabel: "Open Payouts →",
+    ctaLabel: "Open Payouts",
     cards: [
       {
         eyebrow: "Batch CSV Queue",
@@ -161,7 +161,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
     label: "Verifiable Receipts",
     subtitle: "Cryptographic proof-of-purchase + downloadable PDF receipts",
     ctaHref: "/docs#zk-e2ee",
-    ctaLabel: "Read Verification Docs →",
+    ctaLabel: "Read Verification Docs",
     cards: [
       {
         eyebrow: "Public Proof Page",
@@ -241,22 +241,9 @@ function PrimaryPillCta({
   return (
     <Link
       href={href}
-      className="inline-flex h-11 items-center gap-2.5 rounded-xl bg-accent py-1.5 pr-1.5 pl-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover"
+      className="inline-flex h-11 items-center justify-center rounded-xl bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover"
     >
       <span>{children}</span>
-      <span className="grid size-8 place-items-center rounded-lg bg-white text-accent">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="size-4"
-        >
-          <path d="M7 17 17 7M8 7h9v9" />
-        </svg>
-      </span>
     </Link>
   );
 }
@@ -361,9 +348,6 @@ export function LandingPage() {
                     <span className="text-[13px] font-medium text-fg">
                       Revenue
                     </span>
-                    <span className="grid size-6 place-items-center rounded-full border border-line text-[11px] text-muted">
-                      ↗
-                    </span>
                   </div>
                   <p className="text-[11px] text-muted">Last 30 days · RUSD</p>
                   <p className="mt-2 font-heading text-2xl font-bold tracking-tight tabular-nums text-fg">
@@ -389,9 +373,6 @@ export function LandingPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-medium text-fg">
                       Paid Sales
-                    </span>
-                    <span className="grid size-6 place-items-center rounded-full border border-line text-[11px] text-muted">
-                      ↗
                     </span>
                   </div>
                   <p className="text-[11px] text-muted">
@@ -611,21 +592,21 @@ export function LandingPage() {
                 title: "Zero-Knowledge E2EE Delivery",
                 body: "Your digital file is encrypted in your browser before upload. We never see your content—we only hold ciphertext until each paid buyer's Fiber preimage unlocks it.",
                 href: "/demo",
-                cta: "Test digital checkout →",
+                cta: "Test digital checkout",
               },
               {
                 icon: "links" as const,
                 title: "Instant Payment Links",
                 body: "Product-name URLs (/pay/your-product) ready for WhatsApp, Instagram, and X the second you publish.",
                 href: "/app/products/new",
-                cta: "Create a product →",
+                cta: "Create a product",
               },
               {
                 icon: "payouts" as const,
                 title: "Live Fiber Payouts & BYO-FNN",
                 body: "Test instantly on our Pudge testnet relay or connect your own HTTPS Fiber Node RPC for self-custodial payouts.",
                 href: "/app/payouts",
-                cta: "View payouts →",
+                cta: "View payouts",
               },
             ].map((item) => (
               <div key={item.title} className="flex flex-col gap-2">
@@ -785,7 +766,7 @@ export function LandingPage() {
               href="/demo"
               className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-[14px] font-semibold text-accent transition-opacity hover:opacity-95"
             >
-              Try Live Demo ↗
+              Try Live Demo
             </Link>
           </div>
         </div>

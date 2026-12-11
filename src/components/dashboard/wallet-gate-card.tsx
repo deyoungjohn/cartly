@@ -120,7 +120,7 @@ export function PayoutWalletGate({
             disabled={busy || !address.trim()}
             className="h-11 w-full rounded-xl border border-line bg-surface px-4 text-[14px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-50"
           >
-            {busy ? "Saving..." : "Save Payout Wallet & Continue →"}
+            {busy ? "Saving..." : "Save Payout Wallet & Continue"}
           </button>
         </form>
 

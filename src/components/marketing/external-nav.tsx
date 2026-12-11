@@ -194,7 +194,6 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
                           className="flex items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-semibold text-accent-text hover:bg-surface-2"
                         >
                           {m.overview.label}
-                          <span aria-hidden="true">→</span>
                         </Link>
                       </li>
                     ) : null}

@@ -180,7 +180,7 @@ export default async function PublicReceiptPage({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
                 >
-                  View on Nervos Explorer ↗
+                  View on Nervos Explorer
                 </a>
               </dd>
             </div>

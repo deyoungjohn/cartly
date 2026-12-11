@@ -144,7 +144,7 @@ export function OrdersTable({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
                     >
-                      Explorer ↗
+                      Explorer
                     </a>
                   ) : (
                     <span className="text-[12px] text-muted">—</span>

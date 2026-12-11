@@ -254,7 +254,7 @@ export function CusdFaucetView() {
                   rel="noopener noreferrer"
                   className="font-semibold underline"
                 >
-                  View on Pudge Explorer ↗
+                  View on Pudge Explorer
                 </a>
               </div>
               <p className="mt-1.5 break-all font-mono text-[12px] opacity-90">
@@ -275,7 +275,7 @@ export function CusdFaucetView() {
               className="flex flex-col gap-1 rounded-xl border border-line bg-surface-2/40 p-3.5 transition-colors hover:bg-surface-2"
             >
               <span className="text-[12px] font-semibold text-accent-text">
-                Sapa USD (SUSD) Faucet ↗
+                Sapa USD (SUSD) Faucet
               </span>
               <span className="text-[12px] text-muted">
                 Claim 500 SUSD &amp; open an inbound 500 SUSD Fiber channel
@@ -288,7 +288,7 @@ export function CusdFaucetView() {
               className="flex flex-col gap-1 rounded-xl border border-line bg-surface-2/40 p-3.5 transition-colors hover:bg-surface-2"
             >
               <span className="text-[12px] font-semibold text-fg">
-                Nervos Pudge CKB Faucet ↗
+                Nervos Pudge CKB Faucet
               </span>
               <span className="text-[12px] text-muted">
                 Claim native testnet CKB for Fiber channel funding &amp; fees
@@ -299,7 +299,7 @@ export function CusdFaucetView() {
               className="flex flex-col gap-1 rounded-xl border border-line bg-surface-2/40 p-3.5 transition-colors hover:bg-surface-2"
             >
               <span className="text-[12px] font-semibold text-fg">
-                Try Cartly Live Demo →
+                Try Cartly Live Demo
               </span>
               <span className="text-[12px] text-muted">
                 Run an end-to-end Fiber checkout &amp; ZK E2EE file unlock
@@ -403,7 +403,7 @@ export function CusdFaucetView() {
                           rel="noopener noreferrer"
                           className="text-accent-text hover:underline"
                         >
-                          {item.txHash.slice(0, 12)}…{item.txHash.slice(-6)} ↗
+                          View on Explorer
                         </a>
                       </td>
                       <td className="py-2.5 text-right text-muted">

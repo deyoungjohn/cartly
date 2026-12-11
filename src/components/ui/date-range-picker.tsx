@@ -393,9 +393,9 @@ export function DateRangePicker({
         <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-surface-2/70 px-3 py-2 text-[12px]">
           <span className="truncate font-medium tabular-nums text-fg">
             {draftStart
-              ? `${formatShortDate(draftStart, true)} → Pick end date`
+              ? `${formatShortDate(draftStart, true)} – Pick end date`
               : activeRange
-                ? `${formatShortDate(activeRange.from, true)} → ${formatShortDate(activeRange.to, true)}`
+                ? `${formatShortDate(activeRange.from, true)} – ${formatShortDate(activeRange.to, true)}`
                 : "Pick start & end date"}
           </span>
           {(value || draftStart) ? (

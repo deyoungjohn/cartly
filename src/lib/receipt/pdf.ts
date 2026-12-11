@@ -240,7 +240,7 @@ export function buildReceiptPdfBytes(data: ReceiptPdfData): Uint8Array {
 
   let cy = cryptoHeadingY - 28;
   const linkTopY = cy + 8;
-  drawText("View on Nervos Explorer ->", LEFT + 14, cy, 9, "F2", ORANGE);
+  drawText("View on Nervos Explorer", LEFT + 14, cy, 9, "F2", ORANGE);
   cy -= 13;
   for (const line of urlLines.slice(0, 2)) {
     drawText(line, LEFT + 14, cy, 8, "F3", INK);
