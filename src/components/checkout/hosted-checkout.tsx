@@ -1300,6 +1300,15 @@ export function HostedCheckout({
                     >
                       Need testnet SUSD? Open Faucet ↗
                     </a>
+                  ) : product.asset === "CUSD" ? (
+                    <a
+                      href="/faucet"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
+                    >
+                      Need testnet CUSD? Open Faucet ↗
+                    </a>
                   ) : null}
                 </div>
               </div>

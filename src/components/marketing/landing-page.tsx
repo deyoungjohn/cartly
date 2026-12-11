@@ -816,6 +816,9 @@ export function LandingPage() {
             <Link href="/demo" className="hover:text-fg">
               Live Demo
             </Link>
+            <Link href="/faucet" className="hover:text-fg">
+              CUSD Faucet
+            </Link>
             <Link href="/docs" className="hover:text-fg">
               Docs
             </Link>

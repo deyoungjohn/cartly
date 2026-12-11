@@ -594,6 +594,24 @@ export function NewProductForm() {
                     </a>
                     .
                   </p>
+                ) : asset === "CUSD" ? (
+                  <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
+                    <strong className="font-semibold text-fg">
+                      CartlyUSD (CUSD) on Pudge Testnet:
+                    </strong>{" "}
+                    {udtStatus.cusdReady
+                      ? "Live CUSD Fiber channel active. Buyers can claim 250 testnet CUSD at "
+                      : "CUSD xUDT script is built in. Claim 250 testnet CUSD at "}
+                    <a
+                      href="/faucet"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-accent-text hover:underline"
+                    >
+                      Cartly CUSD Faucet ↗
+                    </a>
+                    .
+                  </p>
                 ) : asset === "RUSD" && !udtStatus.rusdReady ? (
                   <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
                     <strong className="font-semibold text-fg">
