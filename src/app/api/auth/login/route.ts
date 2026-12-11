@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     const res = NextResponse.json({
       authenticated: true,
       isDemo: false,
+      requiresEmailVerification: !merchant.emailVerified,
       merchant: {
         id: merchant.id,
         name: merchant.name,
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
+        emailVerified: merchant.emailVerified,
       },
     });
 
@@ -60,7 +62,7 @@ export async function POST(request: Request) {
     });
 
     return res;
-  } catch (err) {
+  } catch {
     return NextResponse.json(
       { error: "Sign in failed" },
       { status: 500 }

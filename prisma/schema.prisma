@@ -63,6 +63,10 @@ model Merchant {
   webNotifyAccount   Boolean   @default(true)
   sessionVersion     Int       @default(1)
   welcomeEmailSentAt     DateTime?
+  emailVerified                Boolean   @default(true)
+  emailVerifiedAt              DateTime?
+  emailVerificationTokenHash   String?
+  emailVerificationExpiresAt   DateTime?
   passwordResetTokenHash     String?
   passwordResetExpiresAt     DateTime?
   encryptedKeyVault          String?

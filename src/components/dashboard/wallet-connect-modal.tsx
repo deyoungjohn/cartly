@@ -2,7 +2,7 @@
 
 import { ccc } from "@ckb-ccc/connector-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
 import { MotionTabs } from "@/components/ui/motion-tabs";
@@ -17,6 +17,7 @@ export interface MerchantSessionSummary {
     slug: string;
     walletAddress: string | null;
     fiberNodePubkey: string | null;
+    emailVerified?: boolean;
   };
 }
 
@@ -57,6 +58,7 @@ export function WalletConnectModal({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -136,7 +138,11 @@ export function WalletConnectModal({
       }
       onSessionChange(data as MerchantSessionSummary);
       onClose();
-      router.refresh();
+      if (data.requiresEmailVerification || data.merchant?.emailVerified === false) {
+        router.push("/onboarding");
+      } else {
+        router.refresh();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
@@ -345,8 +351,15 @@ export function WalletConnectModal({
       role="dialog"
       aria-modal="true"
       aria-label="Merchant Account & Wallet"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
+        const startedOnBackdrop = backdropMouseDownRef.current;
+        backdropMouseDownRef.current = false;
+        if (startedOnBackdrop && e.target === e.currentTarget && !busy) {
+          onClose();
+        }
       }}
     >
       <div className="w-full max-w-md rounded-[22px] border border-line bg-surface p-6 shadow-2xl">

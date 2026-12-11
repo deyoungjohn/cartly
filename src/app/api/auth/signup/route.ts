@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { generateEmailVerificationToken } from "@/lib/auth/email-verification";
 import { hashPassword } from "@/lib/auth/password";
 import { db } from "@/lib/db";
-import { sendMerchantWelcomeEmail } from "@/lib/email";
+import { sendEmailVerificationEmail } from "@/lib/email";
 import {
+  getAppBaseUrl,
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
   signMerchantSessionToken,
@@ -44,6 +46,7 @@ export async function POST(request: Request) {
 
     const baseSlug = slugifyProductName(parsed.data.name) || "merchant";
     const slug = `${baseSlug}-${randomBytes(2).toString("hex")}`;
+    const { rawToken, tokenHash, expiresAt } = generateEmailVerificationToken();
 
     const merchant = await db.merchant.create({
       data: {
@@ -53,14 +56,18 @@ export async function POST(request: Request) {
         slug,
         walletAddress: null,
         webhookSecret: randomBytes(32).toString("hex"),
-        welcomeEmailSentAt: new Date(),
+        emailVerified: false,
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpiresAt: expiresAt,
       },
     });
 
-    void sendMerchantWelcomeEmail({
+    const verifyUrl = `${getAppBaseUrl()}/onboarding?token=${rawToken}`;
+    const delivery = await sendEmailVerificationEmail({
       merchantId: merchant.id,
       storeName: merchant.name,
       toEmail: merchant.email,
+      verifyUrl,
     });
 
     const token = signMerchantSessionToken(merchant.id, merchant.sessionVersion);
@@ -68,6 +75,8 @@ export async function POST(request: Request) {
       {
         authenticated: true,
         isDemo: false,
+        requiresEmailVerification: true,
+        verificationDeliveryStatus: delivery.status,
         merchant: {
           id: merchant.id,
           name: merchant.name,
@@ -75,6 +84,7 @@ export async function POST(request: Request) {
           slug: merchant.slug,
           walletAddress: merchant.walletAddress,
           fiberNodePubkey: merchant.fiberNodePubkey,
+          emailVerified: merchant.emailVerified,
         },
       },
       { status: 201 }
@@ -89,7 +99,7 @@ export async function POST(request: Request) {
     });
 
     return res;
-  } catch (err) {
+  } catch {
     return NextResponse.json(
       { error: "Sign up failed" },
       { status: 500 }
