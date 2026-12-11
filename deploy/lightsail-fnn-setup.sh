@@ -27,6 +27,8 @@ Commands:
   --open-channel [CKB]  Connect Demo Buyer FNN -> Merchant FNN and open a live CKB channel (default: 500 CKB)
   --open-udt-channel [AMT] [JSON]  Open an xUDT/RUSD Fiber channel using funding_udt_type_script JSON (or FIBER_RUSD_UDT_TYPE_SCRIPT_JSON in .env)
   --setup-stablecoin [MINT] [CHAN] Mint Cartly Pudge testnet xUDT stablecoin (default 10000), whitelist on both FNNs, open Fiber UDT channel (default 5000), and wire .env
+  --setup-susd          Whitelist SUSD (Sapa USD) on both FNNs and connect Merchant FNN to the public SUSD Liquidity Hub
+  --setup-cusd-faucet   Wire the CUSD issuer key into Cartly .env for the public /faucet endpoint and restart cartly-web
   --status              Show container status, node_info, and channel list for both FNN nodes + Cartly health
   --logs [m|b] [N|-f]   Show logs for merchant (m, default) or buyer (b) node
   --restart             Restart both FNN containers and ensure cartly-web is attached to ${FNN_NET}
@@ -530,6 +532,79 @@ cmd_setup_susd() {
   echo "     bash ~/cartly/deploy/lightsail-fnn-setup.sh --open-udt-channel 250 '{\"code_hash\":\"${susd_code_hash}\",\"hash_type\":\"type\",\"args\":\"${susd_args}\"}'"
 }
 
+cmd_setup_cusd_faucet() {
+  local key_file="${FNN_DIR}/buyer/ckb/key"
+  local fnn_env="${FNN_DIR}/.fnn.env"
+  local app_env="${APP_DIR}/.env"
+
+  if [ ! -f "$key_file" ]; then
+    echo "ERROR: CUSD issuer key not found at ${key_file}. Run --init first." >&2
+    exit 1
+  fi
+  if [ ! -f "$fnn_env" ]; then
+    echo "ERROR: Fiber env file not found at ${fnn_env}. Run --init first." >&2
+    exit 1
+  fi
+  if [ ! -f "$app_env" ]; then
+    echo "ERROR: Cartly app env file not found at ${app_env}." >&2
+    exit 1
+  fi
+
+  # shellcheck disable=SC1090
+  source "$fnn_env"
+  if [ -z "${FIBER_SECRET_KEY_PASSWORD:-}" ]; then
+    echo "ERROR: FIBER_SECRET_KEY_PASSWORD is empty in ${fnn_env}." >&2
+    exit 1
+  fi
+
+  local key_b64
+  key_b64="$(base64 -w 0 "$key_file" 2>/dev/null || base64 "$key_file" | tr -d '\n')"
+
+  echo "=== [1/3] Writing CUSD_FAUCET_KEY_B64 & FIBER_SECRET_KEY_PASSWORD to ${app_env} ==="
+  python3 - "$app_env" "$key_b64" "$FIBER_SECRET_KEY_PASSWORD" << 'PYEOF'
+import sys
+from pathlib import Path
+
+env_path = Path(sys.argv[1])
+key_b64 = sys.argv[2]
+password = sys.argv[3]
+
+lines = env_path.read_text().splitlines()
+updates = {
+    "CUSD_FAUCET_KEY_B64": key_b64,
+    "FIBER_SECRET_KEY_PASSWORD": password,
+}
+seen = set()
+out = []
+for line in lines:
+    stripped = line.strip()
+    matched = False
+    for k, v in updates.items():
+        if stripped.startswith(f"{k}="):
+            out.append(f"{k}={v}")
+            seen.add(k)
+            matched = True
+            break
+    if not matched:
+        out.append(line)
+for k, v in updates.items():
+    if k not in seen:
+        out.append(f"{k}={v}")
+env_path.write_text("\n".join(out) + "\n")
+PYEOF
+
+  echo "=== [2/3] Recreating cartly-web container with CUSD faucet credentials ==="
+  (
+    cd "$APP_DIR"
+    sudo docker compose --env-file .env -f deploy/docker-compose.vps.yml up -d --force-recreate web
+  )
+  attach_web_to_fnn_net
+
+  echo "=== [3/3] Verifying /api/faucet/cusd ==="
+  sleep 4
+  curl -sS "http://127.0.0.1:${CARTLY_WEB_PORT:-34180}/api/faucet/cusd" && echo ""
+}
+
 cmd_status() {
   echo "=== FNN Containers ==="
   sudo docker ps -a --filter "name=cartly-fnn-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
@@ -580,6 +655,7 @@ case "$ACTION" in
   --open-udt-channel|open-udt-channel) cmd_open_udt_channel "${1:-100}" "${2:-}" ;;
   --setup-stablecoin|setup-stablecoin) cmd_setup_stablecoin "${1:-10000}" "${2:-5000}" ;;
   --setup-susd|setup-susd) cmd_setup_susd ;;
+  --setup-cusd-faucet|setup-cusd-faucet) cmd_setup_cusd_faucet ;;
   --status|status) cmd_status ;;
   --logs|logs) cmd_logs "${1:-m}" "${2:-60}" ;;
   --restart|restart) cmd_restart ;;

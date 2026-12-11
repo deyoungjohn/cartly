@@ -209,3 +209,16 @@ model EmailLog {
 
   @@index([merchantId, createdAt])
 }
+
+model FaucetClaim {
+  id            String   @id @default(cuid())
+  asset         String   @default("CUSD")
+  address       String
+  ipHash        String
+  amountDisplay String
+  txHash        String
+  createdAt     DateTime @default(now())
+
+  @@index([address, createdAt])
+  @@index([ipHash, createdAt])
+}
