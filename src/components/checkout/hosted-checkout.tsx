@@ -12,8 +12,10 @@ import { applyThemeWithRectangleTransition } from "@/lib/theme-transition";
 import {
   buildCheckoutTrack,
   checkoutStorageKey,
+  fromServerHeartbeatStage,
   reconcileCheckoutStage,
   shouldRestorePersistedSession,
+  toServerHeartbeatStage,
   type CheckoutStage,
   type PersistedCheckoutSession,
 } from "@/lib/checkout/state";
@@ -78,6 +80,14 @@ export function HostedCheckout({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [session, setSession] = useState<PersistedCheckoutSession | null>(null);
   const [restoredFromCrash, setRestoredFromCrash] = useState(false);
+  const [recoverOpen, setRecoverOpen] = useState(false);
+  const [recoverEmail, setRecoverEmail] = useState("");
+  const [recoverBusy, setRecoverBusy] = useState(false);
+  const [recoverMessage, setRecoverMessage] = useState<string | null>(null);
+  const [recoveredPaidReceipt, setRecoveredPaidReceipt] = useState<{
+    orderId: string;
+    receiptUrl: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedInvoice, setCopiedInvoice] = useState(false);
@@ -156,6 +166,34 @@ export function HostedCheckout({
       }
     },
     [storageKey]
+  );
+
+  const sendCheckoutHeartbeat = useCallback(
+    (
+      activeSession: Pick<PersistedCheckoutSession, "orderId" | "orderIdempotencyKey" | "downloadToken">,
+      nextStage: CheckoutStage
+    ) => {
+      const serverStage = toServerHeartbeatStage(nextStage);
+      if (!serverStage) return;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (activeSession.downloadToken) {
+        headers["x-download-token"] = activeSession.downloadToken;
+      }
+      void fetch(`/api/orders/${activeSession.orderId}/heartbeat`, {
+        method: "POST",
+        headers,
+        keepalive: true,
+        body: JSON.stringify({
+          stage: serverStage,
+          idempotencyKey: activeSession.orderIdempotencyKey,
+        }),
+      }).catch(() => {
+        // best-effort heartbeat; next 1s tick retries automatically
+      });
+    },
+    []
   );
 
   // Trigger browser AES-256-GCM unlock once DIGITAL payment settles
@@ -317,6 +355,7 @@ export function HostedCheckout({
             updatedAt: new Date().toISOString(),
           };
           setSession(updated);
+          sendCheckoutHeartbeat(activeSession, "paid");
           try {
             localStorage.removeItem(storageKey);
           } catch {
@@ -366,7 +405,7 @@ export function HostedCheckout({
         // transient network error; retry on next poll tick
       }
     },
-    [decryptedUrl, embedded, persistSession, product.type, runDigitalUnlock, storageKey]
+    [decryptedUrl, embedded, persistSession, product.type, runDigitalUnlock, sendCheckoutHeartbeat, storageKey]
   );
 
   // Restore saved browser checkout session + extract #k= E2EE key fragment on mount
@@ -448,6 +487,26 @@ export function HostedCheckout({
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [session, stage]);
+
+  // Server-side crash-recovery heartbeat: sync active checkout state every 1s
+  useEffect(() => {
+    if (
+      !session ||
+      stage === "shipping" ||
+      stage === "paid" ||
+      stage === "expired" ||
+      stage === "failed"
+    ) {
+      return;
+    }
+
+    sendCheckoutHeartbeat(session, stage);
+    const heartbeat = setInterval(() => {
+      sendCheckoutHeartbeat(session, stage);
+    }, 1000);
+
+    return () => clearInterval(heartbeat);
+  }, [sendCheckoutHeartbeat, session, stage]);
 
   // Idempotent 1-click Demo Wallet payment
   const handleDemoWalletPay = async () => {
@@ -752,6 +811,72 @@ export function HostedCheckout({
     setFieldErrors({});
     persistSession(null);
     setStage("shipping");
+  };
+
+  const handleRecoverCheckout = async () => {
+    const trimmed = recoverEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+      setRecoverMessage("Enter the valid email address you used at checkout.");
+      return;
+    }
+    setRecoverBusy(true);
+    setRecoverMessage(null);
+    setRecoveredPaidReceipt(null);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/checkout/${product.slug}/recover`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not look up checkout session");
+      }
+
+      if (!data.found) {
+        setRecoverMessage(
+          data.message ??
+            "No active or recently settled checkout was found for that email."
+        );
+        return;
+      }
+
+      if (data.status === "PAID") {
+        setRecoveredPaidReceipt({
+          orderId: data.orderId,
+          receiptUrl: data.receiptUrl,
+        });
+        return;
+      }
+
+      const recoveredStage = fromServerHeartbeatStage(data.checkoutStage);
+      const restoredSession: PersistedCheckoutSession = {
+        orderId: data.orderId,
+        productSlug: product.slug,
+        orderIdempotencyKey: data.orderIdempotencyKey,
+        paymentIdempotencyKey: makeClientKey("paykey"),
+        invoiceString: data.invoiceString,
+        paymentHash: data.paymentHash,
+        expiresAt: data.expiresAt,
+        stage: recoveredStage,
+        e2eeLinkKey: e2eeLinkKeyRef.current ?? undefined,
+        downloadToken: data.downloadToken ?? undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      persistSession(restoredSession);
+      setStage(recoveredStage);
+      setRestoredFromCrash(true);
+      setRecoverOpen(false);
+      void pollOrderStatus(restoredSession);
+    } catch (err) {
+      setRecoverMessage(
+        err instanceof Error ? err.message : "Failed to recover checkout"
+      );
+    } finally {
+      setRecoverBusy(false);
+    }
   };
 
   const copyInvoice = async () => {
@@ -1075,6 +1200,73 @@ export function HostedCheckout({
               >
                 {busy ? "Generating Fiber invoice…" : "Continue to Fiber payment"}
               </button>
+
+              <div className="mt-1 border-t border-line pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoverOpen((v) => !v);
+                    setRecoverMessage(null);
+                    setRecoveredPaidReceipt(null);
+                  }}
+                  className="flex w-full items-center justify-between text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
+                >
+                  <span>Device crashed or switched devices? Recover active checkout</span>
+                  <span className="font-semibold text-accent-text">
+                    {recoverOpen ? "Hide" : "Recover"}
+                  </span>
+                </button>
+
+                {recoverOpen ? (
+                  <div className="mt-3 space-y-2.5 rounded-[14px] border border-line bg-surface-2/40 p-3.5">
+                    <p className="text-[12px] leading-relaxed text-muted">
+                      Active checkouts sync to Cartly every second. Enter the email
+                      you used earlier to resume your live Fiber invoice or view a
+                      settled receipt.
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                      <div className="flex-1">
+                        <FloatingLabelInput
+                          id="checkout-recover-email"
+                          label="Checkout email"
+                          type="email"
+                          value={recoverEmail}
+                          onChange={(e) => {
+                            setRecoverEmail(e.target.value);
+                            setRecoverMessage(null);
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleRecoverCheckout()}
+                        disabled={recoverBusy || !recoverEmail.trim()}
+                        className="inline-flex h-[46px] shrink-0 items-center justify-center rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        {recoverBusy ? "Checking…" : "Recover"}
+                      </button>
+                    </div>
+
+                    {recoverMessage ? (
+                      <p className="text-[12px] text-warn">{recoverMessage}</p>
+                    ) : null}
+
+                    {recoveredPaidReceipt ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-bg px-3 py-2 text-[12px] text-success">
+                        <span>
+                          Your payment already settled ({recoveredPaidReceipt.orderId.slice(0, 12)}…).
+                        </span>
+                        <Link
+                          href={recoveredPaidReceipt.receiptUrl}
+                          className="font-semibold underline"
+                        >
+                          View Receipt →
+                        </Link>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </form>
           ) : null}
 

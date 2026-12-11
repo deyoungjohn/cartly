@@ -60,8 +60,10 @@ model Merchant {
   webNotifyStock     Boolean   @default(true)
   webNotifyAccount   Boolean   @default(true)
   sessionVersion     Int       @default(1)
-  welcomeEmailSentAt DateTime?
-  createdAt          DateTime  @default(now())
+  welcomeEmailSentAt     DateTime?
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
+  createdAt              DateTime  @default(now())
 
   products  Product[]
   orders    Order[]
@@ -128,8 +130,10 @@ model Order {
   invoiceString     String
   encryptedPreimage String
   customRecordsJson Json
-  expiresAt         DateTime
-  paidAt            DateTime?
+  expiresAt           DateTime
+  paidAt              DateTime?
+  checkoutStage       String            @default("awaiting_payment")
+  checkoutHeartbeatAt DateTime?
 
   // DIGITAL fulfillment
   wrappedFek        String?

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
+import { MotionTabs } from "@/components/ui/motion-tabs";
 
 export interface MerchantSessionSummary {
   authenticated: boolean;
@@ -45,7 +46,8 @@ export function WalletConnectModal({
   const cccSigner = ccc.useSigner();
 
   const [authTab, setAuthTab] = useState<"email" | "wallet">("email");
-  const [emailMode, setEmailMode] = useState<"signup" | "login">("signup");
+  const [emailMode, setEmailMode] = useState<"signup" | "login" | "forgot">("signup");
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const [storeName, setStoreName] = useState("");
   const [email, setEmail] = useState("");
@@ -137,6 +139,36 @@ export function WalletConnectModal({
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleForgotPasswordSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setResetNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not send password reset email");
+      }
+      setResetNotice(
+        data.message ??
+          "If an account exists for that email, we sent a password reset link. Check your inbox (and spam folder)."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not send password reset email"
+      );
     } finally {
       setBusy(false);
     }
@@ -447,121 +479,169 @@ export function WalletConnectModal({
           </div>
         ) : (
           <div className="mt-5 space-y-4">
-            {/* Auth Method Tabs */}
-            <div className="grid grid-cols-2 rounded-xl border border-line bg-surface-2/60 p-1 text-[13px] font-medium">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab("email");
-                  setError(null);
-                }}
-                className={`rounded-lg py-2 transition-colors ${
-                  authTab === "email"
-                    ? "bg-surface text-fg shadow-sm"
-                    : "text-muted hover:text-fg"
-                }`}
-              >
-                Email Account
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab("wallet");
-                  setError(null);
-                }}
-                className={`rounded-lg py-2 transition-colors ${
-                  authTab === "wallet"
-                    ? "bg-surface text-fg shadow-sm"
-                    : "text-muted hover:text-fg"
-                }`}
-              >
-                JoyID / Wallet
-              </button>
-            </div>
+            {/* Auth Method Motion Tabs */}
+            <MotionTabs
+              tabs={[
+                { id: "email" as const, label: "Email Account" },
+                { id: "wallet" as const, label: "JoyID / Wallet" },
+              ]}
+              value={authTab}
+              onChange={(next) => {
+                setAuthTab(next);
+                setError(null);
+                setResetNotice(null);
+              }}
+              ariaLabel="Merchant authentication method"
+              variant="segment"
+              fullWidth
+            />
 
             {authTab === "email" ? (
-              <form onSubmit={handleEmailSubmit} className="space-y-3">
-                {emailMode === "signup" ? (
+              emailMode === "forgot" ? (
+                <form onSubmit={handleForgotPasswordSubmit} className="space-y-3">
+                  <p className="text-[12.5px] leading-relaxed text-muted">
+                    Enter your merchant account email and we&apos;ll send you a
+                    one-time password reset link (valid for 30 minutes).
+                  </p>
+
                   <FloatingLabelInput
-                    id="cartly-signup-name"
-                    label="Store Name"
-                    type="text"
+                    id="cartly-forgot-email"
+                    label="Merchant Email Address"
+                    type="email"
                     required
-                    minLength={2}
-                    value={storeName}
-                    onChange={(e) => setStoreName(e.target.value)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                   />
-                ) : null}
 
-                <FloatingLabelInput
-                  id="cartly-auth-email"
-                  label="Email Address"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
+                  {resetNotice ? (
+                    <p className="rounded-xl border border-success/30 bg-success-bg px-3.5 py-2.5 text-[12px] leading-relaxed text-success">
+                      {resetNotice}
+                    </p>
+                  ) : null}
 
-                <FloatingLabelInput
-                  id="cartly-auth-password"
-                  label={
-                    emailMode === "signup"
-                      ? "Password (min 8 chars)"
-                      : "Password"
-                  }
-                  type="password"
-                  required
-                  minLength={emailMode === "signup" ? 8 : 1}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                  <button
+                    type="submit"
+                    disabled={busy || !email.trim()}
+                    className="h-11 w-full rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
+                  >
+                    {busy ? "Sending reset link..." : "Send Password Reset Link"}
+                  </button>
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="h-11 w-full rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {busy
-                    ? emailMode === "signup"
-                      ? "Creating store..."
-                      : "Signing in..."
-                    : emailMode === "signup"
-                      ? "Create Merchant Account"
-                      : "Sign In to My Store"}
-                </button>
-
-                <p className="text-center text-[12px] text-muted">
+                  <p className="text-center text-[12px] text-muted">
+                    Remembered your password?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailMode("login");
+                        setError(null);
+                        setResetNotice(null);
+                      }}
+                      className="font-semibold text-accent-text hover:underline"
+                    >
+                      Back to sign in
+                    </button>
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleEmailSubmit} className="space-y-3">
                   {emailMode === "signup" ? (
-                    <>
-                      Already have an account?{" "}
+                    <FloatingLabelInput
+                      id="cartly-signup-name"
+                      label="Store Name"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={storeName}
+                      onChange={(e) => setStoreName(e.target.value)}
+                    />
+                  ) : null}
+
+                  <FloatingLabelInput
+                    id="cartly-auth-email"
+                    label="Email Address"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+
+                  <FloatingLabelInput
+                    id="cartly-auth-password"
+                    label={
+                      emailMode === "signup"
+                        ? "Password (min 8 chars)"
+                        : "Password"
+                    }
+                    type="password"
+                    required
+                    minLength={emailMode === "signup" ? 8 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+
+                  {emailMode === "login" ? (
+                    <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => {
-                          setEmailMode("login");
+                          setEmailMode("forgot");
                           setError(null);
+                          setResetNotice(null);
                         }}
-                        className="font-semibold text-accent-text hover:underline"
+                        className="text-[12px] font-semibold text-accent-text hover:underline"
                       >
-                        Sign in
+                        Forgot password?
                       </button>
-                    </>
-                  ) : (
-                    <>
-                      New to Cartly?{" "}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmailMode("signup");
-                          setError(null);
-                        }}
-                        className="font-semibold text-accent-text hover:underline"
-                      >
-                        Create account
-                      </button>
-                    </>
-                  )}
-                </p>
-              </form>
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="h-11 w-full rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
+                  >
+                    {busy
+                      ? emailMode === "signup"
+                        ? "Creating store..."
+                        : "Signing in..."
+                      : emailMode === "signup"
+                        ? "Create Merchant Account"
+                        : "Sign In to My Store"}
+                  </button>
+
+                  <p className="text-center text-[12px] text-muted">
+                    {emailMode === "signup" ? (
+                      <>
+                        Already have an account?{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmailMode("login");
+                            setError(null);
+                          }}
+                          className="font-semibold text-accent-text hover:underline"
+                        >
+                          Sign in
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        New to Cartly?{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmailMode("signup");
+                            setError(null);
+                          }}
+                          className="font-semibold text-accent-text hover:underline"
+                        >
+                          Create account
+                        </button>
+                      </>
+                    )}
+                  </p>
+                </form>
+              )
             ) : (
               <div className="space-y-3">
                 <FloatingLabelInput

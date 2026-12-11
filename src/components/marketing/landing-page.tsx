@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { CartlyLogo } from "@/components/ui/primitives";
+import { MotionTabs } from "@/components/ui/motion-tabs";
 import { ExternalNav } from "@/components/marketing/external-nav";
 import { FaqAccordion } from "@/components/marketing/faq-accordion";
 
@@ -524,25 +525,19 @@ export function LandingPage() {
             </p>
           </div>
 
-          {/* Tab Strip */}
-          <div className="mt-8 flex flex-wrap justify-center gap-2">
-            {SHOWCASE_TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors ${
-                    active
-                      ? "border-accent bg-accent-container text-accent-text"
-                      : "border-line bg-surface text-muted hover:text-fg"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          {/* Motion Tab Strip */}
+          <div className="mt-8 flex justify-center">
+            <MotionTabs
+              tabs={SHOWCASE_TABS.map((tab) => ({
+                id: tab.id,
+                label: tab.label,
+              }))}
+              value={activeTab}
+              onChange={setActiveTab}
+              ariaLabel="Merchant Suite features"
+              variant="pill"
+              className="justify-center"
+            />
           </div>
 
           {/* Framed Dashboard Preview */}
