@@ -23,7 +23,8 @@ export interface MorphSelectProps<T extends string = string> {
 /**
  * BeUI-inspired Morph Select:
  * Trigger pill morphs smoothly into an elevated option panel with spring easing,
- * gliding highlight, checkmark indicator, and full keyboard navigation.
+ * gliding highlight, checkmark indicator, viewport-aware upward/downward placement,
+ * and full keyboard navigation.
  */
 export function MorphSelect<T extends string = string>({
   label,
@@ -35,10 +36,12 @@ export function MorphSelect<T extends string = string>({
   id,
 }: MorphSelectProps<T>) {
   const [open, setOpen] = React.useState(false);
+  const [openUpward, setOpenUpward] = React.useState(false);
   const [activeIdx, setActiveIdx] = React.useState(() =>
     Math.max(0, options.findIndex((o) => o.value === value))
   );
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const generatedId = React.useId();
   const controlId = id ?? generatedId;
 
@@ -48,6 +51,30 @@ export function MorphSelect<T extends string = string>({
     const idx = options.findIndex((o) => o.value === value);
     if (idx >= 0) setActiveIdx(idx);
   }, [options, value]);
+
+  const updatePlacement = React.useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const rect = root.getBoundingClientRect();
+    const estimatedHeight =
+      panelRef.current?.offsetHeight || Math.min(options.length * 56 + 16, 280);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const shouldFlipUp =
+      spaceBelow < estimatedHeight + 12 && spaceAbove > spaceBelow;
+    setOpenUpward(shouldFlipUp);
+  }, [options.length]);
+
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    updatePlacement();
+    window.addEventListener("resize", updatePlacement);
+    window.addEventListener("scroll", updatePlacement, true);
+    return () => {
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("scroll", updatePlacement, true);
+    };
+  }, [open, updatePlacement]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -98,7 +125,10 @@ export function MorphSelect<T extends string = string>({
         aria-expanded={open}
         aria-haspopup="listbox"
         disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) updatePlacement();
+          setOpen((v) => !v);
+        }}
         className={cn(
           "flex h-11 w-full items-center justify-between gap-2 rounded-control border border-line bg-surface px-3.5 text-left text-[14px] text-fg shadow-xs outline-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-muted/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent ring-2 ring-accent/20"
@@ -131,15 +161,21 @@ export function MorphSelect<T extends string = string>({
         </svg>
       </button>
 
-      {/* Morphing dropdown panel */}
+      {/* Morphing dropdown panel (viewport position-aware) */}
       <div
+        ref={panelRef}
         role="listbox"
         aria-labelledby={controlId}
         className={cn(
-          "absolute left-0 right-0 top-[calc(100%+6px)] z-40 origin-top overflow-hidden rounded-[16px] border border-line bg-surface p-1.5 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.45)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "absolute left-0 right-0 z-40 max-h-[min(320px,calc(100vh-120px))] overflow-y-auto rounded-[16px] border border-line bg-surface p-1.5 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.45)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          openUpward
+            ? "bottom-[calc(100%+6px)] origin-bottom"
+            : "top-[calc(100%+6px)] origin-top",
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
-            : "pointer-events-none -translate-y-1.5 scale-[0.97] opacity-0"
+            : openUpward
+              ? "pointer-events-none translate-y-1.5 scale-[0.97] opacity-0"
+              : "pointer-events-none -translate-y-1.5 scale-[0.97] opacity-0"
         )}
       >
         {options.map((opt, idx) => {

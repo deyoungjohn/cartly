@@ -7,6 +7,7 @@ export type EmailTemplate =
   | "merchant_sale"
   | "shipping_update"
   | "email_confirmed"
+  | "email_verification"
   | "password_reset";
 
 interface SendTransactionalEmailInput {
@@ -361,6 +362,38 @@ export async function sendPasswordResetEmail(input: {
     toEmail: input.toEmail,
     subject: `Reset your Cartly password — ${input.storeName}`,
     template: "password_reset",
+    html,
+  });
+}
+
+export async function sendEmailVerificationEmail(input: {
+  merchantId: string;
+  storeName: string;
+  toEmail: string;
+  verifyUrl: string;
+}) {
+  const html = wrapEmailLayout(
+    "Activate your Cartly merchant email",
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#57534e;">
+      Welcome to Cartly, <strong>${escapeHtml(input.storeName)}</strong>. Confirm your email address to activate your merchant workspace and unlock your dashboard.
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#57534e;">
+      Once activated, add your payout wallet address (CKB, JoyID, Fiber, or EVM) to start publishing products with 0% platform custody. This activation link expires in 24 hours.
+    </p>
+    <p style="margin:0 0 18px;">
+      <a href="${escapeHtml(input.verifyUrl)}" style="display:inline-block;padding:11px 20px;border-radius:10px;background:#f04e13;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">Activate Merchant Account</a>
+    </p>
+    <p style="margin:0;font-size:12px;color:#78716c;line-height:1.5;">
+      If the button does not open, paste this link into your browser:<br />
+      <a href="${escapeHtml(input.verifyUrl)}" style="color:#f04e13;word-break:break-all;">${escapeHtml(input.verifyUrl)}</a>
+    </p>`
+  );
+
+  return sendTransactionalEmail({
+    merchantId: input.merchantId,
+    toEmail: input.toEmail,
+    subject: `Activate your Cartly merchant account — ${input.storeName}`,
+    template: "email_verification",
     html,
   });
 }

@@ -12,9 +12,11 @@ export async function GET() {
       merchant: {
         id: merchant.id,
         name: merchant.name,
+        email: merchant.email,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
+        emailVerified: merchant.emailVerified,
       },
     });
   } catch (err) {

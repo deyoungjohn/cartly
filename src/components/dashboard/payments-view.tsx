@@ -110,8 +110,8 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
                     />
                   ))}
                 </svg>
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-7 text-center">
-                  <span className="text-[12px] leading-snug text-muted">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-11 text-center">
+                  <span className="max-w-[96px] text-[11px] leading-[1.35] text-muted">
                     {stats.checkouts === 0
                       ? "No sales were created in this period."
                       : `${stats.checkouts} total`}
