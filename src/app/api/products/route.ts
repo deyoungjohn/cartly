@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseSupportedAsset, type SupportedAsset } from "@/lib/assets";
 import { db } from "@/lib/db";
 import {
   encryptFilePayload,
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     let title: string;
     let description: string;
     let priceDisplay: string;
-    let asset: "RUSD" | "CKB";
+    let asset: SupportedAsset;
     let customSuffix: string | undefined;
     let stockCountRaw: string | number | undefined;
     let showInventory = true;
@@ -99,9 +100,7 @@ export async function POST(req: NextRequest) {
       title = String(form.get("title") ?? "");
       description = String(form.get("description") ?? "");
       priceDisplay = String(form.get("priceDisplay") ?? "");
-      asset = (String(form.get("asset") ?? "RUSD").toUpperCase() === "CKB"
-        ? "CKB"
-        : "RUSD") as "RUSD" | "CKB";
+      asset = parseSupportedAsset(form.get("asset"), "CKB");
       const suffixField = form.get("slugSuffix");
       customSuffix = suffixField ? String(suffixField) : undefined;
       const stockField = form.get("stockCount");
@@ -131,9 +130,7 @@ export async function POST(req: NextRequest) {
       title = String(body.title ?? "");
       description = String(body.description ?? "");
       priceDisplay = String(body.priceDisplay ?? "");
-      asset = (String(body.asset ?? "RUSD").toUpperCase() === "CKB"
-        ? "CKB"
-        : "RUSD") as "RUSD" | "CKB";
+      asset = parseSupportedAsset(body.asset, "CKB");
       customSuffix = typeof body.slugSuffix === "string" ? body.slugSuffix : undefined;
       stockCountRaw =
         typeof body.stockCount === "number" || typeof body.stockCount === "string"

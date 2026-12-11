@@ -10,7 +10,7 @@ export interface OrderPaidWebhookPayload {
   productType: "DIGITAL" | "PHYSICAL";
   amount: string;
   amountDisplay: string;
-  asset: "RUSD" | "CKB";
+  asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   paymentHash: string;
   paidAt: string;
   receiptUrl: string;

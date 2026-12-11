@@ -231,18 +231,29 @@ function statementPeriod(from: string, to: string): string {
 
 function sumByAsset(
   rows: readonly { amount: string; asset: StatementAsset }[],
-): { ckb: bigint; rusd: bigint } {
+): { ckb: bigint; susd: bigint; cusd: bigint; rusd: bigint } {
   let ckb = 0n;
+  let susd = 0n;
+  let cusd = 0n;
   let rusd = 0n;
   for (const row of rows) {
     if (row.asset === "CKB") ckb += baseUnits(row.amount);
+    else if (row.asset === "SUSD") susd += baseUnits(row.amount);
+    else if (row.asset === "CUSD") cusd += baseUnits(row.amount);
     else rusd += baseUnits(row.amount);
   }
-  return { ckb, rusd };
+  return { ckb, susd, cusd, rusd };
 }
 
-function formatAssetTotals(totals: { ckb: bigint; rusd: bigint }): string {
+function formatAssetTotals(totals: {
+  ckb: bigint;
+  susd: bigint;
+  cusd: bigint;
+  rusd: bigint;
+}): string {
   const parts: string[] = [];
+  if (totals.susd > 0n) parts.push(formatAssetUnits(totals.susd, "SUSD"));
+  if (totals.cusd > 0n) parts.push(formatAssetUnits(totals.cusd, "CUSD"));
   if (totals.rusd > 0n) parts.push(formatAssetUnits(totals.rusd, "RUSD"));
   if (totals.ckb > 0n) parts.push(formatAssetUnits(totals.ckb, "CKB"));
   return parts.length > 0 ? parts.join(" + ") : "0.00 CKB";
@@ -453,6 +464,8 @@ export function renderStatementPdf(document: StatementDocument): Uint8Array {
   const sentOut = sumByAsset(document.cashouts);
   const left = {
     ckb: received.ckb > sentOut.ckb ? received.ckb - sentOut.ckb : 0n,
+    susd: received.susd > sentOut.susd ? received.susd - sentOut.susd : 0n,
+    cusd: received.cusd > sentOut.cusd ? received.cusd - sentOut.cusd : 0n,
     rusd: received.rusd > sentOut.rusd ? received.rusd - sentOut.rusd : 0n,
   };
   text(builder, SMARGIN, builder.y, 12, "/F2", INK, "Net settled balance:");
@@ -479,7 +492,7 @@ export function renderStatementPdf(document: StatementDocument): Uint8Array {
     7,
     "/F1",
     GRAY,
-    "Amounts are CKB / RUSD settled on Nervos Fiber Network.",
+    "Amounts are CKB / SUSD / CUSD / RUSD settled on Nervos Fiber Network.",
   );
   builder.y -= 12;
   text(

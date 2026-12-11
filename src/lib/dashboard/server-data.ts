@@ -1,3 +1,4 @@
+import { ASSET_SPECS, type SupportedAsset } from "@/lib/assets";
 import { db } from "@/lib/db";
 import {
   formatAssetNumber,
@@ -19,7 +20,7 @@ export interface DashboardOrderRecord {
   id: string;
   product: { title: string };
   productType: "DIGITAL" | "PHYSICAL";
-  asset: "RUSD" | "CKB";
+  asset: SupportedAsset;
   amountDisplay: string;
   status: "PAID" | "PENDING" | "EXPIRED" | "FAILED";
   fulfillmentStatus:
@@ -218,7 +219,7 @@ function buildPeriodSeries(
 function buildAssetBreakdown(
   paidOrders30d: DashboardOrderRecord[]
 ): AssetRevenueRow[] {
-  const byAsset = new Map<"CKB" | "RUSD", { amount: number; payments: number }>();
+  const byAsset = new Map<SupportedAsset, { amount: number; payments: number }>();
 
   for (const order of paidOrders30d) {
     const current = byAsset.get(order.asset) ?? { amount: 0, payments: 0 };
@@ -231,7 +232,7 @@ function buildAssetBreakdown(
   for (const [asset, stats] of byAsset.entries()) {
     rows.push({
       asset,
-      rail: asset === "CKB" ? "Fiber native CKB" : "Fiber xUDT stablecoin",
+      rail: ASSET_SPECS[asset]?.railLabel ?? "Fiber xUDT stablecoin",
       amount: stats.amount,
       amountDisplay: `${formatAssetNumber(stats.amount)} ${asset}`,
       revenueUsd: stats.amount,
@@ -272,6 +273,10 @@ export function buildOverviewSnapshotFromOrders(
       const amt = Number(order.amountDisplay) || 0;
       if (order.asset === "RUSD") {
         revenueByAsset.RUSD += amt;
+      } else if (order.asset === "SUSD") {
+        revenueByAsset.SUSD = (revenueByAsset.SUSD ?? 0) + amt;
+      } else if (order.asset === "CUSD") {
+        revenueByAsset.CUSD = (revenueByAsset.CUSD ?? 0) + amt;
       } else {
         revenueByAsset.CKB += amt;
       }
@@ -284,7 +289,7 @@ export function buildOverviewSnapshotFromOrders(
       paidFirstTry: paid.length,
       refunds: 0,
       expiredOrFailed: expiredOrFailed.length,
-      revenueUsd: revenueByAsset.RUSD + revenueByAsset.CKB,
+      revenueUsd: revenueByAsset.RUSD + revenueByAsset.CKB + (revenueByAsset.SUSD ?? 0) + (revenueByAsset.CUSD ?? 0),
       revenueByAsset,
       previousRevenueUsd: 0,
       previousCheckoutsPaid: 0,

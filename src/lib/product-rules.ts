@@ -18,7 +18,7 @@ const baseProductSchema = z.object({
     .string()
     .trim()
     .regex(/^\d+$/, "Minor unit amount must be an integer string"),
-  asset: z.enum(["RUSD", "CKB"]),
+  asset: z.enum(["CKB", "SUSD", "CUSD", "RUSD"]),
   imageUrl: z.string().url().optional(),
 });
 

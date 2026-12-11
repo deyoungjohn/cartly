@@ -3,7 +3,7 @@ import type { StatementEnvelope } from "./client";
 
 export type { StatementEnvelope };
 
-export type StatementAsset = "CKB" | "RUSD";
+export type StatementAsset = "CKB" | "SUSD" | "CUSD" | "RUSD";
 
 export interface StatementSaleCsvRow {
   order_id: string;
@@ -53,7 +53,7 @@ export function baseUnits(value: string): bigint {
  */
 export function formatAssetUnits(value: string | bigint, asset: StatementAsset): string {
   const units = typeof value === "bigint" ? value : baseUnits(value);
-  const divisor = asset === "CKB" ? 1_000_000n : 10_000n;
+  const divisor = asset === "RUSD" ? 10_000n : 1_000_000n;
   const half = divisor / 2n;
   const cents = (units + half) / divisor;
   return `${(cents / 100n).toString()}.${(cents % 100n).toString().padStart(2, "0")} ${asset}`;

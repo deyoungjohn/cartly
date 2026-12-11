@@ -4,7 +4,7 @@ import {
   createFiberClientForMerchant,
   decimalToHexUint,
   FiberRpcError,
-  getConfiguredRusdUdtScript,
+  getConfiguredUdtScript,
 } from "@/lib/fiber/client";
 import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import {
@@ -74,13 +74,11 @@ export async function POST(
         const pubkey = payout.recipient.startsWith("0x")
           ? payout.recipient
           : `0x${payout.recipient}`;
-        const udtScript =
-          payout.asset === "RUSD" ? getConfiguredRusdUdtScript() : undefined;
-        if (payout.asset === "RUSD" && !udtScript) {
+        const udtScript = getConfiguredUdtScript(payout.asset);
+        if (payout.asset !== "CKB" && !udtScript) {
           return NextResponse.json(
             {
-              error:
-                "RUSD xUDT type script is not configured on this Fiber node yet. Use CKB for live Pudge payouts.",
+              error: `${payout.asset} xUDT type script is not configured on this Fiber node yet. Use CKB, SUSD, or CUSD for live Pudge payouts.`,
             },
             { status: 400 }
           );

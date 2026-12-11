@@ -12,7 +12,7 @@ export interface DemoProductCard {
   title: string;
   description: string;
   priceDisplay: string;
-  asset: "RUSD" | "CKB";
+  asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   fileName?: string | null;
   fileSha256?: string | null;
   e2eeClientEncrypted?: boolean;
