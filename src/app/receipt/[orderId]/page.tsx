@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { decodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
-import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
+import { buildExplorerTxUrl, resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
+import { isSporeMintConfigured } from "@/lib/spore/receipt";
 import { getActiveMerchant } from "@/lib/merchant-session";
 import { CopyableHash } from "@/components/receipt/copyable-hash";
 import { DownloadPdfButton } from "@/components/receipt/download-pdf-button";
+import { MintSporeCard } from "@/components/receipt/mint-spore-card";
 import { Card, CartlyLogo, Chip } from "@/components/ui/primitives";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +77,14 @@ export default async function PublicReceiptPage({
     asset: order.asset,
     channelFundingTxHash: order.channelFundingTxHash,
   });
+  const initialSpore = order.sporeTxHash
+    ? {
+        explorerUrl: buildExplorerTxUrl(order.sporeTxHash),
+        ownerAddress: order.sporeOwnerAddress ?? null,
+        mintedAt: order.sporeMintedAt?.toISOString() ?? null,
+      }
+    : null;
+  const sporeConfigured = isSporeMintConfigured();
 
   if (effectiveStatus !== "PAID") {
     return (
@@ -232,6 +242,12 @@ export default async function PublicReceiptPage({
             ) : null}
           </div>
         </Card>
+
+        <MintSporeCard
+          orderId={order.id}
+          initialSpore={initialSpore}
+          sporeConfigured={sporeConfigured}
+        />
       </div>
     </div>
   );

@@ -63,8 +63,10 @@ model Merchant {
   webNotifyAccount   Boolean   @default(true)
   sessionVersion     Int       @default(1)
   welcomeEmailSentAt     DateTime?
-  passwordResetTokenHash String?
-  passwordResetExpiresAt DateTime?
+  passwordResetTokenHash     String?
+  passwordResetExpiresAt     DateTime?
+  encryptedKeyVault          String?
+  encryptedKeyVaultUpdatedAt DateTime?
   createdAt              DateTime  @default(now())
 
   products  Product[]
@@ -130,6 +132,10 @@ model Order {
 
   paymentHash          String            @unique
   channelFundingTxHash String?
+  sporeId              String?
+  sporeTxHash          String?
+  sporeOwnerAddress    String?
+  sporeMintedAt        DateTime?
   invoiceString        String
   encryptedPreimage String
   customRecordsJson Json

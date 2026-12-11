@@ -522,3 +522,152 @@ export async function unlockDigitalDelivery(params: {
 
   return { plaintext: result.plaintext, sha256: result.sha256 };
 }
+
+export interface EncryptedKeyVaultEnvelope {
+  version: 1;
+  kdf: "PBKDF2-SHA256";
+  iterations: number;
+  salt: string; // base64 (16 bytes)
+  iv: string; // base64 (12 bytes)
+  ciphertext: string; // base64 (AES-256-GCM ciphertext + auth tag)
+  keyCount: number;
+  updatedAt: string;
+}
+
+const VAULT_PBKDF2_ITERATIONS = 210_000;
+
+async function deriveVaultAesKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<CryptoKey> {
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+  return globalThis.crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: toArrayBuffer(salt),
+      iterations,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+/**
+ * Encrypts all merchant zero-knowledge `#linkKey` entries client-side using
+ * PBKDF2-SHA256 (210,000 iterations) + AES-256-GCM.
+ * Only the opaque ciphertext envelope ever leaves the browser.
+ */
+export async function encryptMerchantKeyVault(
+  passphrase: string,
+  keysOverride?: Record<string, string>
+): Promise<EncryptedKeyVaultEnvelope> {
+  if (passphrase.trim().length < 8) {
+    throw new Error("Vault passphrase must be at least 8 characters.");
+  }
+  const keys = keysOverride ?? getAllMerchantLinkKeys();
+  const cleanKeys: Record<string, string> = {};
+  for (const [slug, val] of Object.entries(keys)) {
+    const valid = validateLinkKeyCandidate(val);
+    if (valid) cleanKeys[slug] = valid;
+  }
+
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const aesKey = await deriveVaultAesKey(passphrase, salt, VAULT_PBKDF2_ITERATIONS);
+
+  const plaintext = new TextEncoder().encode(
+    JSON.stringify({ version: 1, keys: cleanKeys })
+  );
+  const cipherBuf = await globalThis.crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: toArrayBuffer(iv) },
+    aesKey,
+    toArrayBuffer(plaintext)
+  );
+
+  return {
+    version: 1,
+    kdf: "PBKDF2-SHA256",
+    iterations: VAULT_PBKDF2_ITERATIONS,
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(cipherBuf)),
+    keyCount: Object.keys(cleanKeys).length,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Decrypts a zero-knowledge encrypted key vault envelope client-side with the
+ * merchant's passphrase and merges valid `#linkKey`s into local browser storage.
+ */
+export async function decryptMerchantKeyVault(
+  envelope: EncryptedKeyVaultEnvelope,
+  passphrase: string,
+  persistToStorage = true
+): Promise<{ restored: number; keys: Record<string, string> }> {
+  if (!passphrase || passphrase.trim().length < 8) {
+    throw new Error("Enter your vault passphrase (at least 8 characters).");
+  }
+  if (
+    !envelope ||
+    envelope.version !== 1 ||
+    envelope.kdf !== "PBKDF2-SHA256" ||
+    !envelope.salt ||
+    !envelope.iv ||
+    !envelope.ciphertext
+  ) {
+    throw new Error("Invalid encrypted vault format.");
+  }
+
+  const salt = base64ToBytes(envelope.salt);
+  const iv = base64ToBytes(envelope.iv);
+  const ciphertext = base64ToBytes(envelope.ciphertext);
+  const iterations =
+    typeof envelope.iterations === "number" && envelope.iterations >= 100_000
+      ? envelope.iterations
+      : VAULT_PBKDF2_ITERATIONS;
+
+  const aesKey = await deriveVaultAesKey(passphrase, salt, iterations);
+
+  let decrypted: ArrayBuffer;
+  try {
+    decrypted = await globalThis.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: toArrayBuffer(iv) },
+      aesKey,
+      toArrayBuffer(ciphertext)
+    );
+  } catch {
+    throw new Error("Incorrect vault passphrase or corrupted vault backup.");
+  }
+
+  const parsed = JSON.parse(new TextDecoder().decode(decrypted)) as {
+    keys?: Record<string, unknown>;
+  };
+  const restoredKeys: Record<string, string> = {};
+  for (const [slug, val] of Object.entries(parsed?.keys ?? {})) {
+    if (typeof val === "string") {
+      const valid = validateLinkKeyCandidate(val);
+      if (valid) {
+        restoredKeys[slug] = valid;
+        if (persistToStorage) {
+          saveMerchantLinkKey(slug, valid);
+        }
+      }
+    }
+  }
+
+  return {
+    restored: Object.keys(restoredKeys).length,
+    keys: restoredKeys,
+  };
+}
