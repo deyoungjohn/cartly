@@ -101,3 +101,18 @@ describe("Openrail-formula CSV & PDF statements", () => {
     expect(sha256Hex0x(secondRun)).toBe(sha256Hex0x(pdfBytes));
   });
 });
+
+describe("Statement filename formatting", () => {
+  it("formats <storeName>-<humanReadableDuration>.pdf cleanly", async () => {
+    const { buildStatementFilename } = await import("../statements/csv");
+    expect(
+      buildStatementFilename("Nusantara Studio", "2026-11-11", "2026-12-11", "pdf"),
+    ).toBe("Nusantara-Studio-Nov-11-to-Dec-11-2026.pdf");
+    expect(
+      buildStatementFilename("Young's Coffee & Co.", "2026-12-11", "2026-12-11", "pdf"),
+    ).toBe("Youngs-Coffee-Co-Dec-11-2026.pdf");
+    expect(
+      buildStatementFilename("Nusantara Studio", "2025-12-20", "2026-01-19", "csv"),
+    ).toBe("Nusantara-Studio-Dec-20-2025-to-Jan-19-2026.csv");
+  });
+});

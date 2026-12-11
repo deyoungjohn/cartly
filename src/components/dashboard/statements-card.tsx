@@ -234,8 +234,8 @@ export function StatementsCard() {
 
           {statement.format === "pdf" ? (
             <iframe
-              title="Statement preview"
-              src={blobUrl}
+              title={statement.filename}
+              src={`/api/statements?from=${encodeURIComponent(statement.from)}&to=${encodeURIComponent(statement.to)}&format=pdf&raw=1`}
               className="h-[68vh] min-h-[420px] w-full rounded-[10px] border border-line bg-white"
             />
           ) : csvTable ? (

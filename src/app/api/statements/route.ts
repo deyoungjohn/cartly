@@ -4,6 +4,7 @@ import { getActiveMerchant } from "@/lib/merchant-session";
 import {
   baseUnits,
   buildCsvEnvelope,
+  buildStatementFilename,
   formatAssetUnits,
   parseInclusiveUtcRange,
   sha256Hex0x,
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
         };
       });
 
-      const envelope = buildCsvEnvelope(csvRows, from, to, now);
+      const envelope = buildCsvEnvelope(csvRows, from, to, now, merchant.name);
       return NextResponse.json(envelope, { status: 200 });
     }
 
@@ -130,9 +131,23 @@ export async function GET(request: NextRequest) {
     };
 
     const pdf = renderStatementPdf(document);
+    const filename = buildStatementFilename(merchant.name, from, to, "pdf");
+
+    if (searchParams.get("raw") === "1") {
+      const encoded = encodeURIComponent(filename);
+      return new NextResponse(Buffer.from(pdf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `inline; filename="${filename}"; filename*=UTF-8''${encoded}`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const envelope: StatementEnvelope = {
       format: "pdf",
-      filename: `statement-${from}-${to}.pdf`,
+      filename,
       content_type: "application/pdf",
       content_base64: Buffer.from(pdf).toString("base64"),
       sha256: sha256Hex0x(pdf),
