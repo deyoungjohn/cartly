@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { E2eeVaultCard } from "@/components/dashboard/e2ee-vault-card";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
@@ -382,6 +383,9 @@ export function SettingsView() {
             </div>
           </div>
         </Card>
+
+        {/* Zero-Knowledge E2EE Cloud Key Vault */}
+        <E2eeVaultCard />
 
         {/* Web Notification Preferences */}
         <Card id="web-notifications" className="p-5 sm:p-6">
