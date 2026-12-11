@@ -7,7 +7,7 @@ export interface ReceiptPdfData {
   productType: string;
   status: string;
   fulfillment: string;
-  paymentHash: string;
+  explorerUrl: string;
   commitment?: string | null;
   settledAt: string;
 }
@@ -227,24 +227,26 @@ export function buildReceiptPdfBytes(data: ReceiptPdfData): Uint8Array {
   drawText("TOTAL PAID", 362, 313, 11, "F2", INK);
   drawTextRight(amountText, RIGHT, 313, 13.5, "F2", ORANGE);
 
-  // ── 5. CRYPTOGRAPHIC VERIFICATION SECTION ────────────────────────────────
+  // ── 5. ON-CHAIN VERIFICATION SECTION ─────────────────────────────────────
   const cryptoHeadingY = 248;
-  drawText("CRYPTOGRAPHIC VERIFICATION", LEFT, cryptoHeadingY, 8.5, "F2", ORANGE);
+  drawText("ON-CHAIN VERIFICATION", LEFT, cryptoHeadingY, 8.5, "F2", ORANGE);
 
-  const hashLines = wrapFixed(data.paymentHash, 72);
+  const urlLines = wrapFixed(data.explorerUrl, 76);
   const commitmentLines = data.commitment ? wrapFixed(data.commitment, 72) : [];
-  const boxHeight = commitmentLines.length > 0 ? 96 : 58;
+  const boxHeight = commitmentLines.length > 0 ? 104 : 66;
   const boxBottomY = cryptoHeadingY - 12 - boxHeight;
 
   drawRect(LEFT, boxBottomY, RIGHT - LEFT, boxHeight, TINT_BG, TINT_BORDER);
 
   let cy = cryptoHeadingY - 28;
-  drawText("Fiber Payment Hash", LEFT + 14, cy, 8.5, "F2", MUTED);
+  const linkTopY = cy + 8;
+  drawText("View on Nervos Explorer ->", LEFT + 14, cy, 9, "F2", ORANGE);
   cy -= 13;
-  for (const line of hashLines.slice(0, 2)) {
-    drawText(line, LEFT + 14, cy, 8.5, "F3", INK);
-    cy -= 12;
+  for (const line of urlLines.slice(0, 2)) {
+    drawText(line, LEFT + 14, cy, 8, "F3", INK);
+    cy -= 11;
   }
+  const linkBottomY = cy + 6;
 
   if (commitmentLines.length > 0) {
     cy -= 6;
@@ -271,15 +273,17 @@ export function buildReceiptPdfBytes(data: ReceiptPdfData): Uint8Array {
   const encoder = new TextEncoder();
   const streamLen = encoder.encode(stream).length;
 
+  const safeUri = sanitizePdfText(data.explorerUrl);
   const objects: string[] = [
     "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
     "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> >> /Contents 8 0 R >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> >> /Contents 8 0 R /Annots [9 0 R] >>\nendobj\n",
     "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
     "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
     "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n",
     "7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>\nendobj\n",
     `8 0 obj\n<< /Length ${streamLen} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    `9 0 obj\n<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${(LEFT + 10).toFixed(2)} ${linkBottomY.toFixed(2)} ${(RIGHT - 10).toFixed(2)} ${linkTopY.toFixed(2)}] /A << /Type /Action /S /URI /URI (${safeUri}) >> >>\nendobj\n`,
   ];
 
   let pdf = "%PDF-1.4\n";

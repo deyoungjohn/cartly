@@ -7,6 +7,7 @@ import {
 import { unwrapPreimageFromStorage } from "@/lib/crypto/envelope";
 import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 import { createMerchantFiberClient } from "@/lib/fiber/client";
+import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
 import { getActiveMerchant, getAppBaseUrl } from "@/lib/merchant-session";
 import { sendOrderPaidEmails } from "@/lib/email";
 import { dispatchOrderPaidWebhook } from "@/lib/webhooks";
@@ -31,6 +32,7 @@ export async function GET(
     let status = order.status;
     let fulfillmentStatus = order.fulfillmentStatus;
     let paidAt = order.paidAt;
+    let channelFundingTxHash = order.channelFundingTxHash;
     let paymentDetected = Boolean(order.paymentAttemptKey);
 
     if (status === "PENDING") {
@@ -94,6 +96,11 @@ export async function GET(
             ? "DELIVERED_CRYPTOGRAPHICALLY"
             : "AWAITING_SHIPMENT";
         const now = new Date();
+        const explorerResolved = await resolveOrderExplorerInfo({
+          asset: order.asset,
+          channelFundingTxHash: order.channelFundingTxHash,
+        });
+        channelFundingTxHash = explorerResolved.channelFundingTxHash;
 
         // Idempotent transition guard: only ONE request wins PENDING -> PAID
         const transitioned = await db.order.updateMany({
@@ -102,6 +109,7 @@ export async function GET(
             status: "PAID",
             fulfillmentStatus: nextFulfillment,
             paidAt: now,
+            channelFundingTxHash: channelFundingTxHash ?? undefined,
             checkoutStage: "completed",
             checkoutHeartbeatAt: now,
           },
@@ -157,6 +165,11 @@ export async function GET(
       }
     }
 
+    const explorerInfo = await resolveOrderExplorerInfo({
+      asset: order.asset,
+      channelFundingTxHash,
+    });
+
     const baseResponse = {
       orderId: order.id,
       productType: order.productType,
@@ -164,6 +177,7 @@ export async function GET(
       fulfillmentStatus,
       paymentDetected,
       paymentHash: order.paymentHash,
+      explorerUrl: explorerInfo.explorerUrl,
       amountDisplay: order.amountDisplay,
       asset: order.asset,
       expiresAt: order.expiresAt.toISOString(),

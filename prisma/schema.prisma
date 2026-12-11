@@ -128,8 +128,9 @@ model Order {
   amountDisplay     String
   asset             AssetType
 
-  paymentHash       String            @unique
-  invoiceString     String
+  paymentHash          String            @unique
+  channelFundingTxHash String?
+  invoiceString        String
   encryptedPreimage String
   customRecordsJson Json
   expiresAt           DateTime
@@ -167,8 +168,9 @@ model Payout {
   amountDisplay String
   kind          PayoutKind   @default(PAYOUT)
   status        PayoutStatus @default(WAITING)
-  paymentHash   String?
-  feeDisplay    String?
+  paymentHash          String?
+  channelFundingTxHash String?
+  feeDisplay           String?
   errorMessage  String?
   executedAt    DateTime?
   createdAt     DateTime     @default(now())

@@ -18,6 +18,7 @@ export interface NodeInfoResult {
 
 export interface ChannelInfo {
   channel_id: string;
+  channel_outpoint?: string | { tx_hash?: string; index?: string } | null;
   peer_id: string;
   state: {
     state_name: string;

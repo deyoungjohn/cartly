@@ -87,6 +87,7 @@ export function OrdersTable({
               <th className="py-2.5 pr-4 font-medium">Amount</th>
               <th className="py-2.5 pr-4 font-medium">Status</th>
               <th className="py-2.5 pr-4 font-medium">Fulfillment</th>
+              <th className="py-2.5 pr-4 font-medium">Explorer</th>
               <th className="py-2.5 font-medium text-right">Receipt</th>
             </tr>
           </thead>
@@ -95,9 +96,6 @@ export function OrdersTable({
               <tr key={row.id}>
                 <td className="py-3 pr-4">
                   <p className="font-semibold text-fg">{row.productTitle}</p>
-                  <p className="font-mono text-[11px] text-muted">
-                    {row.paymentHash.slice(0, 12)}…{row.paymentHash.slice(-6)}
-                  </p>
                 </td>
                 <td className="py-3 pr-4">
                   <Chip tone={row.productType === "DIGITAL" ? "teal" : "muted"}>
@@ -136,6 +134,20 @@ export function OrdersTable({
                     <span className="text-[12px] text-muted">
                       {row.fulfillmentStatus.replace(/_/g, " ")}
                     </span>
+                  )}
+                </td>
+                <td className="py-3 pr-4">
+                  {row.status === "PAID" ? (
+                    <a
+                      href={row.explorerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
+                    >
+                      Explorer ↗
+                    </a>
+                  ) : (
+                    <span className="text-[12px] text-muted">—</span>
                   )}
                 </td>
                 <td className="py-3 text-right">

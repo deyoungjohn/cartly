@@ -12,8 +12,8 @@ describe("Cartly Receipt PDF Generator", () => {
       productType: "PHYSICAL",
       status: "PAID",
       fulfillment: "AWAITING SHIPMENT",
-      paymentHash:
-        "0x9b4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+      explorerUrl:
+        "https://pudge.explorer.nervos.org/transaction/0x9b4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
       commitment:
         "4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c01",
       settledAt: "Dec 9, 2026, 7:14 PM UTC",
@@ -34,8 +34,9 @@ describe("Cartly Receipt PDF Generator", () => {
     expect(text).toContain("99.99 CKB");
     expect(text).toContain("AWAITING SHIPMENT");
     expect(text).toContain("Dec 9, 2026, 7:14 PM UTC");
+    expect(text).toContain("/Subtype /Link");
     expect(text).toContain(
-      "0x9b4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c"
+      "https://pudge.explorer.nervos.org/transaction/0x9b4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c"
     );
     expect(text).toContain(
       "4f8c1d2e3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c01"

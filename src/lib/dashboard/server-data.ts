@@ -1,6 +1,11 @@
 import { ASSET_SPECS, type SupportedAsset } from "@/lib/assets";
 import { db } from "@/lib/db";
 import {
+  resolveChannelFundingTxMap,
+  resolvePaymentExplorerUrl,
+  type ChannelFundingTxMap,
+} from "@/lib/fiber/explorer";
+import {
   formatAssetNumber,
   formatShortUtcDate,
   getInitialOverviewSnapshot,
@@ -29,6 +34,7 @@ export interface DashboardOrderRecord {
     | "AWAITING_SHIPMENT"
     | "SHIPPED";
   paymentHash: string;
+  channelFundingTxHash?: string | null;
   createdAt: Date;
   paidAt: Date | null;
 }
@@ -249,7 +255,8 @@ function buildAssetBreakdown(
  */
 export function buildOverviewSnapshotFromOrders(
   orders: DashboardOrderRecord[],
-  nowDate = new Date()
+  nowDate = new Date(),
+  channelTxMap?: ChannelFundingTxMap
 ): OverviewSnapshot {
   const fallback = getInitialOverviewSnapshot(nowDate);
   if (orders.length === 0) return fallback;
@@ -327,6 +334,11 @@ export function buildOverviewSnapshotFromOrders(
     status: o.status,
     fulfillmentStatus: o.fulfillmentStatus,
     paymentHash: o.paymentHash,
+    explorerUrl: resolvePaymentExplorerUrl({
+      asset: o.asset,
+      channelFundingTxHash: o.channelFundingTxHash,
+      txMap: channelTxMap,
+    }),
     createdAt: (o.paidAt ?? o.createdAt).toISOString(),
   }));
 
@@ -379,7 +391,8 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
       include: { product: { select: { title: true } } },
     });
 
-    return buildOverviewSnapshotFromOrders(orders, nowDate);
+    const channelTxMap = await resolveChannelFundingTxMap();
+    return buildOverviewSnapshotFromOrders(orders, nowDate, channelTxMap);
   } catch {
     return fallback;
   }

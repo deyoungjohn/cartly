@@ -352,6 +352,10 @@ export function HostedCheckout({
           const updated: PersistedCheckoutSession = {
             ...activeSession,
             stage: "paid",
+            explorerUrl:
+              typeof data.explorerUrl === "string"
+                ? data.explorerUrl
+                : activeSession.explorerUrl,
             updatedAt: new Date().toISOString(),
           };
           setSession(updated);
@@ -1511,11 +1515,17 @@ export function HostedCheckout({
                     {product.priceDisplay} {product.asset}
                   </dd>
                 </div>
-                <div className="flex justify-between py-2.5">
-                  <dt className="text-muted">Payment hash</dt>
-                  <dd className="font-mono text-fg">
-                    {session.paymentHash.slice(0, 14)}…
-                    {session.paymentHash.slice(-8)}
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="text-muted">On-chain proof</dt>
+                  <dd>
+                    <a
+                      href={session.explorerUrl ?? "https://pudge.explorer.nervos.org"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
+                    >
+                      View on Nervos Explorer ↗
+                    </a>
                   </dd>
                 </div>
               </dl>

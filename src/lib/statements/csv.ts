@@ -17,7 +17,7 @@ export interface StatementSaleCsvRow {
   amount_display: string;
   status: string;
   fulfillment_status: string;
-  payment_hash: string;
+  explorer_url: string;
 }
 
 export function sha256Hex0x(value: string | Uint8Array): string {
@@ -79,7 +79,7 @@ export function renderSalesCsv(rows: readonly StatementSaleCsvRow[]): string {
     "amount_display",
     "status",
     "fulfillment_status",
-    "payment_hash",
+    "explorer_url",
   ];
   const lines = [header.join(",")];
   for (const row of rows) {
@@ -96,7 +96,7 @@ export function renderSalesCsv(rows: readonly StatementSaleCsvRow[]): string {
         row.amount_display,
         row.status,
         row.fulfillment_status,
-        row.payment_hash,
+        row.explorer_url,
       ]
         .map(csvEscape)
         .join(","),

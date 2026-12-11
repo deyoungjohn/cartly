@@ -96,7 +96,7 @@ export function PayoutsView({
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
-        paymentHash?: string;
+        explorerUrl?: string;
         status?: string;
         snapshot?: PayoutsSnapshot;
       };
@@ -107,11 +107,7 @@ export function PayoutsView({
         setError(data.error ?? "Fiber payout dispatch failed.");
         return;
       }
-      setNotice(
-        data.paymentHash
-          ? `Fiber payout settled (${data.paymentHash.slice(0, 14)}…).`
-          : "Fiber payout dispatched."
-      );
+      setNotice("Fiber payout settled on Nervos Fiber Network.");
     } catch {
       setError("Network error while dispatching Fiber payout.");
     } finally {
@@ -371,11 +367,15 @@ export function PayoutsView({
                         <p className="max-w-[260px] truncate font-mono text-[12px] text-fg">
                           {row.recipient}
                         </p>
-                        {row.paymentHash ? (
-                          <p className="font-mono text-[11px] text-muted">
-                            Hash: {row.paymentHash.slice(0, 12)}…
-                            {row.paymentHash.slice(-6)}
-                          </p>
+                        {row.explorerUrl ? (
+                          <a
+                            href={row.explorerUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-text hover:underline"
+                          >
+                            View on Explorer ↗
+                          </a>
                         ) : row.errorMessage ? (
                           <p className="max-w-[280px] truncate text-[11px] text-danger">
                             {row.errorMessage}

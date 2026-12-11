@@ -65,6 +65,7 @@ export interface PaymentRow {
     | "AWAITING_SHIPMENT"
     | "SHIPPED";
   paymentHash: string;
+  explorerUrl: string;
   createdAt: string;
 }
 
@@ -76,6 +77,7 @@ export interface PayoutRow {
   kind: "Payout" | "Refund" | "Channel close";
   status: "WAITING" | "COMPLETED" | "FAILED";
   paymentHash?: string | null;
+  explorerUrl?: string | null;
   feeDisplay?: string | null;
   errorMessage?: string | null;
   executedAt?: string | null;

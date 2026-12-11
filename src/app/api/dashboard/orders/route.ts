@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import {
+  resolveChannelFundingTxMap,
+  resolvePaymentExplorerUrl,
+} from "@/lib/fiber/explorer";
 import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
@@ -35,6 +39,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const channelTxMap = await resolveChannelFundingTxMap();
     const rows = orders.map((o) => ({
       id: o.id,
       productTitle: o.product.title,
@@ -44,7 +49,11 @@ export async function GET(request: NextRequest) {
       amountDisplay: o.amountDisplay,
       status: o.status,
       fulfillmentStatus: o.fulfillmentStatus,
-      paymentHash: o.paymentHash,
+      explorerUrl: resolvePaymentExplorerUrl({
+        asset: o.asset,
+        channelFundingTxHash: o.channelFundingTxHash,
+        txMap: channelTxMap,
+      }),
       buyerName: o.buyerName,
       trackingNumber: o.trackingNumber,
       webhookStatus: o.webhookDeliveries[0]?.statusCode ?? null,

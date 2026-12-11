@@ -2,6 +2,11 @@ import { isSupportedAsset, type SupportedAsset } from "@/lib/assets";
 import type { Period } from "@/components/ui/primitives";
 import { db } from "@/lib/db";
 import {
+  resolveChannelFundingTxMap,
+  resolvePaymentExplorerUrl,
+  type ChannelFundingTxMap,
+} from "@/lib/fiber/explorer";
+import {
   formatShortUtcDate,
   getInitialPayoutsSnapshot,
   type AssetTotals,
@@ -19,6 +24,7 @@ export interface PayoutRecord {
   kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
   status: "WAITING" | "COMPLETED" | "FAILED";
   paymentHash: string | null;
+  channelFundingTxHash?: string | null;
   feeDisplay: string | null;
   errorMessage: string | null;
   executedAt: Date | null;
@@ -208,7 +214,8 @@ function buildPayoutPeriodSeries(
 export function buildPayoutsSnapshotFromRecords(
   records: PayoutRecord[],
   usingCustomFnn = false,
-  nowDate = new Date()
+  nowDate = new Date(),
+  channelTxMap?: ChannelFundingTxMap
 ): PayoutsSnapshot {
   const fallback = getInitialPayoutsSnapshot(nowDate);
   if (records.length === 0) {
@@ -259,6 +266,14 @@ export function buildPayoutsSnapshotFromRecords(
     kind: mapKind(r.kind),
     status: r.status,
     paymentHash: r.paymentHash,
+    explorerUrl:
+      r.status === "COMPLETED"
+        ? resolvePaymentExplorerUrl({
+            asset: r.asset,
+            channelFundingTxHash: r.channelFundingTxHash,
+            txMap: channelTxMap,
+          })
+        : null,
     feeDisplay: r.feeDisplay,
     errorMessage: r.errorMessage,
     executedAt: r.executedAt ? r.executedAt.toISOString() : null,
@@ -293,10 +308,12 @@ export async function getLivePayoutsSnapshot(): Promise<PayoutsSnapshot> {
       orderBy: { createdAt: "desc" },
       take: 200,
     });
+    const channelTxMap = await resolveChannelFundingTxMap();
     return buildPayoutsSnapshotFromRecords(
       records,
       !isDemo && Boolean(merchant.customFnnRpcUrl),
-      nowDate
+      nowDate,
+      channelTxMap
     );
   } catch {
     return fallback;

@@ -72,6 +72,7 @@ export interface PersistedCheckoutSession {
   productSlug: string;
   orderIdempotencyKey: string;
   paymentIdempotencyKey: string;
+  explorerUrl?: string;
   invoiceString: string;
   paymentHash: string;
   expiresAt: string;
