@@ -105,18 +105,81 @@ export function renderSalesCsv(rows: readonly StatementSaleCsvRow[]): string {
   return `${lines.join("\n")}\n`;
 }
 
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function sanitizeStoreNameForFilename(storeName: string): string {
+  const cleaned = storeName
+    .trim()
+    .replace(/[^a-zA-Z0-9\s-]+/g, "")
+    .replace(/[\s-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "Cartly-Store";
+}
+
+/**
+ * Formats an inclusive UTC YYYY-MM-DD range as a concise human-readable duration,
+ * e.g. "Nov-11-to-Dec-11-2026", "Dec-11-2026", or "Dec-20-2025-to-Jan-19-2026".
+ */
+export function formatHumanDuration(from: string, to: string): string {
+  const parseParts = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return {
+      year: y,
+      month: MONTHS_SHORT[(m ?? 1) - 1] ?? "Jan",
+      day: d ?? 1,
+    };
+  };
+  const start = parseParts(from);
+  const end = parseParts(to);
+
+  if (from === to) {
+    return `${start.month}-${start.day}-${start.year}`;
+  }
+  if (start.year === end.year) {
+    return `${start.month}-${start.day}-to-${end.month}-${end.day}-${end.year}`;
+  }
+  return `${start.month}-${start.day}-${start.year}-to-${end.month}-${end.day}-${end.year}`;
+}
+
+export function buildStatementFilename(
+  storeName: string,
+  from: string,
+  to: string,
+  ext: "pdf" | "csv",
+): string {
+  const safeStore = sanitizeStoreNameForFilename(storeName);
+  const duration = formatHumanDuration(from, to);
+  return `${safeStore}-${duration}.${ext}`;
+}
+
 export function buildCsvEnvelope(
   rows: readonly StatementSaleCsvRow[],
   from: string,
   to: string,
   now: Date = new Date(),
+  storeName?: string,
 ): StatementEnvelope {
   const csv = renderSalesCsv(rows);
   const generatedAt = now.toISOString().replace(/\.\d{3}Z$/, "Z");
-  const base = `statement-${from}-${to}`;
+  const filename = storeName
+    ? buildStatementFilename(storeName, from, to, "csv")
+    : `statement-${from}-${to}.csv`;
   return {
     format: "csv",
-    filename: `${base}.csv`,
+    filename,
     content_type: "text/csv",
     content_base64: Buffer.from(csv, "utf8").toString("base64"),
     sha256: sha256Hex0x(csv),
