@@ -8,6 +8,57 @@ export type CheckoutStage =
   | "expired"
   | "failed";
 
+export const CHECKOUT_HEARTBEAT_STAGES = [
+  "awaiting_payment",
+  "sent",
+  "detected",
+  "unlocking",
+  "completed",
+  "expired",
+  "failed",
+] as const;
+
+export type CheckoutHeartbeatStage =
+  (typeof CHECKOUT_HEARTBEAT_STAGES)[number];
+
+export function isValidHeartbeatStage(
+  value: unknown
+): value is CheckoutHeartbeatStage {
+  return (
+    typeof value === "string" &&
+    (CHECKOUT_HEARTBEAT_STAGES as readonly string[]).includes(value)
+  );
+}
+
+export function toServerHeartbeatStage(
+  stage: CheckoutStage
+): CheckoutHeartbeatStage | null {
+  if (stage === "shipping") return null;
+  if (stage === "paid") return "completed";
+  return stage;
+}
+
+export function fromServerHeartbeatStage(
+  stage: string | null | undefined
+): CheckoutStage {
+  switch (stage) {
+    case "sent":
+      return "sent";
+    case "detected":
+      return "detected";
+    case "unlocking":
+      return "unlocking";
+    case "completed":
+      return "paid";
+    case "expired":
+      return "expired";
+    case "failed":
+      return "failed";
+    default:
+      return "awaiting_payment";
+  }
+}
+
 export type TrackStepState = "todo" | "cur" | "done" | "warn" | "bad";
 
 export interface TrackStep {

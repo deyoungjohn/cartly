@@ -6,7 +6,8 @@ export type EmailTemplate =
   | "buyer_receipt"
   | "merchant_sale"
   | "shipping_update"
-  | "email_confirmed";
+  | "email_confirmed"
+  | "password_reset";
 
 interface SendTransactionalEmailInput {
   merchantId: string;
@@ -335,6 +336,31 @@ export async function sendNotificationEmailConfirmed(params: {
     toEmail: params.toEmail,
     subject: `Notification email confirmed for ${params.storeName}`,
     template: "email_confirmed",
+    html,
+  });
+}
+
+export async function sendPasswordResetEmail(input: {
+  merchantId: string;
+  storeName: string;
+  toEmail: string;
+  resetUrl: string;
+}) {
+  const html = wrapEmailLayout(
+    "Reset your Cartly password",
+    `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">We received a request to reset the password for <strong>${escapeHtml(input.storeName)}</strong>.</p>
+     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;">Click the button below to choose a new password. This link expires in 30 minutes.</p>
+     <p style="margin:0 0 18px;">
+       <a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;padding:11px 20px;border-radius:10px;background:#e47911;color:#121110;font-weight:700;font-size:14px;text-decoration:none;">Reset Password</a>
+     </p>
+     <p style="margin:0;font-size:12px;color:#78716c;line-height:1.5;">If you didn't request this reset, you can safely ignore this email—your password won't change.</p>`
+  );
+
+  return sendTransactionalEmail({
+    merchantId: input.merchantId,
+    toEmail: input.toEmail,
+    subject: `Reset your Cartly password — ${input.storeName}`,
+    template: "password_reset",
     html,
   });
 }

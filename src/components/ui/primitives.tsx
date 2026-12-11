@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/icons";
+import { MotionTabs } from "@/components/ui/motion-tabs";
 import { applyThemeWithRectangleTransition } from "@/lib/theme-transition";
 
 export function CartlyLogo({ className = "size-8" }: { className?: string }) {
@@ -138,6 +139,12 @@ export const PERIOD_LABELS: Record<Period, string> = {
   "12m": "12 months",
 };
 
+const PERIOD_TAB_ITEMS = [
+  { id: "7d" as const, label: PERIOD_LABELS["7d"] },
+  { id: "30d" as const, label: PERIOD_LABELS["30d"] },
+  { id: "12m" as const, label: PERIOD_LABELS["12m"] },
+] as const;
+
 export function PeriodTabs({
   value,
   onChange,
@@ -147,33 +154,15 @@ export function PeriodTabs({
   onChange: (next: Period) => void;
   label: string;
 }) {
-  const options: Period[] = ["7d", "30d", "12m"];
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="inline-flex items-center rounded-[10px] bg-surface-2 p-1"
-    >
-      {options.map((opt) => {
-        const active = value === opt;
-        return (
-          <button
-            key={opt}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(opt)}
-            className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
-              active
-                ? "bg-surface text-fg shadow-sm"
-                : "text-muted hover:text-fg"
-            }`}
-          >
-            {PERIOD_LABELS[opt]}
-          </button>
-        );
-      })}
-    </div>
+    <MotionTabs
+      tabs={PERIOD_TAB_ITEMS}
+      value={value}
+      onChange={onChange}
+      ariaLabel={label}
+      variant="pill"
+      size="sm"
+    />
   );
 }
 

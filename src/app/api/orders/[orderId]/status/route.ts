@@ -50,13 +50,21 @@ export async function GET(
           } else if (inv.status === "Expired") {
             await db.order.updateMany({
               where: { id: order.id, status: "PENDING" },
-              data: { status: "EXPIRED" },
+              data: {
+                status: "EXPIRED",
+                checkoutStage: "expired",
+                checkoutHeartbeatAt: new Date(),
+              },
             });
             status = "EXPIRED";
           } else if (inv.status === "Cancelled") {
             await db.order.updateMany({
               where: { id: order.id, status: "PENDING" },
-              data: { status: "FAILED" },
+              data: {
+                status: "FAILED",
+                checkoutStage: "failed",
+                checkoutHeartbeatAt: new Date(),
+              },
             });
             status = "FAILED";
           }
@@ -71,7 +79,11 @@ export async function GET(
       } else if (!fnnChecked && order.expiresAt.getTime() <= Date.now()) {
         await db.order.updateMany({
           where: { id: order.id, status: "PENDING" },
-          data: { status: "EXPIRED" },
+          data: {
+            status: "EXPIRED",
+            checkoutStage: "expired",
+            checkoutHeartbeatAt: new Date(),
+          },
         });
         status = "EXPIRED";
       }
@@ -90,6 +102,8 @@ export async function GET(
             status: "PAID",
             fulfillmentStatus: nextFulfillment,
             paidAt: now,
+            checkoutStage: "completed",
+            checkoutHeartbeatAt: now,
           },
         });
 
@@ -154,6 +168,7 @@ export async function GET(
       asset: order.asset,
       expiresAt: order.expiresAt.toISOString(),
       paidAt: paidAt?.toISOString() ?? null,
+      checkoutStage: status === "PAID" ? "completed" : order.checkoutStage,
       receiptUrl: `/receipt/${order.id}`,
     };
 

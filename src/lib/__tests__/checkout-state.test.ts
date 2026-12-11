@@ -109,3 +109,31 @@ describe("replayable checkout session restoration", () => {
     expect(shouldRestorePersistedSession({ ...base, stage: "unlocking" })).toBe(true);
   });
 });
+
+describe("server-side checkout heartbeat stage mapping", () => {
+  it("validates heartbeat stages and maps client paid <-> server completed", async () => {
+    const {
+      fromServerHeartbeatStage,
+      isValidHeartbeatStage,
+      toServerHeartbeatStage,
+    } = await import("@/lib/checkout/state");
+
+    expect(isValidHeartbeatStage("awaiting_payment")).toBe(true);
+    expect(isValidHeartbeatStage("sent")).toBe(true);
+    expect(isValidHeartbeatStage("detected")).toBe(true);
+    expect(isValidHeartbeatStage("unlocking")).toBe(true);
+    expect(isValidHeartbeatStage("completed")).toBe(true);
+    expect(isValidHeartbeatStage("expired")).toBe(true);
+    expect(isValidHeartbeatStage("failed")).toBe(true);
+    expect(isValidHeartbeatStage("shipping")).toBe(false);
+    expect(isValidHeartbeatStage("unknown")).toBe(false);
+
+    expect(toServerHeartbeatStage("shipping")).toBeNull();
+    expect(toServerHeartbeatStage("awaiting_payment")).toBe("awaiting_payment");
+    expect(toServerHeartbeatStage("paid")).toBe("completed");
+
+    expect(fromServerHeartbeatStage("completed")).toBe("paid");
+    expect(fromServerHeartbeatStage("detected")).toBe("detected");
+    expect(fromServerHeartbeatStage(null)).toBe("awaiting_payment");
+  });
+});
