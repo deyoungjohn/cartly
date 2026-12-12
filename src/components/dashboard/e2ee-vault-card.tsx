@@ -1,16 +1,27 @@
 "use client";
 
+import { ccc } from "@ckb-ccc/connector-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/providers/toast-provider";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
+import { Icon } from "@/components/ui/icons";
+import { MotionTabs } from "@/components/ui/motion-tabs";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
 import {
+  buildWalletVaultDerivationMessage,
   decryptMerchantKeyVault,
+  deriveWalletVaultSecret,
   downloadTextFile,
   encryptMerchantKeyVault,
+  formatWalletHint,
   getAllMerchantLinkKeys,
   type EncryptedKeyVaultEnvelope,
+  type VaultKeyMode,
 } from "@/lib/crypto/browser";
+import {
+  useEip6963Providers,
+  type Eip1193Provider,
+} from "@/lib/wallet/eip6963";
 
 interface VaultStatusResponse {
   isDemo: boolean;
@@ -19,6 +30,8 @@ interface VaultStatusResponse {
   updatedAt: string | null;
   vault: EncryptedKeyVaultEnvelope | null;
 }
+
+type VaultAction = "sync" | "restore-cloud" | "download" | "restore-file";
 
 function formatUtcTimestamp(iso: string | null): string {
   if (!iso) return "Never";
@@ -37,15 +50,20 @@ function formatUtcTimestamp(iso: string | null): string {
 
 export function E2eeVaultCard() {
   const { showToast } = useToast();
+  const { open: openCccModal, wallet: cccWallet } = ccc.useCcc();
+  const cccSigner = ccc.useSigner();
+  const evmProviders = useEip6963Providers();
+
+  const [keyMode, setKeyMode] = useState<VaultKeyMode>("wallet");
   const [localKeyCount, setLocalKeyCount] = useState(0);
   const [vaultStatus, setVaultStatus] = useState<VaultStatusResponse | null>(
     null
   );
   const [passphrase, setPassphrase] = useState("");
-  const [busyAction, setBusyAction] = useState<
-    "sync" | "restore-cloud" | "download" | "restore-file" | null
-  >(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingWalletAction, setPendingWalletAction] =
+    useState<VaultAction | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [busyAction, setBusyAction] = useState<VaultAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -59,7 +77,13 @@ export function E2eeVaultCard() {
         cache: "no-store",
       });
       if (res.ok) {
-        setVaultStatus((await res.json()) as VaultStatusResponse);
+        const data = (await res.json()) as VaultStatusResponse;
+        setVaultStatus(data);
+        if (data.vault?.keyMode === "passphrase") {
+          setKeyMode("passphrase");
+        } else if (data.vault?.keyMode === "wallet") {
+          setKeyMode("wallet");
+        }
       }
     } catch {
       // non-fatal offline load
@@ -71,170 +95,289 @@ export function E2eeVaultCard() {
     void loadVaultStatus();
   }, [refreshLocalCount, loadVaultStatus]);
 
-  const handleEncryptAndSync = async () => {
-    setError(null);
-    setNotice(null);
-    const localKeys = getAllMerchantLinkKeys();
-    const count = Object.keys(localKeys).length;
-    if (count === 0) {
-      setError(
-        "No zero-knowledge E2EE product keys are stored in this browser yet."
-      );
-      return;
+  const deriveSecretFromEvmProvider = async (
+    provider: Eip1193Provider
+  ): Promise<{ secret: string; walletHint: string }> => {
+    const accounts = (await provider.request({
+      method: "eth_requestAccounts",
+    })) as string[];
+    const address = accounts?.[0];
+    if (!address) {
+      throw new Error("No wallet account selected.");
     }
-    if (passphrase.trim().length < 8) {
-      setError("Enter a vault passphrase with at least 8 characters.");
-      return;
-    }
-
-    setBusyAction("sync");
+    const message = buildWalletVaultDerivationMessage(address);
+    let signature: string;
     try {
-      const envelope = await encryptMerchantKeyVault(passphrase, localKeys);
-      const res = await fetch("/api/settings/e2ee-vault", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(envelope),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to sync encrypted cloud vault.");
+      signature = (await provider.request({
+        method: "personal_sign",
+        params: [message, address],
+      })) as string;
+    } catch {
+      throw new Error("Wallet signature cancelled.");
+    }
+    const secret = await deriveWalletVaultSecret(signature);
+    return { secret, walletHint: formatWalletHint(address) };
+  };
+
+  const deriveSecretFromCccSigner = async (): Promise<{
+    secret: string;
+    walletHint: string;
+  }> => {
+    if (!cccSigner) {
+      openCccModal();
+      throw new Error(
+        "Connect a deterministic CKB or EVM wallet first, then try again."
+      );
+    }
+    const address = await cccSigner.getRecommendedAddress();
+    const message = buildWalletVaultDerivationMessage(address);
+    let signed: ccc.Signature;
+    try {
+      signed = await cccSigner.signMessage(message);
+    } catch {
+      throw new Error("Wallet signature cancelled.");
+    }
+    if (signed.signType === "JoyId") {
+      throw new Error(
+        "JoyID Passkeys generate a unique WebAuthn signature each time and cannot derive a repeatable decryption key. Use an EVM / CKB wallet (MetaMask, Rabby, OKX, UTXO Global) or the Passphrase tab."
+      );
+    }
+    const secret = await deriveWalletVaultSecret(signed.signature);
+    return { secret, walletHint: formatWalletHint(address) };
+  };
+
+  const resolveVaultSecret = async (
+    action: VaultAction,
+    chosenEvmProvider?: Eip1193Provider,
+    useCcc?: boolean
+  ): Promise<{
+    secret: string;
+    keyMode: VaultKeyMode;
+    walletHint?: string;
+  } | null> => {
+    if (keyMode === "passphrase") {
+      if (passphrase.trim().length < 8) {
+        const msg = "Enter a vault passphrase with at least 8 characters.";
+        setError(msg);
+        showToast({ status: "error", title: msg });
+        return null;
       }
-      const okMsg = `Encrypted and synced ${envelope.keyCount} ${
-        envelope.keyCount === 1 ? "key" : "keys"
-      } to your zero-knowledge cloud vault.`;
-      setNotice(null);
-      showToast({ status: "success", title: "Cloud vault synced", description: okMsg });
-      await loadVaultStatus();
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Failed to encrypt and sync cloud vault.";
-      setError(msg);
-      showToast({ status: "error", title: msg });
-    } finally {
-      setBusyAction(null);
+      return { secret: passphrase, keyMode: "passphrase" };
     }
+
+    // Wallet Key mode
+    if (useCcc) {
+      const derived = await deriveSecretFromCccSigner();
+      return {
+        secret: derived.secret,
+        keyMode: "wallet",
+        walletHint: derived.walletHint,
+      };
+    }
+
+    if (chosenEvmProvider) {
+      const derived = await deriveSecretFromEvmProvider(chosenEvmProvider);
+      return {
+        secret: derived.secret,
+        keyMode: "wallet",
+        walletHint: derived.walletHint,
+      };
+    }
+
+    // If user has multiple wallets available (or CCC + EVM), show the inline wallet chooser
+    const hasCccNonJoyId = Boolean(cccSigner && cccWallet?.name !== "JoyID Passkey");
+    if (evmProviders.length > 1 || (evmProviders.length >= 1 && hasCccNonJoyId)) {
+      setPendingWalletAction(action);
+      return null;
+    }
+
+    if (hasCccNonJoyId) {
+      const derived = await deriveSecretFromCccSigner();
+      return {
+        secret: derived.secret,
+        keyMode: "wallet",
+        walletHint: derived.walletHint,
+      };
+    }
+
+    const fallbackProvider: Eip1193Provider | undefined =
+      evmProviders[0]?.provider ??
+      (typeof window !== "undefined"
+        ? (window as Window & { ethereum?: Eip1193Provider }).ethereum
+        : undefined);
+
+    if (fallbackProvider) {
+      const derived = await deriveSecretFromEvmProvider(fallbackProvider);
+      return {
+        secret: derived.secret,
+        keyMode: "wallet",
+        walletHint: derived.walletHint,
+      };
+    }
+
+    openCccModal();
+    const msg =
+      "Connect a deterministic EVM or CKB wallet (MetaMask, Rabby, OKX, UTXO Global) or switch to the Passphrase tab.";
+    setError(msg);
+    showToast({ status: "info", title: "Connect a wallet", description: msg });
+    return null;
   };
 
-  const handleRestoreFromCloud = async () => {
-    setError(null);
-    setNotice(null);
-    if (!vaultStatus?.vault) {
-      setError("No encrypted cloud vault backup was found for this account.");
-      return;
+  const executeVaultAction = async (
+    action: VaultAction,
+    options?: {
+      chosenEvmProvider?: Eip1193Provider;
+      useCcc?: boolean;
+      file?: File;
     }
-    if (passphrase.trim().length < 8) {
-      setError("Enter your vault passphrase (at least 8 characters) to restore.");
-      return;
-    }
-
-    setBusyAction("restore-cloud");
-    try {
-      const result = await decryptMerchantKeyVault(
-        vaultStatus.vault,
-        passphrase,
-        true
-      );
-      refreshLocalCount();
-      const okMsg = `Restored ${result.restored} ${
-        result.restored === 1 ? "key" : "keys"
-      } into this browser.`;
-      setNotice(null);
-      showToast({ status: "success", title: "Cloud vault restored", description: okMsg });
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Failed to decrypt cloud vault backup.";
-      setError(msg);
-      showToast({ status: "error", title: msg });
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleDownloadEncryptedFile = async () => {
-    setError(null);
-    setNotice(null);
-    const localKeys = getAllMerchantLinkKeys();
-    if (Object.keys(localKeys).length === 0) {
-      setError(
-        "No zero-knowledge E2EE product keys are stored in this browser yet."
-      );
-      return;
-    }
-    if (passphrase.trim().length < 8) {
-      setError("Enter a vault passphrase (at least 8 characters) before exporting.");
-      return;
-    }
-
-    setBusyAction("download");
-    try {
-      const envelope = await encryptMerchantKeyVault(passphrase, localKeys);
-      downloadTextFile(
-        `cartly-e2ee-vault-${new Date().toISOString().slice(0, 10)}.cartly-vault.json`,
-        `${JSON.stringify(envelope, null, 2)}\n`,
-        "application/json;charset=utf-8"
-      );
-      const okMsg = `Downloaded encrypted backup file for ${envelope.keyCount} ${
-        envelope.keyCount === 1 ? "key" : "keys"
-      }.`;
-      setNotice(null);
-      showToast({ status: "success", title: "Encrypted vault downloaded", description: okMsg });
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Failed to export encrypted vault file.";
-      setError(msg);
-      showToast({ status: "error", title: msg });
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleRestoreFromFile = async (
-    event: React.ChangeEvent<HTMLInputElement>
   ) => {
+    setError(null);
+    setPendingWalletAction(null);
+
+    if (action === "sync" || action === "download") {
+      const localKeys = getAllMerchantLinkKeys();
+      if (Object.keys(localKeys).length === 0) {
+        const msg =
+          "No zero-knowledge E2EE product keys are stored in this browser yet.";
+        setError(msg);
+        showToast({ status: "error", title: msg });
+        return;
+      }
+    }
+
+    if (action === "restore-cloud" && !vaultStatus?.vault) {
+      const msg = "No encrypted cloud vault backup was found for this account.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
+      return;
+    }
+
+    const fileToImport = options?.file ?? pendingFile;
+    if (action === "restore-file" && !fileToImport) {
+      return;
+    }
+
+    setBusyAction(action);
+    try {
+      const resolved = await resolveVaultSecret(
+        action,
+        options?.chosenEvmProvider,
+        options?.useCcc
+      );
+      if (!resolved) {
+        // Either validation failed or wallet chooser was opened
+        return;
+      }
+
+      if (action === "sync") {
+        const localKeys = getAllMerchantLinkKeys();
+        const envelope = await encryptMerchantKeyVault(
+          resolved.secret,
+          localKeys,
+          {
+            keyMode: resolved.keyMode,
+            walletHint: resolved.walletHint,
+          }
+        );
+        const res = await fetch("/api/settings/e2ee-vault", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(envelope),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to sync encrypted cloud vault.");
+        }
+        showToast({
+          status: "success",
+          title:
+            resolved.keyMode === "wallet"
+              ? "Cloud vault synced with wallet"
+              : "Cloud vault synced",
+          description: `Encrypted and synced ${envelope.keyCount} ${
+            envelope.keyCount === 1 ? "key" : "keys"
+          } (${resolved.walletHint ?? "passphrase"}).`,
+        });
+        await loadVaultStatus();
+      } else if (action === "restore-cloud" && vaultStatus?.vault) {
+        const result = await decryptMerchantKeyVault(
+          vaultStatus.vault,
+          resolved.secret,
+          true
+        );
+        refreshLocalCount();
+        showToast({
+          status: "success",
+          title: "Cloud vault restored",
+          description: `Restored ${result.restored} ${
+            result.restored === 1 ? "key" : "keys"
+          } into this browser.`,
+        });
+      } else if (action === "download") {
+        const localKeys = getAllMerchantLinkKeys();
+        const envelope = await encryptMerchantKeyVault(
+          resolved.secret,
+          localKeys,
+          {
+            keyMode: resolved.keyMode,
+            walletHint: resolved.walletHint,
+          }
+        );
+        downloadTextFile(
+          `cartly-e2ee-vault-${new Date().toISOString().slice(0, 10)}.cartly-vault.json`,
+          `${JSON.stringify(envelope, null, 2)}\n`,
+          "application/json;charset=utf-8"
+        );
+        showToast({
+          status: "success",
+          title: "Encrypted vault downloaded",
+          description: `Downloaded encrypted backup for ${envelope.keyCount} ${
+            envelope.keyCount === 1 ? "key" : "keys"
+          }.`,
+        });
+      } else if (action === "restore-file" && fileToImport) {
+        const text = await fileToImport.text();
+        const parsed = JSON.parse(text) as EncryptedKeyVaultEnvelope;
+        const result = await decryptMerchantKeyVault(
+          parsed,
+          resolved.secret,
+          true
+        );
+        refreshLocalCount();
+        setPendingFile(null);
+        showToast({
+          status: "success",
+          title: "Vault file imported",
+          description: `Restored ${result.restored} ${
+            result.restored === 1 ? "key" : "keys"
+          } from ${fileToImport.name}.`,
+        });
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Vault operation failed.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-
-    setError(null);
-    setNotice(null);
-
-    if (passphrase.trim().length < 8) {
-      setError(
-        "Enter your vault passphrase (at least 8 characters) before importing a vault file."
-      );
-      return;
-    }
-
-    setBusyAction("restore-file");
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as EncryptedKeyVaultEnvelope;
-      const result = await decryptMerchantKeyVault(parsed, passphrase, true);
-      refreshLocalCount();
-      const okMsg = `Restored ${result.restored} ${
-        result.restored === 1 ? "key" : "keys"
-      } from ${file.name}.`;
-      setNotice(null);
-      showToast({ status: "success", title: "Vault file imported", description: okMsg });
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Failed to decrypt the selected vault file.";
-      setError(msg);
-      showToast({ status: "error", title: msg });
-    } finally {
-      setBusyAction(null);
-    }
+    setPendingFile(file);
+    void executeVaultAction("restore-file", { file });
   };
 
   const isDemo = Boolean(vaultStatus?.isDemo);
+  const vaultModeLabel =
+    vaultStatus?.vault?.keyMode === "wallet"
+      ? `Wallet-Locked${vaultStatus.vault.walletHint ? ` (${vaultStatus.vault.walletHint})` : ""}`
+      : vaultStatus?.hasVault
+        ? "Passphrase Cloud Vault"
+        : "Local Only";
 
   return (
     <Card id="e2ee-key-vault" className="p-5 sm:p-6">
@@ -242,11 +385,11 @@ export function E2eeVaultCard() {
         icon="digital"
         tint="teal"
         title="Zero-knowledge E2EE key vault"
-        description="Optional cross-device backup for your browser's #fragment digital product keys (PBKDF2-SHA256 + AES-256-GCM). Digital products are already encrypted automatically on upload without a passphrase."
+        description="Sync your browser's #fragment digital product keys across any device using a deterministic wallet signature (zero passphrase) or an optional passphrase. Digital products already encrypt automatically on upload."
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <Chip tone={vaultStatus?.hasVault ? "success" : "muted"}>
-              {vaultStatus?.hasVault ? "Cloud Vault Synced" : "Local Only"}
+              {vaultModeLabel}
             </Chip>
           </div>
         }
@@ -281,67 +424,160 @@ export function E2eeVaultCard() {
               ? `Last synced ${formatUtcTimestamp(vaultStatus.updatedAt)} | 210,000 PBKDF2 rounds`
               : isDemo
                 ? "Sign in with a merchant account to sync ciphertext to the cloud."
-                : "Create a passphrase below to back up your keys across devices."}
+                : "Sign with your wallet below to sync keys across any browser."}
           </p>
         </div>
       </div>
 
       {localKeyCount === 0 && !error ? (
         <div className="mt-4 rounded-control border border-line bg-surface-2/50 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
-          No digital product keys in this browser yet. Publish a digital product first — it is automatically encrypted zero-knowledge on upload with no passphrase needed. Return here anytime to back up your keys across devices.
+          No digital product keys in this browser yet. Digital products encrypt
+          automatically on upload — no passphrase needed. Publish a digital
+          product first, or restore an existing vault from another browser below.
         </div>
       ) : null}
+
       {error ? (
         <div className="mt-4 rounded-control bg-danger-bg px-4 py-2.5 text-[13px] font-medium text-danger">
           {error}
         </div>
       ) : null}
-      {notice ? (
-        <div className="mt-4 rounded-control bg-success-bg px-4 py-2.5 text-[13px] font-medium text-success">
-          {notice}
-        </div>
-      ) : null}
 
       <div className="mt-5 flex flex-col gap-4">
-        <FloatingLabelInput
-          id="settings-e2ee-vault-passphrase"
-          label="Vault passphrase (min 8 characters, never sent to server)"
-          type="password"
-          autoComplete="new-password"
-          value={passphrase}
-          onChange={(e) => {
-            setPassphrase(e.target.value);
-            if (error) setError(null);
-          }}
-        />
+        <div className="max-w-xs">
+          <MotionTabs
+            tabs={[
+              { id: "wallet" as const, label: "Wallet Key" },
+              { id: "passphrase" as const, label: "Passphrase" },
+            ]}
+            value={keyMode}
+            onChange={(next) => {
+              setKeyMode(next);
+              setPendingWalletAction(null);
+              setError(null);
+            }}
+            ariaLabel="E2EE vault encryption method"
+            variant="segment"
+            fullWidth
+          />
+        </div>
+
+        {keyMode === "wallet" ? (
+          <p className="text-[12.5px] leading-relaxed text-muted">
+            Sign a free message with your deterministic wallet (MetaMask, Rabby,
+            OKX, Phantom, or UTXO Global) to derive your local AES-256-GCM vault
+            key. The signature never leaves your browser — reconnect the same
+            wallet on any device to restore every product key.
+          </p>
+        ) : (
+          <FloatingLabelInput
+            id="settings-e2ee-vault-passphrase"
+            label="Vault passphrase (min 8 characters, never sent to server)"
+            type="password"
+            autoComplete="new-password"
+            value={passphrase}
+            onChange={(e) => {
+              setPassphrase(e.target.value);
+              if (error) setError(null);
+            }}
+          />
+        )}
+
+        {pendingWalletAction ? (
+          <div className="space-y-2 rounded-xl border border-accent/40 bg-surface-2/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold uppercase tracking-wider text-fg">
+                Choose wallet to derive vault key
+              </span>
+              <button
+                type="button"
+                onClick={() => setPendingWalletAction(null)}
+                className="text-[11.5px] font-medium text-muted hover:text-fg"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {cccSigner && cccWallet?.name !== "JoyID Passkey" ? (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void executeVaultAction(pendingWalletAction, {
+                      useCcc: true,
+                    })
+                  }
+                  className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                >
+                  <Icon name="wallet" className="size-4 shrink-0 text-accent-text" />
+                  <span className="truncate">
+                    {cccWallet?.name ?? "Connected CKB Wallet"}
+                  </span>
+                </button>
+              ) : null}
+              {evmProviders.map((item) => (
+                <button
+                  key={item.info.rdns || item.info.uuid}
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void executeVaultAction(pendingWalletAction, {
+                      chosenEvmProvider: item.provider,
+                    })
+                  }
+                  className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                >
+                  {item.info.icon ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.info.icon}
+                      alt=""
+                      className="size-5 shrink-0 rounded-md object-contain"
+                    />
+                  ) : (
+                    <Icon name="wallet" className="size-4 shrink-0 text-muted" />
+                  )}
+                  <span className="truncate">{item.info.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             disabled={busyAction !== null || isDemo || localKeyCount === 0}
-            onClick={() => void handleEncryptAndSync()}
-            className="inline-flex h-10 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => void executeVaultAction("sync")}
+            className="inline-flex h-10 items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
+            {keyMode === "wallet" ? (
+              <Icon name="wallet" className="size-3.5" />
+            ) : null}
             {busyAction === "sync"
               ? "Encrypting & syncing…"
-              : "Encrypt & sync cloud vault"}
+              : keyMode === "wallet"
+                ? "Encrypt & sync with wallet"
+                : "Encrypt & sync cloud vault"}
           </button>
 
           <button
             type="button"
             disabled={busyAction !== null || !vaultStatus?.hasVault}
-            onClick={() => void handleRestoreFromCloud()}
+            onClick={() => void executeVaultAction("restore-cloud")}
             className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === "restore-cloud"
               ? "Decrypting…"
-              : "Restore from cloud vault"}
+              : keyMode === "wallet"
+                ? "Restore with wallet"
+                : "Restore from cloud vault"}
           </button>
 
           <button
             type="button"
             disabled={busyAction !== null || localKeyCount === 0}
-            onClick={() => void handleDownloadEncryptedFile()}
+            onClick={() => void executeVaultAction("download")}
             className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === "download"
@@ -364,7 +600,7 @@ export function E2eeVaultCard() {
             ref={fileInputRef}
             type="file"
             accept=".json,.cartly-vault.json,application/json"
-            onChange={(e) => void handleRestoreFromFile(e)}
+            onChange={handleFileSelected}
             className="hidden"
           />
         </div>

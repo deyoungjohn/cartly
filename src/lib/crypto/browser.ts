@@ -523,6 +523,8 @@ export async function unlockDigitalDelivery(params: {
   return { plaintext: result.plaintext, sha256: result.sha256 };
 }
 
+export type VaultKeyMode = "wallet" | "passphrase";
+
 export interface EncryptedKeyVaultEnvelope {
   version: 1;
   kdf: "PBKDF2-SHA256";
@@ -532,6 +534,49 @@ export interface EncryptedKeyVaultEnvelope {
   ciphertext: string; // base64 (AES-256-GCM ciphertext + auth tag)
   keyCount: number;
   updatedAt: string;
+  keyMode?: VaultKeyMode;
+  walletHint?: string;
+}
+
+/**
+ * Deterministic domain-separated message signed by a merchant's wallet
+ * (RFC 6979 secp256k1 / EVM personal_sign) to derive a repeatable local
+ * AES-256-GCM vault key on any browser where the wallet is available.
+ */
+export function buildWalletVaultDerivationMessage(walletAddress: string): string {
+  return [
+    "Cartly Zero-Knowledge E2EE Key Vault v1",
+    `Wallet: ${walletAddress.trim().toLowerCase()}`,
+    "Purpose: Derive a local AES-256-GCM key to encrypt and sync your digital product #fragment keys across browsers.",
+    "Signing this message is free and does not trigger any blockchain transaction.",
+  ].join("\n");
+}
+
+/**
+ * Hashes a deterministic wallet signature into a high-entropy 64-char hex
+ * vault secret inside the browser. The signature never leaves the client.
+ */
+export async function deriveWalletVaultSecret(
+  signature: string
+): Promise<string> {
+  const normalized = signature.trim().toLowerCase();
+  if (normalized.length < 64) {
+    throw new Error("Wallet signature was too short to derive a vault key.");
+  }
+  const input = new TextEncoder().encode(
+    `cartly-e2ee-wallet-vault-v1:${normalized}`
+  );
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    toArrayBuffer(input)
+  );
+  return bytesToHex(new Uint8Array(digest));
+}
+
+export function formatWalletHint(address: string): string {
+  const trimmed = address.trim();
+  if (trimmed.length <= 16) return trimmed;
+  return `${trimmed.slice(0, 8)}…${trimmed.slice(-6)}`;
 }
 
 const VAULT_PBKDF2_ITERATIONS = 210_000;
@@ -569,7 +614,8 @@ async function deriveVaultAesKey(
  */
 export async function encryptMerchantKeyVault(
   passphrase: string,
-  keysOverride?: Record<string, string>
+  keysOverride?: Record<string, string>,
+  meta?: { keyMode?: VaultKeyMode; walletHint?: string }
 ): Promise<EncryptedKeyVaultEnvelope> {
   if (passphrase.trim().length < 8) {
     throw new Error("Vault passphrase must be at least 8 characters.");
@@ -603,6 +649,8 @@ export async function encryptMerchantKeyVault(
     ciphertext: bytesToBase64(new Uint8Array(cipherBuf)),
     keyCount: Object.keys(cleanKeys).length,
     updatedAt: new Date().toISOString(),
+    ...(meta?.keyMode ? { keyMode: meta.keyMode } : {}),
+    ...(meta?.walletHint ? { walletHint: meta.walletHint } : {}),
   };
 }
 
@@ -647,7 +695,11 @@ export async function decryptMerchantKeyVault(
       toArrayBuffer(ciphertext)
     );
   } catch {
-    throw new Error("Incorrect vault passphrase or corrupted vault backup.");
+    throw new Error(
+      envelope.keyMode === "wallet"
+        ? "Could not decrypt vault. Make sure you signed with the same wallet that created this backup."
+        : "Incorrect vault passphrase or corrupted vault backup."
+    );
   }
 
   const parsed = JSON.parse(new TextDecoder().decode(decrypted)) as {

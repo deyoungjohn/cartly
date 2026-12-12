@@ -18,6 +18,8 @@ const EncryptedVaultSchema = z.object({
   ciphertext: z.string().min(16).max(200_000),
   keyCount: z.number().int().min(0).max(10_000),
   updatedAt: z.string().min(10).max(64),
+  keyMode: z.enum(["wallet", "passphrase"]).optional(),
+  walletHint: z.string().max(64).optional(),
 });
 
 export async function GET() {
