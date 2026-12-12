@@ -48,7 +48,7 @@ function formatUtcTimestamp(iso: string | null): string {
   }).format(d)} UTC`;
 }
 
-export function E2eeVaultCard() {
+export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
   const { showToast } = useToast();
   const { open: openCccModal, wallet: cccWallet } = ccc.useCcc();
   const cccSigner = ccc.useSigner();
@@ -234,7 +234,7 @@ export function E2eeVaultCard() {
     setError(null);
     setPendingWalletAction(null);
 
-    if (action === "sync" || action === "download") {
+    if (action === "download") {
       const localKeys = getAllMerchantLinkKeys();
       if (Object.keys(localKeys).length === 0) {
         const msg =
@@ -291,12 +291,19 @@ export function E2eeVaultCard() {
         showToast({
           status: "success",
           title:
-            resolved.keyMode === "wallet"
-              ? "Cloud vault synced with wallet"
-              : "Cloud vault synced",
-          description: `Encrypted and synced ${envelope.keyCount} ${
-            envelope.keyCount === 1 ? "key" : "keys"
-          } (${resolved.walletHint ?? "passphrase"}).`,
+            envelope.keyCount === 0
+              ? resolved.keyMode === "wallet"
+                ? "Cloud vault initialized with wallet"
+                : "Cloud vault initialized"
+              : resolved.keyMode === "wallet"
+                ? "Cloud vault synced with wallet"
+                : "Cloud vault synced",
+          description:
+            envelope.keyCount === 0
+              ? `Your zero-knowledge cloud vault is armed (${resolved.walletHint ?? "passphrase"}). Publish digital products and re-sync anytime.`
+              : `Encrypted and synced ${envelope.keyCount} ${
+                  envelope.keyCount === 1 ? "key" : "keys"
+                } (${resolved.walletHint ?? "passphrase"}).`,
         });
         await loadVaultStatus();
       } else if (action === "restore-cloud" && vaultStatus?.vault) {
@@ -379,8 +386,8 @@ export function E2eeVaultCard() {
         ? "Passphrase Cloud Vault"
         : "Local Only";
 
-  return (
-    <Card id="e2ee-key-vault" className="p-5 sm:p-6">
+  const inner = (
+    <div id="e2ee-key-vault">
       <CardHeading
         icon="digital"
         tint="teal"
@@ -547,7 +554,7 @@ export function E2eeVaultCard() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={busyAction !== null || isDemo || localKeyCount === 0}
+            disabled={busyAction !== null || isDemo}
             onClick={() => void executeVaultAction("sync")}
             className="inline-flex h-10 items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -556,9 +563,13 @@ export function E2eeVaultCard() {
             ) : null}
             {busyAction === "sync"
               ? "Encrypting & syncing…"
-              : keyMode === "wallet"
-                ? "Encrypt & sync with wallet"
-                : "Encrypt & sync cloud vault"}
+              : localKeyCount === 0 && !vaultStatus?.hasVault
+                ? keyMode === "wallet"
+                  ? "Initialize vault with wallet"
+                  : "Initialize cloud vault"
+                : keyMode === "wallet"
+                  ? "Encrypt & sync with wallet"
+                  : "Encrypt & sync cloud vault"}
           </button>
 
           <button
@@ -605,6 +616,9 @@ export function E2eeVaultCard() {
           />
         </div>
       </div>
-    </Card>
+    </div>
   );
+
+  if (embedded) return inner;
+  return <Card className="p-5 sm:p-6">{inner}</Card>;
 }
