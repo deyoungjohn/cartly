@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { E2eeVaultCard } from "@/components/dashboard/e2ee-vault-card";
+import { useToast } from "@/components/providers/toast-provider";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
@@ -47,6 +48,7 @@ function formatFiberNetworkLabel(currency?: string): string {
 }
 
 export function SettingsView() {
+  const { showToast } = useToast();
   const [name, setName] = useState("Nusantara Studio");
   const [email, setEmail] = useState("");
   const [notifyOnSale, setNotifyOnSale] = useState(true);
@@ -127,9 +129,15 @@ export function SettingsView() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save notification preferences");
-      setPrefsNotice("Web notification preferences saved.");
+      setPrefsNotice(null);
+      showToast({
+        status: "success",
+        title: "Web notification preferences saved.",
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save notification preferences");
+      const msg = err instanceof Error ? err.message : "Failed to save notification preferences";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setSavingPrefs(false);
     }
@@ -137,7 +145,9 @@ export function SettingsView() {
 
   const handleSave = async () => {
     if (name.trim().length < 2) {
-      setError("Business name must be at least 2 characters.");
+      const msg = "Business name must be at least 2 characters.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
       return;
     }
     setSaving(true);
@@ -157,9 +167,15 @@ export function SettingsView() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save settings");
-      setNotice("Store settings saved.");
+      setNotice(null);
+      showToast({
+        status: "success",
+        title: "Store settings saved.",
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save settings");
+      const msg = err instanceof Error ? err.message : "Failed to save settings";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setSaving(false);
     }
@@ -174,7 +190,7 @@ export function SettingsView() {
 
       <div className="flex flex-col gap-5">
         {/* Live Fiber Settlement Status */}
-        <Card className="p-5 sm:p-6">
+        <Card id="fiber-status" className="p-5 sm:p-6">
           <CardHeading
             icon="activity"
             tint="teal"
@@ -252,10 +268,10 @@ export function SettingsView() {
                 {node?.online ? (
                   <p className="mt-2 font-mono text-[12px] text-muted">
                     {node.version
-                      ? `v${node.version} · ${node.channelCount ?? 0} active ${
+                      ? `v${node.version} | ${node.channelCount ?? 0} active ${
                           (node.channelCount ?? 0) === 1 ? "channel" : "channels"
                         }`
-                      : "Connected · sign in for node version & channel telemetry"}
+                      : "Connected | sign in for node version & channel telemetry"}
                   </p>
                 ) : (
                   <p className="mt-2 text-[12px] text-muted">
@@ -268,7 +284,7 @@ export function SettingsView() {
         </Card>
 
         {/* Store Profile, Payout Wallet & Email Preferences */}
-        <Card className="p-5 sm:p-6">
+        <Card id="store-profile" className="p-5 sm:p-6">
           <CardHeading
             icon="settings"
             tint="accent"
@@ -472,15 +488,15 @@ export function SettingsView() {
           </div>
         </Card>
 
-        {/* Transactional Email Outbox */}
-        <Card className="p-5 sm:p-6">
+        {/* Email Delivery Log */}
+        <Card id="email-delivery-log" className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-[15px] font-semibold text-fg">
-                Transactional emails
+                Email delivery log
               </h2>
               <p className="text-[13px] text-muted">
-                Sender: <span className="font-mono">{emailFrom}</span> ·{" "}
+                Sender: <span className="font-mono">{emailFrom}</span> |{" "}
                 {emailLogs.length}{" "}
                 {emailLogs.length === 1 ? "email" : "emails"} logged
               </p>

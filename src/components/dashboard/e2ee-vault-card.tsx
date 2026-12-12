@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useToast } from "@/components/providers/toast-provider";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
 import {
@@ -35,6 +36,7 @@ function formatUtcTimestamp(iso: string | null): string {
 }
 
 export function E2eeVaultCard() {
+  const { showToast } = useToast();
   const [localKeyCount, setLocalKeyCount] = useState(0);
   const [vaultStatus, setVaultStatus] = useState<VaultStatusResponse | null>(
     null
@@ -97,18 +99,19 @@ export function E2eeVaultCard() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to sync encrypted cloud vault.");
       }
-      setNotice(
-        `Encrypted and synced ${envelope.keyCount} ${
-          envelope.keyCount === 1 ? "key" : "keys"
-        } to your zero-knowledge cloud vault.`
-      );
+      const okMsg = `Encrypted and synced ${envelope.keyCount} ${
+        envelope.keyCount === 1 ? "key" : "keys"
+      } to your zero-knowledge cloud vault.`;
+      setNotice(null);
+      showToast({ status: "success", title: "Cloud vault synced", description: okMsg });
       await loadVaultStatus();
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Failed to encrypt and sync cloud vault."
-      );
+          : "Failed to encrypt and sync cloud vault.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setBusyAction(null);
     }
@@ -134,17 +137,18 @@ export function E2eeVaultCard() {
         true
       );
       refreshLocalCount();
-      setNotice(
-        `Restored ${result.restored} ${
-          result.restored === 1 ? "key" : "keys"
-        } into this browser.`
-      );
+      const okMsg = `Restored ${result.restored} ${
+        result.restored === 1 ? "key" : "keys"
+      } into this browser.`;
+      setNotice(null);
+      showToast({ status: "success", title: "Cloud vault restored", description: okMsg });
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Failed to decrypt cloud vault backup."
-      );
+          : "Failed to decrypt cloud vault backup.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setBusyAction(null);
     }
@@ -173,17 +177,18 @@ export function E2eeVaultCard() {
         `${JSON.stringify(envelope, null, 2)}\n`,
         "application/json;charset=utf-8"
       );
-      setNotice(
-        `Downloaded encrypted backup file for ${envelope.keyCount} ${
-          envelope.keyCount === 1 ? "key" : "keys"
-        }.`
-      );
+      const okMsg = `Downloaded encrypted backup file for ${envelope.keyCount} ${
+        envelope.keyCount === 1 ? "key" : "keys"
+      }.`;
+      setNotice(null);
+      showToast({ status: "success", title: "Encrypted vault downloaded", description: okMsg });
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Failed to export encrypted vault file."
-      );
+          : "Failed to export encrypted vault file.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setBusyAction(null);
     }
@@ -212,17 +217,18 @@ export function E2eeVaultCard() {
       const parsed = JSON.parse(text) as EncryptedKeyVaultEnvelope;
       const result = await decryptMerchantKeyVault(parsed, passphrase, true);
       refreshLocalCount();
-      setNotice(
-        `Restored ${result.restored} ${
-          result.restored === 1 ? "key" : "keys"
-        } from ${file.name}.`
-      );
+      const okMsg = `Restored ${result.restored} ${
+        result.restored === 1 ? "key" : "keys"
+      } from ${file.name}.`;
+      setNotice(null);
+      showToast({ status: "success", title: "Vault file imported", description: okMsg });
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Failed to decrypt the selected vault file."
-      );
+          : "Failed to decrypt the selected vault file.";
+      setError(msg);
+      showToast({ status: "error", title: msg });
     } finally {
       setBusyAction(null);
     }
@@ -236,7 +242,7 @@ export function E2eeVaultCard() {
         icon="digital"
         tint="teal"
         title="Zero-knowledge E2EE key vault"
-        description="Encrypt your browser's #fragment digital product keys with PBKDF2-SHA256 + AES-256-GCM before syncing to Cartly. Your passphrase and keys never leave this browser in plaintext."
+        description="Optional cross-device backup for your browser's #fragment digital product keys (PBKDF2-SHA256 + AES-256-GCM). Digital products are already encrypted automatically on upload without a passphrase."
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <Chip tone={vaultStatus?.hasVault ? "success" : "muted"}>
@@ -280,6 +286,11 @@ export function E2eeVaultCard() {
         </div>
       </div>
 
+      {localKeyCount === 0 && !error ? (
+        <div className="mt-4 rounded-control border border-line bg-surface-2/50 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
+          No digital product keys in this browser yet. Publish a digital product first — it is automatically encrypted zero-knowledge on upload with no passphrase needed. Return here anytime to back up your keys across devices.
+        </div>
+      ) : null}
       {error ? (
         <div className="mt-4 rounded-control bg-danger-bg px-4 py-2.5 text-[13px] font-medium text-danger">
           {error}
@@ -298,13 +309,16 @@ export function E2eeVaultCard() {
           type="password"
           autoComplete="new-password"
           value={passphrase}
-          onChange={(e) => setPassphrase(e.target.value)}
+          onChange={(e) => {
+            setPassphrase(e.target.value);
+            if (error) setError(null);
+          }}
         />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={busyAction !== null || isDemo}
+            disabled={busyAction !== null || isDemo || localKeyCount === 0}
             onClick={() => void handleEncryptAndSync()}
             className="inline-flex h-10 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
