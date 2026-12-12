@@ -5,15 +5,57 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
-import { cn } from "@/lib/utils";
 
 type WalletCategoryTab = "ckb" | "other";
 
-function CccWalletCategoryTabs({
+const TABS_CONTAINER_ID = "cartly-ccc-wallet-tabs";
+const TABS_STYLE_ID = "cartly-ccc-wallet-tabs-style";
+
+const TABS_CSS = `
+#${TABS_CONTAINER_ID} {
+  padding: 12px 16px 4px;
+  background: var(--background, #ffffff);
+  box-sizing: border-box;
+}
+#${TABS_CONTAINER_ID} .cartly-tab-track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f1efec;
+  border: 1px solid #e4dfd8;
+  box-sizing: border-box;
+}
+#${TABS_CONTAINER_ID} .cartly-tab-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  color: #57534e;
+  background: transparent;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+#${TABS_CONTAINER_ID} .cartly-tab-btn:hover {
+  color: #1c1917;
+}
+#${TABS_CONTAINER_ID} .cartly-tab-btn[aria-selected="true"] {
+  background: #e47911;
+  color: #121110;
+  box-shadow: 0 2px 6px rgba(228, 121, 17, 0.28);
+}
+`;
+
+function CccBakedWalletTabs({
   activeTab,
   onSelectTab,
 }: {
@@ -21,12 +63,8 @@ function CccWalletCategoryTabs({
   onSelectTab: (tab: WalletCategoryTab) => void;
 }) {
   const { isOpen, wallet } = ccc.useCcc();
-  const [mounted, setMounted] = useState(false);
-  const [topPx, setTopPx] = useState<number>(24);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const activeTabRef = useRef<WalletCategoryTab>(activeTab);
+  activeTabRef.current = activeTab;
 
   // Reset to CKB & Fiber tab whenever the selector opens fresh
   useEffect(() => {
@@ -35,86 +73,130 @@ function CccWalletCategoryTabs({
     }
   }, [isOpen, wallet, onSelectTab]);
 
-  // Dock the tab bar directly above the CCC modal card (.main inside Shadow DOM)
+  // Bake the segmented tab bar directly inside <ccc-dialog>'s Shadow DOM
+  // right between .header ("Connect Wallet") and .body (wallet list)
   useEffect(() => {
-    if (!isOpen || wallet || typeof document === "undefined") return;
+    if (typeof document === "undefined") return;
 
-    const measure = () => {
-      const host = document.querySelector("ccc-connector");
-      const mainEl = host?.shadowRoot?.querySelector(".main") as HTMLElement | null;
-      if (mainEl) {
-        const rect = mainEl.getBoundingClientRect();
-        if (rect.height > 20) {
-          setTopPx(Math.max(12, Math.round(rect.top - 52)));
-          return;
+    const getDialogShadow = (): {
+      dialogEl: HTMLElement;
+      dialogShadow: ShadowRoot;
+    } | null => {
+      const connector = document.querySelector("ccc-connector");
+      const selectingScene = connector?.shadowRoot?.querySelector(
+        "ccc-selecting-scene"
+      ) as HTMLElement | null;
+      const dialogEl = selectingScene?.shadowRoot?.querySelector(
+        "ccc-dialog"
+      ) as HTMLElement | null;
+      if (!dialogEl || !dialogEl.shadowRoot) return null;
+      return { dialogEl, dialogShadow: dialogEl.shadowRoot };
+    };
+
+    const syncBakedTabs = () => {
+      const target = getDialogShadow();
+      if (!target) return;
+      const { dialogEl, dialogShadow } = target;
+
+      const existing = dialogShadow.getElementById(TABS_CONTAINER_ID);
+      const isSubView = dialogEl.hasAttribute("canBack") || dialogEl.hasAttribute("canback");
+
+      // Hide when closed, already connected, or drilled into a wallet's sub-view
+      if (!isOpen || wallet || isSubView) {
+        if (existing) existing.style.display = "none";
+        return;
+      }
+
+      if (!dialogShadow.getElementById(TABS_STYLE_ID)) {
+        const styleEl = document.createElement("style");
+        styleEl.id = TABS_STYLE_ID;
+        styleEl.textContent = TABS_CSS;
+        dialogShadow.appendChild(styleEl);
+      }
+
+      let container = existing;
+      if (!container) {
+        container = document.createElement("div");
+        container.id = TABS_CONTAINER_ID;
+        container.setAttribute("role", "tablist");
+        container.setAttribute("aria-label", "Wallet network category");
+
+        const track = document.createElement("div");
+        track.className = "cartly-tab-track";
+
+        const makeBtn = (tab: WalletCategoryTab, label: string) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "cartly-tab-btn";
+          btn.setAttribute("role", "tab");
+          btn.dataset.tab = tab;
+          btn.textContent = label;
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            onSelectTab(tab);
+          });
+          return btn;
+        };
+
+        track.appendChild(makeBtn("ckb", "CKB & Fiber"));
+        track.appendChild(makeBtn("other", "EVM & Other"));
+        container.appendChild(track);
+
+        const bodyEl = dialogShadow.querySelector(".body");
+        if (bodyEl && bodyEl.parentNode) {
+          bodyEl.parentNode.insertBefore(container, bodyEl);
+        } else {
+          dialogShadow.appendChild(container);
         }
       }
-      setTopPx(24);
+
+      container.style.display = "block";
+      const buttons = container.querySelectorAll<HTMLButtonElement>(".cartly-tab-btn");
+      buttons.forEach((btn) => {
+        const isSelected = btn.dataset.tab === activeTabRef.current;
+        btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      });
     };
 
-    measure();
-    const raf1 = requestAnimationFrame(measure);
-    const timer = window.setTimeout(measure, 180);
+    syncBakedTabs();
+    const raf = requestAnimationFrame(syncBakedTabs);
+    const t1 = window.setTimeout(syncBakedTabs, 60);
+    const t2 = window.setTimeout(syncBakedTabs, 220);
 
-    const host = document.querySelector("ccc-connector");
-    const mainEl = host?.shadowRoot?.querySelector(".main") as HTMLElement | null;
-    const ro =
-      typeof ResizeObserver !== "undefined" && mainEl
-        ? new ResizeObserver(measure)
-        : null;
-    if (ro && mainEl) ro.observe(mainEl);
+    // Observe Shadow DOM changes so tabs stay synced across Lit updates
+    const observers: MutationObserver[] = [];
+    const attachObservers = () => {
+      const connector = document.querySelector("ccc-connector");
+      if (connector?.shadowRoot) {
+        const ob1 = new MutationObserver(syncBakedTabs);
+        ob1.observe(connector.shadowRoot, { childList: true, subtree: true });
+        observers.push(ob1);
 
-    window.addEventListener("resize", measure);
+        const selectingScene = connector.shadowRoot.querySelector("ccc-selecting-scene");
+        if (selectingScene?.shadowRoot) {
+          const ob2 = new MutationObserver(syncBakedTabs);
+          ob2.observe(selectingScene.shadowRoot, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+          });
+          observers.push(ob2);
+        }
+      }
+    };
+    attachObservers();
+    const tObs = window.setTimeout(attachObservers, 150);
+
     return () => {
-      cancelAnimationFrame(raf1);
-      window.clearTimeout(timer);
-      ro?.disconnect();
-      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(tObs);
+      observers.forEach((ob) => ob.disconnect());
     };
-  }, [isOpen, wallet, activeTab]);
+  }, [isOpen, wallet, activeTab, onSelectTab]);
 
-  if (!mounted || !isOpen || wallet) return null;
-
-  return createPortal(
-    <div
-      role="tablist"
-      aria-label="Wallet network category"
-      style={{ top: `${topPx}px` }}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      className="fixed left-1/2 z-[2147483647] grid w-[312px] max-w-[calc(100vw-2rem)] -translate-x-1/2 grid-cols-2 gap-1 rounded-full border border-line bg-surface p-1 shadow-[0_14px_38px_-10px_rgba(0,0,0,0.65)]"
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === "ckb"}
-        onClick={() => onSelectTab("ckb")}
-        className={cn(
-          "rounded-full px-3 py-1.5 text-center text-[12px] font-semibold transition-all duration-150",
-          activeTab === "ckb"
-            ? "bg-accent text-accent-ink shadow-xs"
-            : "text-muted hover:text-fg"
-        )}
-      >
-        CKB &amp; Fiber
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === "other"}
-        onClick={() => onSelectTab("other")}
-        className={cn(
-          "rounded-full px-3 py-1.5 text-center text-[12px] font-semibold transition-all duration-150",
-          activeTab === "other"
-            ? "bg-accent text-accent-ink shadow-xs"
-            : "text-muted hover:text-fg"
-        )}
-      >
-        EVM &amp; Other
-      </button>
-    </div>,
-    document.body
-  );
+  return null;
 }
 
 export function CccProvider({ children }: { children: ReactNode }) {
@@ -152,7 +234,7 @@ export function CccProvider({ children }: { children: ReactNode }) {
       hideKhie={walletTab !== "ckb"}
     >
       {children}
-      <CccWalletCategoryTabs
+      <CccBakedWalletTabs
         activeTab={walletTab}
         onSelectTab={setWalletTab}
       />
