@@ -6,6 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
 import { MotionTabs } from "@/components/ui/motion-tabs";
+import {
+  useEip6963Providers,
+  type Eip1193Provider,
+} from "@/lib/wallet/eip6963";
 
 export interface MerchantSessionSummary {
   authenticated: boolean;
@@ -96,6 +100,8 @@ export function WalletConnectModal({
   const [manualAddress, setManualAddress] = useState("");
   const [cccAddress, setCccAddress] = useState<string | null>(null);
 
+  const evmProviders = useEip6963Providers();
+  const [showEvmPicker, setShowEvmPicker] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
   const backdropMouseDownRef = useRef(false);
@@ -127,6 +133,7 @@ export function WalletConnectModal({
     if (!open) {
       attemptIdRef.current += 1;
       setBusyAction(null);
+      setShowEvmPicker(false);
     }
   }, [open]);
 
@@ -346,7 +353,10 @@ export function WalletConnectModal({
     }
   }
 
-  async function handleBrowserWallet(bindToCurrent = false) {
+  async function handleBrowserWallet(
+    bindToCurrent = false,
+    chosenProvider?: Eip1193Provider
+  ) {
     setError(null);
     if (!bindToCurrent && storeName.trim().length < 2) {
       setError(
@@ -354,17 +364,31 @@ export function WalletConnectModal({
       );
       return;
     }
+
+    // If multiple EIP-6963 EVM wallets are installed (e.g. MetaMask, Rabby, OKX),
+    // show the wallet chooser instead of letting window.ethereum jump straight to OKX.
+    if (!chosenProvider && evmProviders.length > 1) {
+      setShowEvmPicker((prev) => !prev);
+      return;
+    }
+
+    const provider: Eip1193Provider | undefined =
+      chosenProvider ??
+      evmProviders[0]?.provider ??
+      (typeof window !== "undefined" ? window.ethereum : undefined);
+
+    setShowEvmPicker(false);
     const attemptId = ++attemptIdRef.current;
     setBusyAction("evm");
     try {
-      if (typeof window === "undefined" || !window.ethereum) {
+      if (!provider) {
         throw new Error(
           "No EVM browser wallet detected (MetaMask / Rabby / OKX). Use JoyID Passkey / CKB Wallet above instead."
         );
       }
 
       const accounts = (await withWalletTimeout(
-        window.ethereum.request({
+        provider.request({
           method: "eth_requestAccounts",
         }),
         "Wallet connection"
@@ -398,7 +422,7 @@ export function WalletConnectModal({
       let signature: string;
       try {
         signature = (await withWalletTimeout(
-          window.ethereum.request({
+          provider.request({
             method: "personal_sign",
             params: [message, address],
           }),
@@ -587,6 +611,47 @@ export function WalletConnectModal({
                     ? "Waiting for EVM wallet..."
                     : "Connect MetaMask / EVM Wallet"}
                 </button>
+                {showEvmPicker && evmProviders.length > 1 ? (
+                  <div className="space-y-1.5 rounded-xl border border-line bg-surface-2/60 p-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Choose EVM Wallet
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowEvmPicker(false)}
+                        className="text-[11px] font-medium text-muted hover:text-fg"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <div className="grid gap-1.5">
+                      {evmProviders.map((item) => (
+                        <button
+                          key={item.info.rdns || item.info.uuid}
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleBrowserWallet(true, item.provider)
+                          }
+                          className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2 disabled:opacity-60"
+                        >
+                          {item.info.icon ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.info.icon}
+                              alt=""
+                              className="size-5 shrink-0 rounded-md object-contain"
+                            />
+                          ) : (
+                            <Icon name="wallet" className="size-4 shrink-0 text-muted" />
+                          )}
+                          <span className="truncate">{item.info.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 {isWaitingOnWallet ? (
                   <button
@@ -882,6 +947,47 @@ export function WalletConnectModal({
                     ? "Waiting for EVM wallet..."
                     : "Connect MetaMask / EVM Browser Wallet"}
                 </button>
+                {showEvmPicker && evmProviders.length > 1 ? (
+                  <div className="space-y-1.5 rounded-xl border border-line bg-surface-2/60 p-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Choose EVM Wallet
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowEvmPicker(false)}
+                        className="text-[11px] font-medium text-muted hover:text-fg"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <div className="grid gap-1.5">
+                      {evmProviders.map((item) => (
+                        <button
+                          key={item.info.rdns || item.info.uuid}
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleBrowserWallet(false, item.provider)
+                          }
+                          className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2 disabled:opacity-60"
+                        >
+                          {item.info.icon ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.info.icon}
+                              alt=""
+                              className="size-5 shrink-0 rounded-md object-contain"
+                            />
+                          ) : (
+                            <Icon name="wallet" className="size-4 shrink-0 text-muted" />
+                          )}
+                          <span className="truncate">{item.info.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 {isWaitingOnWallet ? (
                   <button
