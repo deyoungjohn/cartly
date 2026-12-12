@@ -31,6 +31,40 @@ declare global {
   }
 }
 
+type BusyAction =
+  | null
+  | "email"
+  | "forgot"
+  | "ccc"
+  | "evm"
+  | "manual"
+  | "disconnect";
+
+const WALLET_REQUEST_TIMEOUT_MS = 45_000;
+
+function withWalletTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(
+        new Error(
+          `${label} timed out. If you closed the wallet popup, try again or switch wallets.`
+        )
+      );
+    }, WALLET_REQUEST_TIMEOUT_MS);
+
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export function WalletConnectModal({
   open,
   onClose,
@@ -43,11 +77,17 @@ export function WalletConnectModal({
   onSessionChange: (next: MerchantSessionSummary) => void;
 }) {
   const router = useRouter();
-  const { open: openCccModal, wallet: cccWallet, disconnect: disconnectCcc } = ccc.useCcc();
+  const {
+    open: openCccModal,
+    wallet: cccWallet,
+    disconnect: disconnectCcc,
+  } = ccc.useCcc();
   const cccSigner = ccc.useSigner();
 
   const [authTab, setAuthTab] = useState<"email" | "wallet">("email");
-  const [emailMode, setEmailMode] = useState<"signup" | "login" | "forgot">("signup");
+  const [emailMode, setEmailMode] = useState<"signup" | "login" | "forgot">(
+    "signup"
+  );
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const [storeName, setStoreName] = useState("");
@@ -56,9 +96,12 @@ export function WalletConnectModal({
   const [manualAddress, setManualAddress] = useState("");
   const [cccAddress, setCccAddress] = useState<string | null>(null);
 
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
   const backdropMouseDownRef = useRef(false);
+  const attemptIdRef = useRef(0);
+
+  const busy = busyAction !== null;
 
   useEffect(() => {
     let active = true;
@@ -79,7 +122,38 @@ export function WalletConnectModal({
     };
   }, [cccSigner]);
 
+  // Reset pending wallet state cleanly if modal is closed
+  useEffect(() => {
+    if (!open) {
+      attemptIdRef.current += 1;
+      setBusyAction(null);
+    }
+  }, [open]);
+
   if (!open) return null;
+
+  function cancelPendingWallet(notice?: string) {
+    attemptIdRef.current += 1;
+    setBusyAction(null);
+    if (notice) setError(notice);
+  }
+
+  function handleSafeClose() {
+    cancelPendingWallet();
+    onClose();
+  }
+
+  async function handleSwitchCccWallet() {
+    cancelPendingWallet();
+    setError(null);
+    try {
+      await disconnectCcc();
+    } catch {
+      // Ignore disconnect errors and still open chooser
+    }
+    setCccAddress(null);
+    openCccModal();
+  }
 
   async function completeWalletLogin(
     walletAddress: string,
@@ -118,7 +192,8 @@ export function WalletConnectModal({
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("email");
     try {
       const endpoint =
         emailMode === "signup" ? "/api/auth/signup" : "/api/auth/login";
@@ -133,20 +208,26 @@ export function WalletConnectModal({
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (attemptId !== attemptIdRef.current) return;
       if (!res.ok) {
         throw new Error(data.error ?? "Authentication failed");
       }
       onSessionChange(data as MerchantSessionSummary);
       onClose();
-      if (data.requiresEmailVerification || data.merchant?.emailVerified === false) {
+      if (
+        data.requiresEmailVerification ||
+        data.merchant?.emailVerified === false
+      ) {
         router.push("/onboarding");
       } else {
         router.refresh();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      if (attemptId === attemptIdRef.current) {
+        setError(err instanceof Error ? err.message : "Authentication failed");
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
@@ -154,7 +235,8 @@ export function WalletConnectModal({
     e.preventDefault();
     setError(null);
     setResetNotice(null);
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("forgot");
     try {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
@@ -162,6 +244,7 @@ export function WalletConnectModal({
         body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json();
+      if (attemptId !== attemptIdRef.current) return;
       if (!res.ok) {
         throw new Error(data.error ?? "Could not send password reset email");
       }
@@ -170,13 +253,15 @@ export function WalletConnectModal({
           "If an account exists for that email, we sent a password reset link. Check your inbox (and spam folder)."
       );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not send password reset email"
-      );
+      if (attemptId === attemptIdRef.current) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not send password reset email"
+        );
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
@@ -193,9 +278,14 @@ export function WalletConnectModal({
       return;
     }
 
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("ccc");
     try {
-      const address = await cccSigner.getRecommendedAddress();
+      const address = await withWalletTimeout(
+        cccSigner.getRecommendedAddress(),
+        "Reading wallet address"
+      );
+      if (attemptId !== attemptIdRef.current) return;
       if (!address) {
         throw new Error("Could not read CKB address from connected wallet.");
       }
@@ -203,6 +293,7 @@ export function WalletConnectModal({
       const nonceRes = await fetch("/api/auth/wallet/nonce", {
         cache: "no-store",
       });
+      if (attemptId !== attemptIdRef.current) return;
       if (!nonceRes.ok) {
         throw new Error("Could not initialize wallet sign-in challenge.");
       }
@@ -220,10 +311,19 @@ export function WalletConnectModal({
 
       let signed: ccc.Signature;
       try {
-        signed = await cccSigner.signMessage(message);
-      } catch {
-        throw new Error("Signature cancelled in wallet.");
+        signed = await withWalletTimeout(
+          cccSigner.signMessage(message),
+          "Wallet signature request"
+        );
+      } catch (signErr) {
+        if (attemptId !== attemptIdRef.current) return;
+        throw new Error(
+          signErr instanceof Error && signErr.message.includes("timed out")
+            ? signErr.message
+            : "Signature cancelled in wallet."
+        );
       }
+      if (attemptId !== attemptIdRef.current) return;
 
       await completeWalletLogin(address, bindToCurrent, {
         message,
@@ -234,11 +334,15 @@ export function WalletConnectModal({
         },
       });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "CKB / JoyID wallet sign-in failed"
-      );
+      if (attemptId === attemptIdRef.current) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "CKB / JoyID wallet sign-in failed"
+        );
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
@@ -250,7 +354,8 @@ export function WalletConnectModal({
       );
       return;
     }
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("evm");
     try {
       if (typeof window === "undefined" || !window.ethereum) {
         throw new Error(
@@ -258,9 +363,13 @@ export function WalletConnectModal({
         );
       }
 
-      const accounts = (await window.ethereum.request({
-        method: "eth_requestAccounts",
-      })) as string[];
+      const accounts = (await withWalletTimeout(
+        window.ethereum.request({
+          method: "eth_requestAccounts",
+        }),
+        "Wallet connection"
+      )) as string[];
+      if (attemptId !== attemptIdRef.current) return;
 
       const address = accounts?.[0];
       if (!address) {
@@ -270,6 +379,7 @@ export function WalletConnectModal({
       const nonceRes = await fetch("/api/auth/wallet/nonce", {
         cache: "no-store",
       });
+      if (attemptId !== attemptIdRef.current) return;
       if (!nonceRes.ok) {
         throw new Error("Could not initialize wallet sign-in challenge.");
       }
@@ -287,23 +397,39 @@ export function WalletConnectModal({
 
       let signature: string;
       try {
-        signature = (await window.ethereum.request({
-          method: "personal_sign",
-          params: [message, address],
-        })) as string;
-      } catch {
-        throw new Error("Signature cancelled in wallet.");
+        signature = (await withWalletTimeout(
+          window.ethereum.request({
+            method: "personal_sign",
+            params: [message, address],
+          }),
+          "Wallet signature request"
+        )) as string;
+      } catch (signErr) {
+        if (attemptId !== attemptIdRef.current) return;
+        throw new Error(
+          signErr instanceof Error && signErr.message.includes("timed out")
+            ? signErr.message
+            : "Signature cancelled in wallet."
+        );
       }
+      if (attemptId !== attemptIdRef.current) return;
 
       await completeWalletLogin(address, bindToCurrent, { message, signature });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Wallet connection failed");
+      if (attemptId === attemptIdRef.current) {
+        setError(
+          err instanceof Error ? err.message : "Wallet connection failed"
+        );
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
-  async function handleManualSubmit(e: React.FormEvent, bindToCurrent = false) {
+  async function handleManualSubmit(
+    e: React.FormEvent,
+    bindToCurrent = false
+  ) {
     e.preventDefault();
     setError(null);
     if (!bindToCurrent && storeName.trim().length < 2) {
@@ -312,19 +438,23 @@ export function WalletConnectModal({
       );
       return;
     }
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("manual");
     try {
       await completeWalletLogin(manualAddress.trim(), bindToCurrent);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid wallet address");
+      if (attemptId === attemptIdRef.current) {
+        setError(err instanceof Error ? err.message : "Invalid wallet address");
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
   async function handleDisconnect() {
     setError(null);
-    setBusy(true);
+    const attemptId = ++attemptIdRef.current;
+    setBusyAction("disconnect");
     try {
       await fetch("/api/auth/wallet", { method: "DELETE" });
       if (cccWallet) {
@@ -332,18 +462,22 @@ export function WalletConnectModal({
       }
       const res = await fetch("/api/auth/session");
       const data = await res.json();
+      if (attemptId !== attemptIdRef.current) return;
       onSessionChange(data as MerchantSessionSummary);
       onClose();
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign out failed");
+      if (attemptId === attemptIdRef.current) {
+        setError(err instanceof Error ? err.message : "Sign out failed");
+      }
     } finally {
-      setBusy(false);
+      if (attemptId === attemptIdRef.current) setBusyAction(null);
     }
   }
 
   const needsPayoutWallet =
     session.authenticated && !session.merchant.walletAddress;
+  const isWaitingOnWallet = busyAction === "ccc" || busyAction === "evm";
 
   return (
     <div
@@ -357,8 +491,8 @@ export function WalletConnectModal({
       onClick={(e) => {
         const startedOnBackdrop = backdropMouseDownRef.current;
         backdropMouseDownRef.current = false;
-        if (startedOnBackdrop && e.target === e.currentTarget && !busy) {
-          onClose();
+        if (startedOnBackdrop && e.target === e.currentTarget) {
+          handleSafeClose();
         }
       }}
     >
@@ -382,8 +516,7 @@ export function WalletConnectModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            disabled={busy}
+            onClick={handleSafeClose}
             aria-label="Close modal"
             className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-muted hover:bg-surface-2 hover:text-fg"
           >
@@ -407,7 +540,8 @@ export function WalletConnectModal({
                 </p>
               ) : null}
               <p className="mt-1.5 break-all font-mono text-[12px] text-muted">
-                {session.merchant.walletAddress ?? "No payout wallet linked yet"}
+                {session.merchant.walletAddress ??
+                  "No payout wallet linked yet"}
               </p>
             </div>
 
@@ -420,20 +554,52 @@ export function WalletConnectModal({
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                 >
                   <Icon name="wallet" className="size-4" />
-                  {busy
-                    ? "Linking..."
+                  {busyAction === "ccc"
+                    ? "Waiting for wallet signature..."
                     : cccSigner && cccAddress
                       ? `Link ${cccWallet?.name ?? "CKB Wallet"} (${cccAddress.slice(0, 8)}…${cccAddress.slice(-5)})`
                       : "Connect JoyID Passkey / CKB Wallet (CCC)"}
                 </button>
+
+                {cccSigner && cccAddress ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2 text-[11.5px] text-muted">
+                    <span className="truncate font-mono text-fg">
+                      {cccWallet?.name ?? "CCC"} | {cccAddress.slice(0, 10)}…
+                      {cccAddress.slice(-6)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSwitchCccWallet()}
+                      className="shrink-0 font-semibold text-accent-text hover:underline"
+                    >
+                      Switch wallet
+                    </button>
+                  </div>
+                ) : null}
+
                 <button
                   type="button"
                   onClick={() => void handleBrowserWallet(true)}
                   disabled={busy}
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
                 >
-                  Connect MetaMask / EVM Wallet
+                  {busyAction === "evm"
+                    ? "Waiting for EVM wallet..."
+                    : "Connect MetaMask / EVM Wallet"}
                 </button>
+
+                {isWaitingOnWallet ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      cancelPendingWallet("Wallet request cancelled.")
+                    }
+                    className="w-full rounded-lg border border-line/80 bg-surface-2/60 py-1.5 text-center text-[12px] font-medium text-muted hover:text-fg"
+                  >
+                    Cancel wallet request
+                  </button>
+                ) : null}
+
                 <form
                   onSubmit={(e) => handleManualSubmit(e, true)}
                   className="space-y-2.5"
@@ -452,7 +618,9 @@ export function WalletConnectModal({
                     disabled={busy || !manualAddress.trim()}
                     className="h-10 w-full rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-50"
                   >
-                    {busy ? "Saving..." : "Save Payout Wallet"}
+                    {busyAction === "manual"
+                      ? "Saving..."
+                      : "Save Payout Wallet"}
                   </button>
                 </form>
               </div>
@@ -474,7 +642,7 @@ export function WalletConnectModal({
                   disabled={busy}
                   className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[13px] font-medium text-fg hover:bg-surface-2 disabled:opacity-50"
                 >
-                  {busy ? "Signing out..." : "Sign Out"}
+                  {busyAction === "disconnect" ? "Signing out..." : "Sign Out"}
                 </button>
               </div>
             )}
@@ -486,7 +654,9 @@ export function WalletConnectModal({
                 disabled={busy}
                 className="w-full text-center text-[12px] text-muted hover:text-fg"
               >
-                Sign out and return to Demo Workspace
+                {busyAction === "disconnect"
+                  ? "Signing out..."
+                  : "Sign out and return to Demo Workspace"}
               </button>
             ) : null}
           </div>
@@ -511,7 +681,10 @@ export function WalletConnectModal({
 
             {authTab === "email" ? (
               emailMode === "forgot" ? (
-                <form onSubmit={handleForgotPasswordSubmit} className="space-y-3">
+                <form
+                  onSubmit={handleForgotPasswordSubmit}
+                  className="space-y-3"
+                >
                   <p className="text-[12.5px] leading-relaxed text-muted">
                     Enter your merchant account email and we&apos;ll send you a
                     one-time password reset link (valid for 30 minutes).
@@ -537,7 +710,9 @@ export function WalletConnectModal({
                     disabled={busy || !email.trim()}
                     className="h-11 w-full rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
                   >
-                    {busy ? "Sending reset link..." : "Send Password Reset Link"}
+                    {busyAction === "forgot"
+                      ? "Sending reset link..."
+                      : "Send Password Reset Link"}
                   </button>
 
                   <p className="text-center text-[12px] text-muted">
@@ -613,7 +788,7 @@ export function WalletConnectModal({
                     disabled={busy}
                     className="h-11 w-full rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
                   >
-                    {busy
+                    {busyAction === "email"
                       ? emailMode === "signup"
                         ? "Creating store..."
                         : "Signing in..."
@@ -674,8 +849,8 @@ export function WalletConnectModal({
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-60"
                 >
                   <Icon name="wallet" className="size-4" />
-                  {busy
-                    ? "Signing in..."
+                  {busyAction === "ccc"
+                    ? "Waiting for wallet signature..."
                     : cccSigner && cccAddress
                       ? `Sign In with ${cccWallet?.name ?? "CKB Wallet"}`
                       : "Connect JoyID Passkey / CKB Wallet"}
@@ -684,15 +859,15 @@ export function WalletConnectModal({
                 {cccSigner && cccAddress ? (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/50 px-3 py-2 text-[11.5px] text-muted">
                     <span className="truncate font-mono text-fg">
-                      {cccWallet?.name ?? "CCC"} · {cccAddress.slice(0, 10)}…
+                      {cccWallet?.name ?? "CCC"} | {cccAddress.slice(0, 10)}…
                       {cccAddress.slice(-6)}
                     </span>
                     <button
                       type="button"
-                      onClick={() => openCccModal()}
+                      onClick={() => void handleSwitchCccWallet()}
                       className="shrink-0 font-semibold text-accent-text hover:underline"
                     >
-                      Switch
+                      Switch wallet
                     </button>
                   </div>
                 ) : null}
@@ -703,13 +878,28 @@ export function WalletConnectModal({
                   disabled={busy}
                   className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-60"
                 >
-                  Connect MetaMask / EVM Browser Wallet
+                  {busyAction === "evm"
+                    ? "Waiting for EVM wallet..."
+                    : "Connect MetaMask / EVM Browser Wallet"}
                 </button>
 
+                {isWaitingOnWallet ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      cancelPendingWallet("Wallet request cancelled.")
+                    }
+                    className="w-full rounded-lg border border-line/80 bg-surface-2/60 py-1.5 text-center text-[12px] font-medium text-muted hover:text-fg"
+                  >
+                    Cancel wallet request
+                  </button>
+                ) : null}
+
                 <p className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] leading-relaxed text-muted">
-                  Powered by <strong>Nervos CCC</strong> — sign in passwordlessly with{" "}
-                  <strong>JoyID Passkey</strong> (FaceID / TouchID, no browser
-                  extension required), UTXO Global, OKX, Rei, or MetaMask.
+                  Powered by <strong>Nervos CCC</strong> — sign in passwordlessly
+                  with <strong>JoyID Passkey</strong> (FaceID / TouchID, no
+                  browser extension required), UTXO Global, OKX, Rei, or
+                  MetaMask.
                 </p>
               </div>
             )}
@@ -717,9 +907,9 @@ export function WalletConnectModal({
         )}
 
         {error ? (
-          <p className="mt-3 rounded-xl border border-danger/30 bg-danger-bg px-3 py-2 text-[12px] text-danger">
+          <div className="mt-4 rounded-xl border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[12px] leading-relaxed text-danger">
             {error}
-          </p>
+          </div>
         ) : null}
       </div>
     </div>
