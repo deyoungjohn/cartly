@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, ThemeToggle } from "@/components/ui/primitives";
@@ -17,6 +17,27 @@ interface NavItem {
   icon: IconName;
   matchPrefix?: string;
   aliasPrefixes?: string[];
+}
+
+interface SearchEntry {
+  id: string;
+  category: "Pages" | "Settings & Cards" | "Products" | "Quick Actions";
+  label: string;
+  subtitle: string;
+  keywords: string;
+  icon: IconName;
+  href?: string;
+  action?: "wallet";
+}
+
+interface LiveProductSummary {
+  id: string;
+  slug: string;
+  title: string;
+  type: "DIGITAL" | "PHYSICAL";
+  priceDisplay: string;
+  asset: string;
+  active: boolean;
 }
 
 const MAIN_NAV: NavItem[] = [
@@ -34,6 +55,167 @@ const MAIN_NAV: NavItem[] = [
 
 const FOOTER_NAV: NavItem[] = [
   { label: "Settings", href: "/app/settings", icon: "settings", matchPrefix: "/app/settings" },
+];
+
+const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
+  // Pages
+  {
+    id: "page-overview",
+    category: "Pages",
+    label: "Overview",
+    subtitle: "Revenue metrics, daily rhythm heatmap & Fiber assets",
+    keywords: "overview dashboard home revenue chart heatmap analytics",
+    icon: "overview",
+    href: "/app/overview",
+  },
+  {
+    id: "page-products",
+    category: "Pages",
+    label: "Products",
+    subtitle: "Manage digital & physical products, links & inventory",
+    keywords: "products catalog inventory stock links digital physical",
+    icon: "links",
+    href: "/app/products",
+  },
+  {
+    id: "page-new-product",
+    category: "Pages",
+    label: "Create New Product",
+    subtitle: "Publish a zero-knowledge digital file or physical item",
+    keywords: "new product create publish upload digital physical link",
+    icon: "plus",
+    href: "/app/products/new",
+  },
+  {
+    id: "page-sales",
+    category: "Pages",
+    label: "Sales",
+    subtitle: "Settled orders, receipts, shipping & CSV/PDF statements",
+    keywords: "sales orders payments receipts shipping explorer statements",
+    icon: "payments",
+    href: "/app/sales",
+  },
+  {
+    id: "page-payouts",
+    category: "Pages",
+    label: "Payouts",
+    subtitle: "Execute outbound Fiber settlements & payout ledger",
+    keywords: "payouts withdraw settlement fiber send_payment ledger",
+    icon: "payouts",
+    href: "/app/payouts",
+  },
+  {
+    id: "page-settings",
+    category: "Pages",
+    label: "Settings",
+    subtitle: "Store profile, payout wallet, E2EE vault & notifications",
+    keywords: "settings profile preferences config",
+    icon: "settings",
+    href: "/app/settings",
+  },
+  {
+    id: "page-notifications",
+    category: "Pages",
+    label: "Notifications",
+    subtitle: "Full feed of sales, shipments, stock & wallet alerts",
+    keywords: "notifications alerts bell feed inbox",
+    icon: "bell",
+    href: "/app/notifications",
+  },
+  {
+    id: "page-faucet",
+    category: "Pages",
+    label: "CUSD Testnet Faucet",
+    subtitle: "Claim Pudge testnet CartlyUSD (CUSD) stablecoin",
+    keywords: "faucet cusd testnet stablecoin claim xudt",
+    icon: "asset",
+    href: "/faucet",
+  },
+  {
+    id: "page-demo",
+    category: "Pages",
+    label: "Live Demo Store",
+    subtitle: "Try instant Fiber checkout on sample products",
+    keywords: "demo store sandbox try checkout",
+    icon: "overview",
+    href: "/demo",
+  },
+  {
+    id: "page-docs",
+    category: "Pages",
+    label: "Documentation",
+    subtitle: "Fiber checkout architecture, E2EE & self-hosted FNN",
+    keywords: "docs documentation guide api help",
+    icon: "payments",
+    href: "/docs",
+  },
+
+  // Settings & Cards
+  {
+    id: "card-fiber-status",
+    category: "Settings & Cards",
+    label: "Fiber Settlement Status",
+    subtitle: "Settings | Live merchant & demo node channel telemetry",
+    keywords: "fiber node status channels rpc health online testnet pudge",
+    icon: "activity",
+    href: "/app/settings#fiber-status",
+  },
+  {
+    id: "card-store-profile",
+    category: "Settings & Cards",
+    label: "Store Profile & Payout Wallet",
+    subtitle: "Settings | Store name, payout address & BYO-FNN RPC URL",
+    keywords: "store name payout wallet address ckt1 evm byo fnn rpc email sale alerts",
+    icon: "wallet",
+    href: "/app/settings#store-profile",
+  },
+  {
+    id: "card-e2ee-vault",
+    category: "Settings & Cards",
+    label: "Zero-Knowledge E2EE Key Vault",
+    subtitle: "Settings | Passphrase cloud backup & encrypted key export",
+    keywords: "e2ee encryption vault passphrase backup restore keys fragment",
+    icon: "digital",
+    href: "/app/settings#e2ee-key-vault",
+  },
+  {
+    id: "card-web-notifications",
+    category: "Settings & Cards",
+    label: "Web Notification Preferences",
+    subtitle: "Settings | Toggle sales, shipping, stock & account alerts",
+    keywords: "web notifications preferences toggles bell sales shipping stock",
+    icon: "bell",
+    href: "/app/settings#web-notifications",
+  },
+  {
+    id: "card-email-log",
+    category: "Settings & Cards",
+    label: "Email Delivery Log",
+    subtitle: "Settings | Sent buyer receipts, alerts & onboarding emails",
+    keywords: "email log transactional resend delivery receipts welcome",
+    icon: "bell",
+    href: "/app/settings#email-delivery-log",
+  },
+  {
+    id: "card-statements",
+    category: "Settings & Cards",
+    label: "Accounting Statements (CSV & PDF)",
+    subtitle: "Sales | SHA-256 verified date-range export",
+    keywords: "statements csv pdf export accounting tax report date range",
+    icon: "payments",
+    href: "/app/sales",
+  },
+
+  // Quick Actions
+  {
+    id: "action-wallet",
+    category: "Quick Actions",
+    label: "Connect or Switch Wallet",
+    subtitle: "Open JoyID Passkey, CKB, EVM or email account modal",
+    keywords: "connect wallet switch joyid metamask rabby okx sign in account",
+    icon: "wallet",
+    action: "wallet",
+  },
 ];
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -118,21 +300,104 @@ function SidebarBody({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const term = query.trim().toLowerCase();
-  const matches = term
-    ? [...MAIN_NAV, ...FOOTER_NAV].filter((item) =>
-        item.label.toLowerCase().includes(term)
-      )
-    : MAIN_NAV;
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [products, setProducts] = useState<LiveProductSummary[]>([]);
+  const productsLoadedRef = useRef(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (matches.length > 0) {
-      router.push(matches[0].href);
-      setQuery("");
+  const loadProductsForSearch = () => {
+    if (productsLoadedRef.current) return;
+    productsLoadedRef.current = true;
+    void fetch("/api/products", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.products)) {
+          setProducts(data.products as LiveProductSummary[]);
+        }
+      })
+      .catch(() => {
+        productsLoadedRef.current = false;
+      });
+  };
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  const allEntries = useMemo<SearchEntry[]>(() => {
+    const productEntries: SearchEntry[] = products.map((prod) => ({
+      id: `product-${prod.id}`,
+      category: "Products",
+      label: prod.title,
+      subtitle: `${prod.type === "DIGITAL" ? "Digital" : "Physical"} | ${prod.priceDisplay} ${prod.asset}${prod.active ? "" : " | Paused"}`,
+      keywords: `${prod.title} ${prod.slug} ${prod.type} ${prod.asset} product`,
+      icon: prod.type === "DIGITAL" ? "digital" : "shipping",
+      href: "/app/products",
+    }));
+    return [...STATIC_SEARCH_ENTRIES, ...productEntries];
+  }, [products]);
+
+  const term = query.trim().toLowerCase();
+  const searchResults = useMemo(() => {
+    if (!term) return [];
+    return allEntries
+      .filter((entry) => {
+        const hay = `${entry.label} ${entry.subtitle} ${entry.keywords}`.toLowerCase();
+        return term.split(/\s+/).every((part) => hay.includes(part));
+      })
+      .slice(0, 10);
+  }, [allEntries, term]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [term]);
+
+  const runEntry = (entry: SearchEntry) => {
+    setQuery("");
+    setSearchFocused(false);
+    if (entry.action === "wallet") {
+      onOpenWalletModal();
+      return;
+    }
+    if (entry.href) {
+      router.push(entry.href);
       onNavigate?.();
     }
   };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = searchResults[activeIdx] ?? searchResults[0];
+    if (target) {
+      runEntry(target);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!term || searchResults.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % searchResults.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIdx((i) => (i - 1 + searchResults.length) % searchResults.length);
+    } else if (e.key === "Escape") {
+      setSearchFocused(false);
+      setQuery("");
+    }
+  };
+
+  const showResults = searchFocused && term.length > 0;
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -171,46 +436,110 @@ function SidebarBody({
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Search"
+          aria-label="Search workspace"
           className="mx-auto grid size-10 place-items-center rounded-[12px] bg-surface-2 text-muted hover:text-fg"
         >
           <Icon name="search" className="size-[18px]" />
         </button>
       ) : (
-        <form role="search" onSubmit={handleSubmit} className="relative">
-          <FloatingLabelInput
-            id="sidebar-nav-search"
-            label="Search pages..."
-            aria-label="Search pages or sale ID"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-10 pr-8 text-[13px]"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-line/70 text-muted hover:text-fg"
+        <div ref={searchBoxRef} className="relative">
+          <form role="search" onSubmit={handleSubmit} className="relative">
+            <FloatingLabelInput
+              id="sidebar-nav-search"
+              label="Search everything..."
+              aria-label="Search pages, settings, products, and cards"
+              value={query}
+              onFocus={() => {
+                setSearchFocused(true);
+                loadProductsForSearch();
+              }}
+              onKeyDown={handleKeyDown}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchFocused(true);
+                loadProductsForSearch();
+              }}
+              className="h-10 pr-8 text-[13px]"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setSearchFocused(false);
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-line/70 text-muted hover:text-fg"
+              >
+                <Icon name="close" className="size-3" />
+              </button>
+            ) : null}
+          </form>
+
+          {showResults ? (
+            <div
+              role="listbox"
+              aria-label="Workspace search results"
+              className="absolute left-0 top-[calc(100%+6px)] z-50 max-h-[min(380px,calc(100vh-200px))] w-[280px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[16px] border border-line bg-surface p-1.5 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.55)]"
             >
-              <Icon name="close" className="size-3" />
-            </button>
+              {searchResults.length === 0 ? (
+                <p className="px-3 py-4 text-center text-[12.5px] text-muted">
+                  No pages, settings, cards, or products match &ldquo;{query.trim()}&rdquo;.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-0.5">
+                  {searchResults.map((entry, idx) => {
+                    const prevCategory =
+                      idx > 0 ? searchResults[idx - 1]?.category : null;
+                    const showHeader = entry.category !== prevCategory;
+                    const isActive = idx === activeIdx;
+                    return (
+                      <div key={entry.id}>
+                        {showHeader ? (
+                          <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted first:pt-1">
+                            {entry.category}
+                          </p>
+                        ) : null}
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          onMouseEnter={() => setActiveIdx(idx)}
+                          onClick={() => runEntry(entry)}
+                          className={`flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors ${
+                            isActive
+                              ? "bg-surface-2 text-fg"
+                              : "text-fg hover:bg-surface-2/70"
+                          }`}
+                        >
+                          <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+                            <Icon name={entry.icon} className="size-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[12.5px] font-semibold text-fg">
+                              {entry.label}
+                            </span>
+                            <span className="block truncate text-[11px] text-muted">
+                              {entry.subtitle}
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           ) : null}
-        </form>
+        </div>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {matches.length === 0 ? (
-          <p className="px-3 py-2 text-[13px] text-muted">
-            No page matches your search.
-          </p>
-        ) : (
-          <SidebarNavList
-            items={matches}
-            collapsed={collapsed}
-            onNavigate={onNavigate}
-          />
-        )}
+        <SidebarNavList
+          items={MAIN_NAV}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
       </div>
 
       <div className="flex flex-col gap-1">
@@ -349,9 +678,8 @@ export function DashboardShell({
               <div className="flex items-center gap-2.5">
                 <span className="size-2 shrink-0 rounded-full bg-warn" />
                 <p className="text-fg">
-                  <strong className="font-semibold">Action required:</strong>{" "}
-                  Link a payout wallet address before creating your first
-                  product.
+                  Add your payout wallet address before creating products so
+                  Fiber settlements route directly to you.
                 </p>
               </div>
               <button
@@ -365,7 +693,7 @@ export function DashboardShell({
             </div>
           ) : null}
 
-          <main className="min-w-0">{children}</main>
+          {children}
         </div>
       </div>
 

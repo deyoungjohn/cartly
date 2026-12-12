@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildWalletVaultDerivationMessage,
   decryptMerchantKeyVault,
+  deriveWalletVaultSecret,
   encryptMerchantKeyVault,
+  formatWalletHint,
 } from "../crypto/browser";
 
 const SAMPLE_KEYS: Record<string, string> = {
@@ -44,5 +47,36 @@ describe("Zero-knowledge encrypted merchant E2EE key vault", () => {
     await expect(
       encryptMerchantKeyVault("short", SAMPLE_KEYS)
     ).rejects.toThrow(/at least 8 characters/i);
+  });
+
+  it("derives a deterministic wallet vault key and round-trips wallet-locked vaults across browsers", async () => {
+    const address = "0xAbC1234567890abcdef1234567890aBcDeF12345";
+    const msgA = buildWalletVaultDerivationMessage(address);
+    const msgB = buildWalletVaultDerivationMessage(address.toLowerCase());
+    expect(msgA).toBe(msgB);
+
+    const fakeSig = `0x${"a1".repeat(65)}`;
+    const secretA = await deriveWalletVaultSecret(fakeSig);
+    const secretB = await deriveWalletVaultSecret(fakeSig.toUpperCase());
+    expect(secretA).toBe(secretB);
+    expect(secretA).toMatch(/^[a-f0-9]{64}$/);
+
+    const walletHint = formatWalletHint(address);
+    const envelope = await encryptMerchantKeyVault(secretA, SAMPLE_KEYS, {
+      keyMode: "wallet",
+      walletHint,
+    });
+    expect(envelope.keyMode).toBe("wallet");
+    expect(envelope.walletHint).toBe(walletHint);
+    expect(JSON.stringify(envelope)).not.toContain(fakeSig);
+
+    const restored = await decryptMerchantKeyVault(envelope, secretB, false);
+    expect(restored.restored).toBe(2);
+    expect(restored.keys).toEqual(SAMPLE_KEYS);
+
+    const wrongWalletSecret = await deriveWalletVaultSecret(`0x${"b2".repeat(65)}`);
+    await expect(
+      decryptMerchantKeyVault(envelope, wrongWalletSecret, false)
+    ).rejects.toThrow(/same wallet/i);
   });
 });
