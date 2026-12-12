@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/providers/toast-provider";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
-import { MotionTabs } from "@/components/ui/motion-tabs";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
 import {
   buildWalletVaultDerivationMessage,
@@ -32,6 +31,39 @@ interface VaultStatusResponse {
 }
 
 type VaultAction = "sync" | "restore-cloud" | "download" | "restore-file";
+
+const WALLET_SIGN_TIMEOUT_MS = 45_000;
+
+function utf8ToHex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let hex = "0x";
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+function withWalletTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(
+        new Error(
+          `${label} timed out. Open your wallet extension to approve or cancel, then try again.`
+        )
+      );
+    }, WALLET_SIGN_TIMEOUT_MS);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 function formatUtcTimestamp(iso: string | null): string {
   if (!iso) return "Never";
@@ -66,6 +98,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
   const [busyAction, setBusyAction] = useState<VaultAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attemptIdRef = useRef(0);
 
   const refreshLocalCount = useCallback(() => {
     setLocalKeyCount(Object.keys(getAllMerchantLinkKeys()).length);
@@ -95,24 +128,39 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     void loadVaultStatus();
   }, [refreshLocalCount, loadVaultStatus]);
 
+  const cancelPendingOperation = () => {
+    attemptIdRef.current += 1;
+    setBusyAction(null);
+    setPendingWalletAction(null);
+    setError("Wallet request cancelled.");
+  };
+
   const deriveSecretFromEvmProvider = async (
     provider: Eip1193Provider
   ): Promise<{ secret: string; walletHint: string }> => {
-    const accounts = (await provider.request({
-      method: "eth_requestAccounts",
-    })) as string[];
+    const accounts = (await withWalletTimeout(
+      provider.request({ method: "eth_requestAccounts" }),
+      "Wallet connection"
+    )) as string[];
     const address = accounts?.[0];
     if (!address) {
       throw new Error("No wallet account selected.");
     }
     const message = buildWalletVaultDerivationMessage(address);
+    const hexMessage = utf8ToHex(message);
     let signature: string;
     try {
-      signature = (await provider.request({
-        method: "personal_sign",
-        params: [message, address],
-      })) as string;
-    } catch {
+      signature = (await withWalletTimeout(
+        provider.request({
+          method: "personal_sign",
+          params: [hexMessage, address],
+        }),
+        "Wallet signature"
+      )) as string;
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("timed out")) {
+        throw err;
+      }
       throw new Error("Wallet signature cancelled.");
     }
     const secret = await deriveWalletVaultSecret(signature);
@@ -129,12 +177,21 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         "Connect a deterministic CKB or EVM wallet first, then try again."
       );
     }
-    const address = await cccSigner.getRecommendedAddress();
+    const address = await withWalletTimeout(
+      cccSigner.getRecommendedAddress(),
+      "Wallet address lookup"
+    );
     const message = buildWalletVaultDerivationMessage(address);
     let signed: ccc.Signature;
     try {
-      signed = await cccSigner.signMessage(message);
-    } catch {
+      signed = await withWalletTimeout(
+        cccSigner.signMessage(message),
+        "Wallet signature"
+      );
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("timed out")) {
+        throw err;
+      }
       throw new Error("Wallet signature cancelled.");
     }
     if (signed.signType === "JoyId") {
@@ -145,6 +202,10 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     const secret = await deriveWalletVaultSecret(signed.signature);
     return { secret, walletHint: formatWalletHint(address) };
   };
+
+  const hasCccNonJoyId = Boolean(
+    cccSigner && !cccWallet?.name?.toLowerCase().includes("joyid")
+  );
 
   const resolveVaultSecret = async (
     action: VaultAction,
@@ -184,8 +245,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       };
     }
 
-    // If user has multiple wallets available (or CCC + EVM), show the inline wallet chooser
-    const hasCccNonJoyId = Boolean(cccSigner && cccWallet?.name !== "JoyID Passkey");
+    // If multiple wallets are available (or CCC + EVM), show the inline wallet chooser
     if (evmProviders.length > 1 || (evmProviders.length >= 1 && hasCccNonJoyId)) {
       setPendingWalletAction(action);
       return null;
@@ -217,7 +277,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
 
     openCccModal();
     const msg =
-      "Connect a deterministic EVM or CKB wallet (MetaMask, Rabby, OKX, UTXO Global) or switch to the Passphrase tab.";
+      "Connect a deterministic EVM or CKB wallet (MetaMask, Rabby, OKX, UTXO Global) or switch to Passphrase mode.";
     setError(msg);
     showToast({ status: "info", title: "Connect a wallet", description: msg });
     return null;
@@ -257,6 +317,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       return;
     }
 
+    const attemptId = ++attemptIdRef.current;
     setBusyAction(action);
     try {
       const resolved = await resolveVaultSecret(
@@ -264,8 +325,8 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         options?.chosenEvmProvider,
         options?.useCcc
       );
+      if (attemptId !== attemptIdRef.current) return;
       if (!resolved) {
-        // Either validation failed or wallet chooser was opened
         return;
       }
 
@@ -279,6 +340,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             walletHint: resolved.walletHint,
           }
         );
+        if (attemptId !== attemptIdRef.current) return;
         const res = await fetch("/api/settings/e2ee-vault", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -312,6 +374,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
           resolved.secret,
           true
         );
+        if (attemptId !== attemptIdRef.current) return;
         refreshLocalCount();
         showToast({
           status: "success",
@@ -330,6 +393,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             walletHint: resolved.walletHint,
           }
         );
+        if (attemptId !== attemptIdRef.current) return;
         downloadTextFile(
           `cartly-e2ee-vault-${new Date().toISOString().slice(0, 10)}.cartly-vault.json`,
           `${JSON.stringify(envelope, null, 2)}\n`,
@@ -350,6 +414,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
           resolved.secret,
           true
         );
+        if (attemptId !== attemptIdRef.current) return;
         refreshLocalCount();
         setPendingFile(null);
         showToast({
@@ -361,12 +426,15 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         });
       }
     } catch (err) {
+      if (attemptId !== attemptIdRef.current) return;
       const msg =
         err instanceof Error ? err.message : "Vault operation failed.";
       setError(msg);
       showToast({ status: "error", title: msg });
     } finally {
-      setBusyAction(null);
+      if (attemptId === attemptIdRef.current) {
+        setBusyAction(null);
+      }
     }
   };
 
@@ -431,16 +499,17 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               ? `Last synced ${formatUtcTimestamp(vaultStatus.updatedAt)} | 210,000 PBKDF2 rounds`
               : isDemo
                 ? "Sign in with a merchant account to sync ciphertext to the cloud."
-                : "Sign with your wallet below to sync keys across any browser."}
+                : "Initialize with your wallet below to sync keys across any browser."}
           </p>
         </div>
       </div>
 
-      {localKeyCount === 0 && !error ? (
+      {localKeyCount === 0 && !vaultStatus?.hasVault && !error ? (
         <div className="mt-4 rounded-control border border-line bg-surface-2/50 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
           No digital product keys in this browser yet. Digital products encrypt
-          automatically on upload — no passphrase needed. Publish a digital
-          product first, or restore an existing vault from another browser below.
+          automatically on upload — no passphrase needed. You can initialize
+          your wallet-locked cloud vault now or restore an existing backup
+          below.
         </div>
       ) : null}
 
@@ -451,22 +520,50 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       ) : null}
 
       <div className="mt-5 flex flex-col gap-4">
-        <div className="max-w-xs">
-          <MotionTabs
-            tabs={[
-              { id: "wallet" as const, label: "Wallet Key" },
-              { id: "passphrase" as const, label: "Passphrase" },
-            ]}
-            value={keyMode}
-            onChange={(next) => {
-              setKeyMode(next);
-              setPendingWalletAction(null);
-              setError(null);
-            }}
-            ariaLabel="E2EE vault encryption method"
-            variant="segment"
-            fullWidth
-          />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+            Vault unlock method
+          </span>
+          <div
+            role="radiogroup"
+            aria-label="E2EE vault encryption method"
+            className="inline-flex w-full max-w-xs items-center rounded-xl border border-line bg-surface-2/80 p-1"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={keyMode === "wallet"}
+              onClick={() => {
+                setKeyMode("wallet");
+                setPendingWalletAction(null);
+                setError(null);
+              }}
+              className={`flex-1 cursor-pointer rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 ${
+                keyMode === "wallet"
+                  ? "border border-line bg-surface text-fg shadow-xs"
+                  : "border border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              Wallet Key
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={keyMode === "passphrase"}
+              onClick={() => {
+                setKeyMode("passphrase");
+                setPendingWalletAction(null);
+                setError(null);
+              }}
+              className={`flex-1 cursor-pointer rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 ${
+                keyMode === "passphrase"
+                  ? "border border-line bg-surface text-fg shadow-xs"
+                  : "border border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              Passphrase
+            </button>
+          </div>
         </div>
 
         {keyMode === "wallet" ? (
@@ -505,7 +602,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               </button>
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2">
-              {cccSigner && cccWallet?.name !== "JoyID Passkey" ? (
+              {hasCccNonJoyId ? (
                 <button
                   type="button"
                   disabled={busyAction !== null}
@@ -514,7 +611,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                       useCcc: true,
                     })
                   }
-                  className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
                 >
                   <Icon name="wallet" className="size-4 shrink-0 text-accent-text" />
                   <span className="truncate">
@@ -532,7 +629,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                       chosenEvmProvider: item.provider,
                     })
                   }
-                  className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
                 >
                   {item.info.icon ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -547,6 +644,18 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                   <span className="truncate">{item.info.name}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => {
+                  setPendingWalletAction(null);
+                  openCccModal();
+                }}
+                className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line bg-surface/60 px-3 text-left text-[13px] font-medium text-muted transition-colors hover:border-accent/60 hover:text-fg"
+              >
+                <Icon name="wallet" className="size-4 shrink-0" />
+                <span className="truncate">Connect another CKB / EVM wallet</span>
+              </button>
             </div>
           </div>
         ) : null}
@@ -556,13 +665,13 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             type="button"
             disabled={busyAction !== null || isDemo}
             onClick={() => void executeVaultAction("sync")}
-            className="inline-flex h-10 items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {keyMode === "wallet" ? (
               <Icon name="wallet" className="size-3.5" />
             ) : null}
             {busyAction === "sync"
-              ? "Encrypting & syncing…"
+              ? "Waiting for wallet…"
               : localKeyCount === 0 && !vaultStatus?.hasVault
                 ? keyMode === "wallet"
                   ? "Initialize vault with wallet"
@@ -572,11 +681,26 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                   : "Encrypt & sync cloud vault"}
           </button>
 
+          {busyAction !== null ? (
+            <button
+              type="button"
+              onClick={cancelPendingOperation}
+              className="inline-flex h-10 cursor-pointer items-center rounded-control border border-danger/40 bg-danger-bg px-3.5 text-[13px] font-semibold text-danger hover:opacity-90"
+            >
+              Cancel request
+            </button>
+          ) : null}
+
           <button
             type="button"
             disabled={busyAction !== null || !vaultStatus?.hasVault}
+            title={
+              !vaultStatus?.hasVault
+                ? "Initialize or sync a cloud vault first before restoring."
+                : undefined
+            }
             onClick={() => void executeVaultAction("restore-cloud")}
-            className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === "restore-cloud"
               ? "Decrypting…"
@@ -588,8 +712,13 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
           <button
             type="button"
             disabled={busyAction !== null || localKeyCount === 0}
+            title={
+              localKeyCount === 0
+                ? "Publish a digital product first to download a local key backup."
+                : undefined
+            }
             onClick={() => void executeVaultAction("download")}
-            className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === "download"
               ? "Preparing file…"
@@ -600,7 +729,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             type="button"
             disabled={busyAction !== null}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === "restore-file"
               ? "Restoring file…"
