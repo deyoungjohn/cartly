@@ -81,6 +81,8 @@ export function SettingsView() {
   const [webNotifyAccount, setWebNotifyAccount] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
+  const [authWalletAddress, setAuthWalletAddress] = useState<string | null>(null);
+  const [isWalletRegistered, setIsWalletRegistered] = useState(false);
   const [customFnnRpcUrl, setCustomFnnRpcUrl] = useState("");
   const [emailConfigured, setEmailConfigured] = useState(false);
   const [emailFrom, setEmailFrom] = useState(
@@ -129,6 +131,8 @@ export function SettingsView() {
             setWebNotifyStock(s.merchant.webNotifyStock !== false);
             setWebNotifyAccount(s.merchant.webNotifyAccount !== false);
             setWalletAddress(s.merchant.walletAddress ?? "");
+            setAuthWalletAddress(s.merchant.authWalletAddress ?? null);
+            setIsWalletRegistered(Boolean(s.merchant.isWalletRegistered));
             setCustomFnnRpcUrl(s.merchant.customFnnRpcUrl ?? "");
           }
           setEmailLogs(s.emailLogs ?? []);
@@ -215,6 +219,10 @@ export function SettingsView() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save settings");
+      if (data.merchant) {
+        setAuthWalletAddress(data.merchant.authWalletAddress ?? null);
+        setIsWalletRegistered(Boolean(data.merchant.isWalletRegistered));
+      }
       showToast({
         status: "success",
         title: "Store settings saved.",
@@ -278,13 +286,35 @@ export function SettingsView() {
                 />
               </div>
 
-              <FloatingLabelInput
-                id="settings-payout-wallet"
-                label="Payout wallet address (ckt1 / 0x / Fiber pubkey)"
-                value={walletAddress}
-                onChange={(e) => setWalletAddress(e.target.value)}
-                className="font-mono text-[13px]"
-              />
+              {isWalletRegistered && authWalletAddress ? (
+                <div className="rounded-control border border-line bg-surface-2/40 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-fg">
+                      Registration &amp; E2EE vault wallet
+                    </span>
+                    <Chip tone="muted">Immutable</Chip>
+                  </div>
+                  <p className="mt-1.5 break-all font-mono text-[12px] text-fg">
+                    {authWalletAddress}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Used for wallet sign-in and zero-knowledge vault key derivation. Updating your payout wallet below will not affect login or vault access.
+                  </p>
+                </div>
+              ) : null}
+
+              <div>
+                <FloatingLabelInput
+                  id="settings-payout-wallet"
+                  label="Payout wallet address (ckt1 / 0x / Fiber pubkey)"
+                  value={walletAddress}
+                  onChange={(e) => setWalletAddress(e.target.value)}
+                  className="font-mono text-[13px]"
+                />
+                <p className="mt-1.5 text-[12px] text-muted">
+                  Destination address for Fiber settlement payouts. Can be updated anytime without affecting store login or vault encryption.
+                </p>
+              </div>
 
               <div>
                 <FloatingLabelInput
@@ -647,6 +677,8 @@ export function SettingsView() {
       saving,
       savingPrefs,
       usingCustomFnn,
+      authWalletAddress,
+      isWalletRegistered,
       walletAddress,
       webNotifyAccount,
       webNotifySales,

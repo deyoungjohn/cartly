@@ -148,13 +148,21 @@ export async function POST(
       );
     }
 
-    // Never relay platform-owned demo Fiber funds for non-demo merchants unless explicitly enabled
+    // Allow hosted Pudge testnet/devnet Fiber relay for all stores unless explicitly disabled.
+    // On mainnet (Fibb), never relay platform funds for non-demo merchants unless explicitly opted in.
+    const fiberCurrency = (process.env.FIBER_CURRENCY ?? "Fibt").trim();
+    const isTestnetOrDevnet = fiberCurrency === "Fibt" || fiberCurrency === "Fibd";
     const isDemoOrder = order.merchant.slug === "nusantara-studio";
-    if (!isDemoOrder && process.env.CARTLY_ALLOW_TESTNET_RELAY !== "true") {
+    const allowRelay =
+      isDemoOrder ||
+      process.env.CARTLY_ALLOW_TESTNET_RELAY === "true" ||
+      (isTestnetOrDevnet && process.env.CARTLY_ALLOW_TESTNET_RELAY !== "false");
+
+    if (!allowRelay) {
       return NextResponse.json(
         {
           error:
-            "Platform Fiber relay is restricted to demo store orders. Scan or copy the Fiber invoice to pay directly from your wallet.",
+            "Platform Fiber relay is restricted to demo store orders on mainnet. Scan or copy the Fiber invoice to pay directly from your Fiber wallet.",
         },
         { status: 403 }
       );
@@ -234,10 +242,12 @@ export async function POST(
         });
         if (err instanceof FiberRpcError) {
           console.error("wallet-pay FiberRpcError:", err.message);
-          return NextResponse.json(
-            { error: "Fiber settlement node rejected the payment. Please try again." },
-            { status: 502 }
-          );
+          const rawMsg = err.message || "";
+          const friendly =
+            /no path found|insufficient|liquidity|balance|amount|udt/i.test(rawMsg)
+              ? "The testnet Fiber relay channel does not have enough liquidity for this asset or amount. Try a smaller test amount or pay the Fiber invoice directly from your wallet."
+              : "Fiber settlement node rejected the payment. Please try again.";
+          return NextResponse.json({ error: friendly }, { status: 502 });
         }
         throw err;
       }

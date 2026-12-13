@@ -127,7 +127,7 @@ export async function getActiveMerchant(): Promise<{
         if (found && found.sessionVersion === verified.sessionVersion) {
           return {
             merchant: found,
-            isDemo: found.slug === DEFAULT_MERCHANT_SLUG && !found.walletAddress,
+            isDemo: found.slug === DEFAULT_MERCHANT_SLUG && !found.walletAddress && !found.authWalletAddress,
           };
         }
       }
@@ -161,22 +161,75 @@ export async function getOrCreateDefaultMerchant(): Promise<Merchant> {
 }
 
 /**
+ * Returns true if the merchant registered with a wallet (as opposed to email/password).
+ */
+export function isWalletRegisteredMerchant(
+  merchant: Pick<Merchant, "passwordHash" | "authWalletAddress" | "walletAddress">
+): boolean {
+  return (
+    merchant.passwordHash === "wallet-authenticated" &&
+    Boolean(merchant.authWalletAddress || merchant.walletAddress)
+  );
+}
+
+/**
+ * Returns the immutable registration/identity wallet for wallet-registered merchants,
+ * falling back to legacy `walletAddress` for accounts created before `authWalletAddress` existed.
+ */
+export function getRegistrationWalletAddress(
+  merchant: Pick<Merchant, "passwordHash" | "authWalletAddress" | "walletAddress">
+): string | null {
+  if (!isWalletRegisteredMerchant(merchant)) return null;
+  return merchant.authWalletAddress ?? merchant.walletAddress ?? null;
+}
+
+/**
+ * Looks up an existing merchant by immutable authWalletAddress first, then by walletAddress.
+ */
+export async function findMerchantByWallet(
+  walletAddress: string
+): Promise<Merchant | null> {
+  const normalized = normalizeWalletAddress(walletAddress);
+  const byAuth = await db.merchant.findUnique({
+    where: { authWalletAddress: normalized },
+  });
+  if (byAuth) return byAuth;
+
+  return db.merchant.findUnique({
+    where: { walletAddress: normalized },
+  });
+}
+
+/**
  * Finds or creates a dedicated merchant workspace bound to a wallet address.
+ * Sets `authWalletAddress` (immutable login + vault identity) separately from
+ * `walletAddress` (editable payout destination).
  */
 export async function findOrCreateWalletMerchant(input: {
   walletAddress: string;
   storeName?: string;
 }): Promise<Merchant> {
   const normalized = normalizeWalletAddress(input.walletAddress);
-  const existing = await db.merchant.findUnique({
-    where: { walletAddress: normalized },
-  });
+  const existing = await findMerchantByWallet(normalized);
 
   if (existing) {
-    if (input.storeName && input.storeName.trim().length >= 2 && existing.name !== input.storeName.trim()) {
+    const needsAuthBackfill =
+      existing.passwordHash === "wallet-authenticated" &&
+      !existing.authWalletAddress;
+    const nextName =
+      input.storeName &&
+      input.storeName.trim().length >= 2 &&
+      existing.name !== input.storeName.trim()
+        ? input.storeName.trim().slice(0, 80)
+        : undefined;
+
+    if (needsAuthBackfill || nextName) {
       return db.merchant.update({
         where: { id: existing.id },
-        data: { name: input.storeName.trim().slice(0, 80) },
+        data: {
+          ...(nextName ? { name: nextName } : {}),
+          ...(needsAuthBackfill ? { authWalletAddress: normalized } : {}),
+        },
       });
     }
     return existing;
@@ -197,6 +250,7 @@ export async function findOrCreateWalletMerchant(input: {
       passwordHash: "wallet-authenticated",
       slug,
       walletAddress: normalized,
+      authWalletAddress: normalized,
       fiberNodePubkey: /^(0x)?0[23][0-9a-fA-F]{64}$/.test(normalized)
         ? normalized
         : null,

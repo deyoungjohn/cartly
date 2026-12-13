@@ -56,6 +56,123 @@ function previewSlug(title: string, suffix: string): string {
   return cleanSuffix ? `${base}-${cleanSuffix}` : base;
 }
 
+interface UploadProgressState {
+  loadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  bytesPerSec: number;
+  etaSeconds: number | null;
+  processingServer: boolean;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatUploadSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return "Measuring…";
+  if (bytesPerSec < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+  }
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(2)} MB/s`;
+}
+
+function formatEta(seconds: number | null): string | null {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  if (seconds < 60) return `~${Math.max(1, Math.ceil(seconds))}s left`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.ceil(seconds % 60);
+  return `~${mins}m ${secs}s left`;
+}
+
+function uploadFormWithProgress(
+  url: string,
+  form: FormData,
+  onProgress: (state: UploadProgressState) => void
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const startedAt = performance.now();
+    let lastTime = startedAt;
+    let lastLoaded = 0;
+    let smoothedBps = 0;
+
+    xhr.upload.addEventListener("progress", (evt) => {
+      if (!evt.lengthComputable || evt.total <= 0) return;
+      const now = performance.now();
+      const dtSec = (now - lastTime) / 1000;
+      const deltaBytes = evt.loaded - lastLoaded;
+
+      if (dtSec >= 0.15 && deltaBytes >= 0) {
+        const instantBps = deltaBytes / dtSec;
+        smoothedBps =
+          smoothedBps > 0 ? smoothedBps * 0.7 + instantBps * 0.3 : instantBps;
+        lastTime = now;
+        lastLoaded = evt.loaded;
+      } else if (smoothedBps === 0) {
+        const totalSec = Math.max(0.05, (now - startedAt) / 1000);
+        smoothedBps = evt.loaded / totalSec;
+      }
+
+      const percent = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+      const remainingBytes = Math.max(0, evt.total - evt.loaded);
+      const etaSeconds =
+        smoothedBps > 0 && remainingBytes > 0
+          ? remainingBytes / smoothedBps
+          : null;
+
+      onProgress({
+        loadedBytes: evt.loaded,
+        totalBytes: evt.total,
+        percent,
+        bytesPerSec: smoothedBps,
+        etaSeconds,
+        processingServer: evt.loaded >= evt.total,
+      });
+    });
+
+    xhr.upload.addEventListener("load", () => {
+      onProgress({
+        loadedBytes: lastLoaded,
+        totalBytes: lastLoaded,
+        percent: 100,
+        bytesPerSec: smoothedBps,
+        etaSeconds: null,
+        processingServer: true,
+      });
+    });
+
+    xhr.addEventListener("load", () => {
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(xhr.responseText || "{}") as Record<string, unknown>;
+      } catch {
+        parsed = {};
+      }
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        data: parsed,
+      });
+    });
+
+    xhr.addEventListener("error", () => {
+      reject(new Error("Network error while uploading product. Please retry."));
+    });
+
+    xhr.addEventListener("abort", () => {
+      reject(new Error("Product upload was cancelled."));
+    });
+
+    xhr.open("POST", url);
+    xhr.send(form);
+  });
+}
+
 async function computeFileSha256Hex(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
   const digest = await globalThis.crypto.subtle.digest("SHA-256", buf);
@@ -112,6 +229,7 @@ export function NewProductForm() {
   const [fileHashPreview, setFileHashPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitPhase, setSubmitPhase] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedProductResult | null>(null);
 
@@ -227,9 +345,10 @@ export function NewProductForm() {
 
     setError(null);
     setSubmitting(true);
+    setUploadProgress(null);
 
     try {
-      let res: Response;
+      let uploadRes: { ok: boolean; status: number; data: Record<string, unknown> };
       let linkKeyForCreated: string | null = null;
 
       if (productType === "DIGITAL") {
@@ -270,9 +389,20 @@ export function NewProductForm() {
           form.append("images", img.file);
         }
 
-        res = await fetch("/api/products", { method: "POST", body: form });
+        uploadRes = await uploadFormWithProgress("/api/products", form, (progress) => {
+          setUploadProgress(progress);
+          setSubmitPhase(
+            progress.processingServer
+              ? "Finalizing & saving product…"
+              : `Uploading encrypted ciphertext… ${progress.percent}%`
+          );
+        });
       } else {
-        setSubmitPhase("Creating product link…");
+        setSubmitPhase(
+          productImages.length > 0
+            ? "Uploading product images…"
+            : "Creating product link…"
+        );
         const form = new FormData();
         form.append("type", "PHYSICAL");
         form.append("title", title);
@@ -285,12 +415,23 @@ export function NewProductForm() {
         for (const img of productImages) {
           form.append("images", img.file);
         }
-        res = await fetch("/api/products", { method: "POST", body: form });
+        uploadRes = await uploadFormWithProgress("/api/products", form, (progress) => {
+          setUploadProgress(progress);
+          setSubmitPhase(
+            progress.processingServer
+              ? "Finalizing & saving product…"
+              : `Uploading product… ${progress.percent}%`
+          );
+        });
       }
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create product");
+      const data = uploadRes.data;
+      if (!uploadRes.ok) {
+        throw new Error(
+          typeof data.error === "string" && data.error
+            ? data.error
+            : "Failed to create product"
+        );
       }
 
       const product = data.product as CreatedProductResult;
@@ -309,6 +450,7 @@ export function NewProductForm() {
     } finally {
       setSubmitting(false);
       setSubmitPhase(null);
+      setUploadProgress(null);
     }
   };
 
@@ -854,6 +996,50 @@ export function NewProductForm() {
                     collected at checkout before Fiber invoice creation.
                   </p>
                 )}
+
+                {submitting && uploadProgress ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-[12px] border border-line bg-surface-2/60 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <span className="font-semibold text-fg">
+                        {uploadProgress.processingServer
+                          ? "Upload complete — finalizing product on server…"
+                          : productType === "DIGITAL"
+                            ? "Uploading encrypted ciphertext"
+                            : "Uploading product media"}
+                      </span>
+                      <span className="font-mono font-semibold text-accent-text">
+                        {uploadProgress.percent}%
+                      </span>
+                    </div>
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-line/70">
+                      <div
+                        className="h-full rounded-full bg-accent transition-[width] duration-150 ease-out"
+                        style={{ width: `${uploadProgress.percent}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted">
+                      <span>
+                        {uploadProgress.totalBytes > 0
+                          ? `${formatBytes(uploadProgress.loadedBytes)} / ${formatBytes(uploadProgress.totalBytes)}`
+                          : "Preparing upload…"}
+                      </span>
+                      <span>
+                        {uploadProgress.processingServer
+                          ? "Saving metadata…"
+                          : [
+                              formatUploadSpeed(uploadProgress.bytesPerSec),
+                              formatEta(uploadProgress.etaSeconds),
+                            ]
+                              .filter(Boolean)
+                              .join(" | ")}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
 
                 {error ? (
                   <p className="text-[13px] font-medium text-danger">{error}</p>

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   getActiveMerchant,
+  getRegistrationWalletAddress,
+  isWalletRegisteredMerchant,
   normalizeWalletAddress,
   requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
@@ -27,14 +29,10 @@ const EncryptedVaultSchema = z.object({
 export async function GET() {
   try {
     const { merchant, isDemo } = await getActiveMerchant();
-    const isWalletRegistered = Boolean(
-      !isDemo &&
-        merchant.passwordHash === "wallet-authenticated" &&
-        merchant.walletAddress
-    );
-    const registeredWalletAddress = isWalletRegistered
-      ? merchant.walletAddress
-      : null;
+    const isWalletRegistered = !isDemo && isWalletRegisteredMerchant(merchant);
+    const registeredWalletAddress = isDemo
+      ? null
+      : getRegistrationWalletAddress(merchant);
 
     if (isDemo || !merchant.encryptedKeyVault) {
       return NextResponse.json({
@@ -106,13 +104,11 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Enforce same registration wallet for merchants who registered with a wallet.
+    // Enforce same immutable registration wallet for merchants who registered with a wallet.
     // Email-registered merchants are NOT restricted to their payout wallet.
-    const isWalletRegistered =
-      merchant.passwordHash === "wallet-authenticated" &&
-      Boolean(merchant.walletAddress);
+    const registeredWalletAddress = getRegistrationWalletAddress(merchant);
 
-    if (isWalletRegistered && merchant.walletAddress) {
+    if (registeredWalletAddress) {
       if (parsed.data.keyMode !== "wallet") {
         return NextResponse.json(
           {
@@ -125,7 +121,7 @@ export async function PUT(request: NextRequest) {
       if (
         !parsed.data.signerAddress ||
         normalizeWalletAddress(parsed.data.signerAddress) !==
-          normalizeWalletAddress(merchant.walletAddress)
+          normalizeWalletAddress(registeredWalletAddress)
       ) {
         return NextResponse.json(
           {
