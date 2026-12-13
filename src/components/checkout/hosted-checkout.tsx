@@ -921,11 +921,94 @@ export function HostedCheckout({
       !e2eeLinkKey
   );
 
+  const isPaymentStage =
+    stage === "awaiting_payment" ||
+    stage === "sent" ||
+    stage === "detected" ||
+    stage === "unlocking";
+  const isTwoColDesktop =
+    product.active !== false &&
+    !isOutOfStock &&
+    !missingE2eeKey &&
+    (isPaymentStage || (stage === "shipping" && productImages.length > 0));
+
+  const productGalleryBlock =
+    productImages.length > 0 ? (
+      <div className="w-full">
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-line bg-surface-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={productImages[activeImageIdx] ?? productImages[0]}
+            alt={product.title}
+            className="size-full object-cover"
+          />
+          {productImages.length > 1 ? (
+            <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
+              {activeImageIdx + 1} / {productImages.length}
+            </span>
+          ) : null}
+        </div>
+        {productImages.length > 1 ? (
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 pb-0.5">
+            {productImages.map((url, idx) => (
+              <button
+                key={url}
+                type="button"
+                onClick={() => setActiveImageIdx(idx)}
+                aria-label={`View product image ${idx + 1}`}
+                className={`relative size-14 shrink-0 overflow-hidden rounded-[10px] border-2 transition-all ${
+                  idx === activeImageIdx
+                    ? "border-accent ring-2 ring-accent/25"
+                    : "border-line opacity-70 hover:opacity-100"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`${product.title} thumbnail ${idx + 1}`}
+                  className="size-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
+  const statusBannersBlock = (
+    <>
+      {restoredFromCrash && stage !== "paid" ? (
+        <div className="flex w-full items-center justify-between gap-2 rounded-[12px] bg-crypto-bg px-3.5 py-2 text-left text-[12px] text-crypto-accent">
+          <span>
+            Resumed your active Fiber checkout session automatically.
+          </span>
+          <button
+            type="button"
+            onClick={handleResetCheckout}
+            className="shrink-0 font-semibold underline"
+          >
+            Start fresh
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="w-full rounded-[12px] bg-danger-bg px-4 py-3 text-left text-[13px] font-medium text-danger">
+          {error}
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="min-h-dvh bg-bg text-fg">
       {/* Uniform Checkout Canvas — seamless background with no horizontal divider */}
       <div className="bg-bg px-4 pt-5 pb-20 text-fg sm:pt-6 sm:pb-24">
-        <div className="mx-auto flex max-w-[600px] flex-col items-center">
+        <div
+          className={`mx-auto flex flex-col items-center transition-[max-width] duration-200 ${
+            isTwoColDesktop ? "max-w-[600px] lg:max-w-[1040px]" : "max-w-[600px]"
+          }`}
+        >
           <div className="mb-4 flex w-full justify-end">
             <button
               type="button"
@@ -982,51 +1065,15 @@ export function HostedCheckout({
       </div>
 
       {/* Main Checkout Card */}
-      <main className="mx-auto -mt-12 max-w-[600px] px-4 pb-16">
+      <main
+        className={`mx-auto -mt-12 px-4 pb-16 transition-[max-width] duration-200 ${
+          isTwoColDesktop ? "max-w-[600px] lg:max-w-[1040px]" : "max-w-[600px]"
+        }`}
+      >
         <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-7">
-          {productImages.length > 0 ? (
-            <div className="mb-5">
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-line bg-surface-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={productImages[activeImageIdx] ?? productImages[0]}
-                  alt={product.title}
-                  className="size-full object-cover"
-                />
-                {productImages.length > 1 ? (
-                  <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
-                    {activeImageIdx + 1} / {productImages.length}
-                  </span>
-                ) : null}
-              </div>
-              {productImages.length > 1 ? (
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 pb-0.5">
-                  {productImages.map((url, idx) => (
-                    <button
-                      key={url}
-                      type="button"
-                      onClick={() => setActiveImageIdx(idx)}
-                      aria-label={`View product image ${idx + 1}`}
-                      className={`relative size-14 shrink-0 overflow-hidden rounded-[10px] border-2 transition-all ${
-                        idx === activeImageIdx
-                          ? "border-accent ring-2 ring-accent/25"
-                          : "border-line opacity-70 hover:opacity-100"
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt={`${product.title} thumbnail ${idx + 1}`}
-                        className="size-full object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
           {product.active === false ? (
             <div className="flex flex-col items-center gap-4 py-4 text-center">
+              {productGalleryBlock}
               <Chip tone="warn">Sales Paused</Chip>
               <div>
                 <h2 className="font-heading text-xl font-semibold text-fg">
@@ -1044,6 +1091,7 @@ export function HostedCheckout({
             </div>
           ) : isOutOfStock ? (
             <div className="flex flex-col items-center gap-4 py-5 text-center">
+              {productGalleryBlock}
               <Chip tone="danger">Out of Stock</Chip>
               <div>
                 <h2 className="font-heading text-xl font-semibold text-fg">
@@ -1062,6 +1110,7 @@ export function HostedCheckout({
             </div>
           ) : missingE2eeKey ? (
             <div className="flex flex-col items-center gap-4 py-4 text-center">
+              {productGalleryBlock}
               <Chip tone="warn">Zero-Knowledge Key Missing</Chip>
               <div>
                 <h2 className="font-heading text-xl font-semibold text-fg">
@@ -1084,540 +1133,577 @@ export function HostedCheckout({
               </div>
             </div>
           ) : (
-          <>
-          {restoredFromCrash && stage !== "paid" ? (
-            <div className="mb-4 flex items-center justify-between gap-2 rounded-[12px] bg-crypto-bg px-3.5 py-2 text-[12px] text-crypto-accent">
-              <span>
-                Resumed your active Fiber checkout session automatically.
-              </span>
-              <button
-                type="button"
-                onClick={handleResetCheckout}
-                className="font-semibold underline"
-              >
-                Start fresh
-              </button>
-            </div>
-          ) : null}
-
-          {error ? (
-            <div className="mb-4 rounded-[12px] bg-danger-bg px-4 py-3 text-[13px] font-medium text-danger">
-              {error}
-            </div>
-          ) : null}
-
-          {/* STAGE: BUYER DETAILS (DIGITAL: NAME+EMAIL | PHYSICAL: NAME+EMAIL+VALIDATED SHIPPING) */}
-          {stage === "shipping" ? (
-            <form onSubmit={handleShippingSubmit} noValidate className="flex flex-col gap-4">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-heading text-lg font-semibold text-fg">
-                    {product.type === "PHYSICAL"
-                      ? "Shipping & receipt details"
-                      : "Delivery & receipt details"}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {showStockBadge ? (
-                      <Chip
-                        tone={(product.stockCount ?? 0) <= 5 ? "warn" : "muted"}
-                      >
-                        {(product.stockCount ?? 0) <= 5
-                          ? `Only ${product.stockCount} left in stock`
-                          : `${product.stockCount} in stock`}
-                      </Chip>
-                    ) : null}
-                    {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
-                      <Chip tone="teal">Zero-Knowledge E2EE</Chip>
-                    ) : null}
-                  </div>
-                </div>
-                <p className="mt-0.5 text-[13px] text-muted">
-                  {product.type === "PHYSICAL"
-                    ? `Enter where ${product.merchantName} should ship ${product.title} and where to send your receipt & tracking updates.`
-                    : product.e2eeClientEncrypted
-                      ? `End-to-end encrypted by ${product.merchantName}. Cartly never sees the file—your browser decrypts it directly after Fiber payment.`
-                      : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1">
-                  <FloatingLabelInput
-                    id="checkout-buyer-name"
-                    label="Full name"
-                    required
-                    value={buyerName}
-                    onChange={(e) => {
-                      setBuyerName(e.target.value);
-                      setFieldErrors((f) => ({ ...f, buyerName: "" }));
-                    }}
-                  />
-                  {fieldErrors.buyerName ? (
-                    <span className="text-[11px] text-danger">{fieldErrors.buyerName}</span>
-                  ) : null}
-                </div>
-                <div className="flex flex-col gap-1">
-                  <FloatingLabelInput
-                    id="checkout-buyer-email"
-                    label="Email for receipt"
-                    type="email"
-                    required
-                    value={buyerEmail}
-                    onChange={(e) => {
-                      setBuyerEmail(e.target.value);
-                      setFieldErrors((f) => ({ ...f, buyerEmail: "" }));
-                    }}
-                  />
-                  {fieldErrors.buyerEmail ? (
-                    <span className="text-[11px] text-danger">{fieldErrors.buyerEmail}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              {product.type === "PHYSICAL" ? (
-                <>
-                  <div className="flex flex-col gap-1">
-                    <FloatingLabelInput
-                      id="checkout-line1"
-                      label="Street address"
-                      required
-                      value={line1}
-                      onChange={(e) => {
-                        setLine1(e.target.value);
-                        setFieldErrors((f) => ({ ...f, line1: "" }));
-                      }}
-                    />
-                    {fieldErrors.line1 ? (
-                      <span className="text-[11px] text-danger">{fieldErrors.line1}</span>
-                    ) : null}
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="flex flex-col gap-1">
-                      <FloatingLabelInput
-                        id="checkout-city"
-                        label="City"
-                        required
-                        value={city}
-                        onChange={(e) => {
-                          setCity(e.target.value);
-                          setFieldErrors((f) => ({ ...f, city: "" }));
-                        }}
-                      />
-                      {fieldErrors.city ? (
-                        <span className="text-[11px] text-danger">{fieldErrors.city}</span>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <FloatingLabelInput
-                        id="checkout-postal"
-                        label="Postal code"
-                        required
-                        value={postalCode}
-                        onChange={(e) => {
-                          setPostalCode(e.target.value);
-                          setFieldErrors((f) => ({ ...f, postalCode: "" }));
-                        }}
-                      />
-                      {fieldErrors.postalCode ? (
-                        <span className="text-[11px] text-danger">{fieldErrors.postalCode}</span>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <FloatingLabelInput
-                        id="checkout-country"
-                        label="Country"
-                        required
-                        value={country}
-                        onChange={(e) => {
-                          setCountry(e.target.value);
-                          setFieldErrors((f) => ({ ...f, country: "" }));
-                        }}
-                      />
-                      {fieldErrors.country ? (
-                        <span className="text-[11px] text-danger">{fieldErrors.country}</span>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
-              ) : null}
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50"
-              >
-                {busy ? "Generating Fiber invoice…" : "Continue to Fiber payment"}
-              </button>
-
-              <div className="mt-1 border-t border-line pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRecoverOpen((v) => !v);
-                    setRecoverMessage(null);
-                    setRecoveredPaidReceipt(null);
-                  }}
-                  className="flex w-full items-center justify-between text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
+            <>
+              {/* STAGE: BUYER DETAILS (DIGITAL: NAME+EMAIL | PHYSICAL: NAME+EMAIL+VALIDATED SHIPPING) */}
+              {stage === "shipping" ? (
+                <div
+                  className={
+                    productImages.length > 0
+                      ? "grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-7"
+                      : "flex flex-col gap-4"
+                  }
                 >
-                  <span>Device crashed or switched devices? Recover active checkout</span>
-                  <span className="font-semibold text-accent-text">
-                    {recoverOpen ? "Hide" : "Recover"}
-                  </span>
-                </button>
-
-                {recoverOpen ? (
-                  <div className="mt-3 space-y-2.5 rounded-[14px] border border-line bg-surface-2/40 p-3.5">
-                    <p className="text-[12px] leading-relaxed text-muted">
-                      Active checkouts sync to Cartly every second. Enter the email
-                      you used earlier to resume your live Fiber invoice or view a
-                      settled receipt.
-                    </p>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                      <div className="flex-1">
-                        <FloatingLabelInput
-                          id="checkout-recover-email"
-                          label="Checkout email"
-                          type="email"
-                          value={recoverEmail}
-                          onChange={(e) => {
-                            setRecoverEmail(e.target.value);
-                            setRecoverMessage(null);
-                          }}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleRecoverCheckout()}
-                        disabled={recoverBusy || !recoverEmail.trim()}
-                        className="inline-flex h-[46px] shrink-0 items-center justify-center rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
-                      >
-                        {recoverBusy ? "Checking…" : "Recover"}
-                      </button>
+                  {productImages.length > 0 ? (
+                    <div className="flex min-w-0 flex-col justify-between gap-4 lg:h-[580px] lg:overflow-y-auto lg:border-r lg:border-line lg:pr-7">
+                      {productGalleryBlock}
+                      {product.description ? (
+                        <div className="rounded-[14px] border border-line bg-surface-2/35 p-4 text-left">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            About this product
+                          </p>
+                          <p className="mt-1.5 text-[13px] leading-relaxed text-fg">
+                            {product.description}
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
-
-                    {recoverMessage ? (
-                      <p className="text-[12px] text-warn">{recoverMessage}</p>
-                    ) : null}
-
-                    {recoveredPaidReceipt ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-bg px-3 py-2 text-[12px] text-success">
-                        <span>
-                          Your payment already settled ({recoveredPaidReceipt.orderId.slice(0, 12)}…).
-                        </span>
-                        <Link
-                          href={recoveredPaidReceipt.receiptUrl}
-                          className="font-semibold underline"
-                        >
-                          View Receipt
-                        </Link>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            </form>
-          ) : null}
-
-          {/* STAGE: AWAITING PAYMENT / SENT / DETECTED / UNLOCKING */}
-          {(stage === "awaiting_payment" ||
-            stage === "sent" ||
-            stage === "detected" ||
-            stage === "unlocking") && (
-            <div className="flex flex-col items-center gap-5 text-center">
-              {/* Single-chain Fiber PayHero */}
-              <div className="flex flex-col items-center gap-2">
-                <span className="font-heading text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
-                  Send exact amount on Nervos Fiber
-                </span>
-                <p className="font-heading text-4xl font-bold tracking-tight tabular-nums text-fg sm:text-5xl">
-                  {product.priceDisplay}{" "}
-                  <span className="text-[0.45em] font-semibold text-muted">
-                    {product.asset}
-                  </span>
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <div className="inline-flex items-center rounded-full border border-line bg-surface-2/60 px-3.5 py-1 text-[12px] font-semibold text-fg">
-                    {product.asset} on Nervos Fiber Network
-                  </div>
-                  {product.asset === "SUSD" ? (
-                    <a
-                      href="https://susd.truthixify.dev/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
-                    >
-                      Need testnet SUSD? Open Faucet
-                    </a>
-                  ) : product.asset === "CUSD" ? (
-                    <a
-                      href="/faucet"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
-                    >
-                      Need testnet CUSD? Open Faucet
-                    </a>
                   ) : null}
-                </div>
-              </div>
 
-              {product.type === "DIGITAL" && product.fileSha256 ? (
-                <div className="w-full rounded-[12px] bg-crypto-bg px-3.5 py-2.5 text-left text-[12px] text-crypto-accent">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold">
-                      {product.e2eeClientEncrypted
-                        ? `Zero-Knowledge E2EE: ${product.fileName}`
-                        : `Atomic Pay-to-Decrypt: ${product.fileName}`}
-                    </p>
-                    {product.e2eeClientEncrypted ? (
-                      <span className="rounded-full bg-surface/60 px-2 py-0.5 text-[10px] font-semibold">
-                        Unreadable to Cartly
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 truncate font-mono opacity-85">
-                    SHA-256: {product.fileSha256}
-                  </p>
-                </div>
-              ) : null}
+                  <div
+                    className={`flex min-w-0 flex-col justify-center gap-4 ${
+                      productImages.length > 0
+                        ? "lg:h-[580px] lg:overflow-y-auto"
+                        : ""
+                    }`}
+                  >
+                    {statusBannersBlock}
+                    <form onSubmit={handleShippingSubmit} noValidate className="flex flex-col gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="font-heading text-lg font-semibold text-fg">
+                            {product.type === "PHYSICAL"
+                              ? "Shipping & receipt details"
+                              : "Delivery & receipt details"}
+                          </h2>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {showStockBadge ? (
+                              <Chip
+                                tone={(product.stockCount ?? 0) <= 5 ? "warn" : "muted"}
+                              >
+                                {(product.stockCount ?? 0) <= 5
+                                  ? `Only ${product.stockCount} left in stock`
+                                  : `${product.stockCount} in stock`}
+                              </Chip>
+                            ) : null}
+                            {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
+                              <Chip tone="teal">Zero-Knowledge E2EE</Chip>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p className="mt-0.5 text-[13px] text-muted">
+                          {product.type === "PHYSICAL"
+                            ? `Enter where ${product.merchantName} should ship ${product.title} and where to send your receipt & tracking updates.`
+                            : product.e2eeClientEncrypted
+                              ? `End-to-end encrypted by ${product.merchantName}. Cartly never sees the file—your browser decrypts it directly after Fiber payment.`
+                              : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
+                        </p>
+                      </div>
 
-              {/* Active Processing Transition Banner */}
-              {stage !== "awaiting_payment" ? (
-                <div className="w-full rounded-[16px] border border-line bg-surface-2/40 p-5 text-left">
-                  <div className="flex items-center gap-3">
-                    <DotMatrixLoader size={20} className="text-accent" />
-                    <p className="font-heading text-[15px] font-semibold text-fg">
-                      {stage === "sent"
-                        ? "Payment sent to Fiber Network…"
-                        : stage === "detected"
-                          ? "Payment detected on Fiber channel…"
-                          : product.type === "DIGITAL"
-                            ? unlockStep === "decrypting"
-                              ? product.e2eeClientEncrypted
-                                ? "Combining link key + Fiber preimage & decrypting locally…"
-                                : "Unwrapping FEK & decrypting file in-browser…"
-                              : "HTLC preimage revealed — unlocking file…"
-                            : "Settling order & updating sales dashboard…"}
-                    </p>
-                  </div>
-                  <p className="mt-1.5 text-[13px] text-muted">
-                    Safe to refresh or close — your checkout state is synced
-                    both locally and on the server.
-                  </p>
-                </div>
-              ) : session ? (
-                <>
-                  {/* Scannable Fiber Invoice QR */}
-                  <div className="rounded-[18px] border border-line bg-white p-4 shadow-sm">
-                    <QRCodeSVG
-                      value={session.invoiceString}
-                      size={188}
-                      level="M"
-                    />
-                  </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1">
+                          <FloatingLabelInput
+                            id="checkout-buyer-name"
+                            label="Full name"
+                            required
+                            value={buyerName}
+                            onChange={(e) => {
+                              setBuyerName(e.target.value);
+                              setFieldErrors((f) => ({ ...f, buyerName: "" }));
+                            }}
+                          />
+                          {fieldErrors.buyerName ? (
+                            <span className="text-[11px] text-danger">{fieldErrors.buyerName}</span>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <FloatingLabelInput
+                            id="checkout-buyer-email"
+                            label="Email for receipt"
+                            type="email"
+                            required
+                            value={buyerEmail}
+                            onChange={(e) => {
+                              setBuyerEmail(e.target.value);
+                              setFieldErrors((f) => ({ ...f, buyerEmail: "" }));
+                            }}
+                          />
+                          {fieldErrors.buyerEmail ? (
+                            <span className="text-[11px] text-danger">{fieldErrors.buyerEmail}</span>
+                          ) : null}
+                        </div>
+                      </div>
 
-                  {/* Copyable Invoice String */}
-                  <div className="flex w-full items-center gap-2 rounded-control border border-line bg-surface-2/40 px-3 py-2">
-                    <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
-                      {session.invoiceString}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={copyInvoice}
-                      className="shrink-0 rounded-md bg-surface px-2.5 py-1 text-[12px] font-semibold text-fg ring-1 ring-line hover:text-accent-text"
-                    >
-                      {copiedInvoice ? "Copied" : "Copy"}
-                    </button>
-                  </div>
+                      {product.type === "PHYSICAL" ? (
+                        <>
+                          <div className="flex flex-col gap-1">
+                            <FloatingLabelInput
+                              id="checkout-line1"
+                              label="Street address"
+                              required
+                              value={line1}
+                              onChange={(e) => {
+                                setLine1(e.target.value);
+                                setFieldErrors((f) => ({ ...f, line1: "" }));
+                              }}
+                            />
+                            {fieldErrors.line1 ? (
+                              <span className="text-[11px] text-danger">{fieldErrors.line1}</span>
+                            ) : null}
+                          </div>
 
-                  {product.isDemoProduct ? (
-                    /* Demo Store ONLY: 1-Click Demo Wallet CTA */
-                    <button
-                      type="button"
-                      onClick={handleDemoWalletPay}
-                      disabled={busy}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
-                    >
-                      <Icon name="wallet" className="size-4" />
-                      Pay {product.priceDisplay} {product.asset} with Demo Wallet
-                    </button>
-                  ) : (
-                    /* Live Merchant Checkout: JoyID Passkey / CKB Wallet (CCC) + EVM Wallet + Native Fiber QR */
-                    <div className="flex w-full flex-col gap-2.5">
+                          <div className="grid gap-4 sm:grid-cols-3">
+                            <div className="flex flex-col gap-1">
+                              <FloatingLabelInput
+                                id="checkout-city"
+                                label="City"
+                                required
+                                value={city}
+                                onChange={(e) => {
+                                  setCity(e.target.value);
+                                  setFieldErrors((f) => ({ ...f, city: "" }));
+                                }}
+                              />
+                              {fieldErrors.city ? (
+                                <span className="text-[11px] text-danger">{fieldErrors.city}</span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <FloatingLabelInput
+                                id="checkout-postal"
+                                label="Postal code"
+                                required
+                                value={postalCode}
+                                onChange={(e) => {
+                                  setPostalCode(e.target.value);
+                                  setFieldErrors((f) => ({ ...f, postalCode: "" }));
+                                }}
+                              />
+                              {fieldErrors.postalCode ? (
+                                <span className="text-[11px] text-danger">{fieldErrors.postalCode}</span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <FloatingLabelInput
+                                id="checkout-country"
+                                label="Country"
+                                required
+                                value={country}
+                                onChange={(e) => {
+                                  setCountry(e.target.value);
+                                  setFieldErrors((f) => ({ ...f, country: "" }));
+                                }}
+                              />
+                              {fieldErrors.country ? (
+                                <span className="text-[11px] text-danger">{fieldErrors.country}</span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </>
+                      ) : null}
+
                       <button
-                        type="button"
-                        onClick={() => void handleCccWalletPay()}
+                        type="submit"
                         disabled={busy}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                        className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50"
                       >
-                        <Icon name="wallet" className="size-4" />
-                        {busy
-                          ? "Authorizing in Wallet…"
-                          : cccSigner && cccBuyerAddress
-                            ? `Pay with ${cccWallet?.name ?? "CKB Wallet"} (${cccBuyerAddress.slice(0, 8)}…${cccBuyerAddress.slice(-5)})`
-                            : "Connect JoyID / CKB Wallet & Pay"}
+                        {busy ? "Generating Fiber invoice…" : "Continue to Fiber payment"}
                       </button>
 
-                      {cccSigner && cccBuyerAddress ? (
+                      <div className="mt-1 border-t border-line pt-3">
                         <button
                           type="button"
-                          onClick={() => openCccModal()}
-                          disabled={busy}
-                          className="text-center text-[12px] font-medium text-accent-text hover:underline"
+                          onClick={() => {
+                            setRecoverOpen((v) => !v);
+                            setRecoverMessage(null);
+                            setRecoveredPaidReceipt(null);
+                          }}
+                          className="flex w-full items-center justify-between text-left text-[12.5px] font-medium text-muted transition-colors hover:text-fg"
                         >
-                          Switch CKB / JoyID wallet
+                          <span>Device crashed or switched devices? Recover active checkout</span>
+                          <span className="font-semibold text-accent-text">
+                            {recoverOpen ? "Hide" : "Recover"}
+                          </span>
                         </button>
-                      ) : null}
 
-                      <button
-                        type="button"
-                        onClick={() => void handleEvmWalletPay()}
-                        disabled={busy}
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
-                      >
-                        {connectedWallet && /^0x/i.test(connectedWallet)
-                          ? `Pay with MetaMask / EVM (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
-                          : "Pay with MetaMask / EVM Wallet"}
-                      </button>
+                        {recoverOpen ? (
+                          <div className="mt-3 space-y-2.5 rounded-[14px] border border-line bg-surface-2/40 p-3.5">
+                            <p className="text-[12px] leading-relaxed text-muted">
+                              Active checkouts sync to Cartly every second. Enter the email
+                              you used earlier to resume your live Fiber invoice or view a
+                              settled receipt.
+                            </p>
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                              <div className="flex-1">
+                                <FloatingLabelInput
+                                  id="checkout-recover-email"
+                                  label="Checkout email"
+                                  type="email"
+                                  value={recoverEmail}
+                                  onChange={(e) => {
+                                    setRecoverEmail(e.target.value);
+                                    setRecoverMessage(null);
+                                  }}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleRecoverCheckout()}
+                                disabled={recoverBusy || !recoverEmail.trim()}
+                                className="inline-flex h-[46px] shrink-0 items-center justify-center rounded-xl border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+                              >
+                                {recoverBusy ? "Checking…" : "Recover"}
+                              </button>
+                            </div>
 
-                      <p className="text-[12px] text-muted">
-                        Supports <strong>JoyID Passkey</strong> &amp; CKB wallets via Nervos CCC, MetaMask/EVM wallets, or scan the QR with a native Fiber wallet.
-                      </p>
-                    </div>
-                  )}
+                            {recoverMessage ? (
+                              <p className="text-[12px] text-warn">{recoverMessage}</p>
+                            ) : null}
 
-                  <p className="text-[12px] text-muted tabular-nums">
-                    Invoice expires in{" "}
-                    <strong className="text-fg">
-                      {formatCountdown(msRemaining)}
-                    </strong>{" "}
-                    · Idempotent retry protection active
-                  </p>
-                </>
-              ) : (
-                <p className="py-8 text-[13px] text-muted">
-                  Creating Fiber invoice…
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* STAGE: PAID (PORTED STACKED RESULT) */}
-          {stage === "paid" && session ? (
-            <div className="flex flex-col items-center gap-5 text-center">
-              <span className="grid size-14 place-items-center rounded-full bg-success-bg text-success">
-                <Icon name="check" className="size-7 stroke-[2.4]" />
-              </span>
-
-              <div>
-                <h2 className="font-heading text-2xl font-semibold tracking-tight text-fg">
-                  Payment settled on Fiber
-                </h2>
-                <p className="mt-1 text-[14px] text-muted">
-                  {product.type === "DIGITAL"
-                    ? product.e2eeClientEncrypted
-                      ? "End-to-end decrypted in your browser via your link key + Fiber HTLC preimage. Cartly never saw this file."
-                      : "HTLC preimage revealed and file decrypted cleanly in your browser."
-                    : `Order confirmed. Shipping details have been sent to ${product.merchantName}.`}
-                </p>
-              </div>
-
-              {product.type === "DIGITAL" && decryptedUrl ? (
-                <div className="flex w-full flex-col gap-3 rounded-[16px] border border-line bg-crypto-bg p-4 text-left">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-crypto-accent">
-                      {product.e2eeClientEncrypted
-                        ? "Zero-Knowledge E2EE Verified"
-                        : "Cryptographic Integrity Verified"}
-                    </span>
-                    <Chip tone="success">SHA-256 Match</Chip>
+                            {recoveredPaidReceipt ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-bg px-3 py-2 text-[12px] text-success">
+                                <span>
+                                  Your payment already settled ({recoveredPaidReceipt.orderId.slice(0, 12)}…).
+                                </span>
+                                <Link
+                                  href={recoveredPaidReceipt.receiptUrl}
+                                  className="font-semibold underline"
+                                >
+                                  View Receipt
+                                </Link>
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </form>
                   </div>
-                  <p className="truncate font-mono text-[11px] text-crypto-accent/90">
-                    {verifiedSha256}
-                  </p>
-                  <a
-                    href={decryptedUrl}
-                    download={decryptedFileName ?? "deliverable"}
-                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-4 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-                  >
-                    <Icon name="digital" className="size-4" />
-                    Download {decryptedFileName ?? "decrypted file"}
-                  </a>
                 </div>
               ) : null}
 
-              <dl className="w-full divide-y divide-line rounded-[14px] border border-line bg-surface-2/30 px-4 text-left text-[13px]">
-                <div className="flex justify-between py-2.5">
-                  <dt className="text-muted">Order ID</dt>
-                  <dd className="font-mono font-medium text-fg">
-                    {session.orderId}
-                  </dd>
+              {/* STAGE: AWAITING PAYMENT / SENT / DETECTED / UNLOCKING — 2 equal columns on desktop */}
+              {isPaymentStage && (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-7">
+                  {/* LEFT COLUMN: Product Gallery, Session/Error Alerts & Fiber Amount Hero */}
+                  <div className="flex min-w-0 flex-col items-center justify-between gap-4 text-center lg:h-[600px] lg:overflow-y-auto lg:border-r lg:border-line lg:pr-7">
+                    {productGalleryBlock ? (
+                      productGalleryBlock
+                    ) : (
+                      <div className="w-full rounded-[16px] border border-line bg-surface-2/35 p-5 text-left">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          {product.merchantName}
+                        </p>
+                        <h2 className="mt-1 font-heading text-xl font-semibold text-fg">
+                          {product.title}
+                        </h2>
+                        {product.description ? (
+                          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                            {product.description}
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
+
+                    <div className="flex w-full flex-col gap-3">
+                      {statusBannersBlock}
+                    </div>
+
+                    {/* Single-chain Fiber PayHero */}
+                    <div className="my-auto flex flex-col items-center gap-2 py-2">
+                      <span className="font-heading text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
+                        Send exact amount on Nervos Fiber
+                      </span>
+                      <p className="font-heading text-4xl font-bold tracking-tight tabular-nums text-fg sm:text-5xl">
+                        {product.priceDisplay}{" "}
+                        <span className="text-[0.45em] font-semibold text-muted">
+                          {product.asset}
+                        </span>
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <div className="inline-flex items-center rounded-full border border-line bg-surface-2/60 px-3.5 py-1 text-[12px] font-semibold text-fg">
+                          {product.asset} on Nervos Fiber Network
+                        </div>
+                        {product.asset === "SUSD" ? (
+                          <a
+                            href="https://susd.truthixify.dev/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
+                          >
+                            Need testnet SUSD? Open Faucet
+                          </a>
+                        ) : product.asset === "CUSD" ? (
+                          <a
+                            href="/faucet"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center rounded-full border border-accent/40 bg-accent-container px-3 py-1 text-[11.5px] font-semibold text-accent-text hover:underline"
+                          >
+                            Need testnet CUSD? Open Faucet
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* RIGHT COLUMN: Zero-Knowledge E2EE, Invoice QR, Wallet Pay Actions & Countdown */}
+                  <div className="flex min-w-0 flex-col items-center justify-center gap-4 text-center lg:h-[600px] lg:overflow-y-auto">
+                    {product.type === "DIGITAL" && product.fileSha256 ? (
+                      <div className="w-full rounded-[12px] bg-crypto-bg px-3.5 py-2.5 text-left text-[12px] text-crypto-accent">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold">
+                            {product.e2eeClientEncrypted
+                              ? `Zero-Knowledge E2EE: ${product.fileName}`
+                              : `Atomic Pay-to-Decrypt: ${product.fileName}`}
+                          </p>
+                          {product.e2eeClientEncrypted ? (
+                            <span className="rounded-full bg-surface/60 px-2 py-0.5 text-[10px] font-semibold">
+                              Unreadable to Cartly
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 truncate font-mono opacity-85">
+                          SHA-256: {product.fileSha256}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    {/* Active Processing Transition Banner */}
+                    {stage !== "awaiting_payment" ? (
+                      <div className="w-full rounded-[16px] border border-line bg-surface-2/40 p-5 text-left">
+                        <div className="flex items-center gap-3">
+                          <DotMatrixLoader size={20} className="text-accent" />
+                          <p className="font-heading text-[15px] font-semibold text-fg">
+                            {stage === "sent"
+                              ? "Payment sent to Fiber Network…"
+                              : stage === "detected"
+                                ? "Payment detected on Fiber channel…"
+                                : product.type === "DIGITAL"
+                                  ? unlockStep === "decrypting"
+                                    ? product.e2eeClientEncrypted
+                                      ? "Combining link key + Fiber preimage & decrypting locally…"
+                                      : "Unwrapping FEK & decrypting file in-browser…"
+                                    : "HTLC preimage revealed — unlocking file…"
+                                  : "Settling order & updating sales dashboard…"}
+                          </p>
+                        </div>
+                        <p className="mt-1.5 text-[13px] text-muted">
+                          Safe to refresh or close — your checkout state is synced
+                          both locally and on the server.
+                        </p>
+                      </div>
+                    ) : session ? (
+                      <>
+                        {/* Scannable Fiber Invoice QR */}
+                        <div className="rounded-[18px] border border-line bg-white p-3.5 shadow-sm">
+                          <QRCodeSVG
+                            value={session.invoiceString}
+                            size={172}
+                            level="M"
+                          />
+                        </div>
+
+                        {/* Copyable Invoice String */}
+                        <div className="flex w-full items-center gap-2 rounded-control border border-line bg-surface-2/40 px-3 py-2">
+                          <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+                            {session.invoiceString}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={copyInvoice}
+                            className="shrink-0 rounded-md bg-surface px-2.5 py-1 text-[12px] font-semibold text-fg ring-1 ring-line hover:text-accent-text"
+                          >
+                            {copiedInvoice ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+
+                        {product.isDemoProduct ? (
+                          /* Demo Store ONLY: 1-Click Demo Wallet CTA */
+                          <button
+                            type="button"
+                            onClick={handleDemoWalletPay}
+                            disabled={busy}
+                            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                          >
+                            <Icon name="wallet" className="size-4" />
+                            Pay {product.priceDisplay} {product.asset} with Demo Wallet
+                          </button>
+                        ) : (
+                          /* Live Merchant Checkout: JoyID Passkey / CKB Wallet (CCC) + EVM Wallet + Native Fiber QR */
+                          <div className="flex w-full flex-col gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleCccWalletPay()}
+                              disabled={busy}
+                              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                            >
+                              <Icon name="wallet" className="size-4" />
+                              {busy
+                                ? "Authorizing in Wallet…"
+                                : cccSigner && cccBuyerAddress
+                                  ? `Pay with ${cccWallet?.name ?? "CKB Wallet"} (${cccBuyerAddress.slice(0, 8)}…${cccBuyerAddress.slice(-5)})`
+                                  : "Connect JoyID / CKB Wallet & Pay"}
+                            </button>
+
+                            {cccSigner && cccBuyerAddress ? (
+                              <button
+                                type="button"
+                                onClick={() => openCccModal()}
+                                disabled={busy}
+                                className="text-center text-[12px] font-medium text-accent-text hover:underline"
+                              >
+                                Switch CKB / JoyID wallet
+                              </button>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              onClick={() => void handleEvmWalletPay()}
+                              disabled={busy}
+                              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+                            >
+                              {connectedWallet && /^0x/i.test(connectedWallet)
+                                ? `Pay with MetaMask / EVM (${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-4)})`
+                                : "Pay with MetaMask / EVM Wallet"}
+                            </button>
+
+                            <p className="text-[11.5px] text-muted">
+                              Supports <strong>JoyID Passkey</strong> &amp; CKB wallets via Nervos CCC, MetaMask/EVM wallets, or scan the QR with a native Fiber wallet.
+                            </p>
+                          </div>
+                        )}
+
+                        <p className="text-[12px] text-muted tabular-nums">
+                          Invoice expires in{" "}
+                          <strong className="text-fg">
+                            {formatCountdown(msRemaining)}
+                          </strong>{" "}
+                          | Idempotent retry protection active
+                        </p>
+                      </>
+                    ) : (
+                      <p className="py-8 text-[13px] text-muted">
+                        Creating Fiber invoice…
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="flex justify-between py-2.5">
-                  <dt className="text-muted">Paid</dt>
-                  <dd className="font-semibold tabular-nums text-fg">
-                    {product.priceDisplay} {product.asset}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-muted">On-chain proof</dt>
-                  <dd>
-                    <a
-                      href={session.explorerUrl ?? "https://pudge.explorer.nervos.org"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
+              )}
+
+              {/* STAGE: PAID (PORTED STACKED RESULT) */}
+              {stage === "paid" && session ? (
+                <div className="flex flex-col items-center gap-5 text-center">
+                  <span className="grid size-14 place-items-center rounded-full bg-success-bg text-success">
+                    <Icon name="check" className="size-7 stroke-[2.4]" />
+                  </span>
+
+                  <div>
+                    <h2 className="font-heading text-2xl font-semibold tracking-tight text-fg">
+                      Payment settled on Fiber
+                    </h2>
+                    <p className="mt-1 text-[14px] text-muted">
+                      {product.type === "DIGITAL"
+                        ? product.e2eeClientEncrypted
+                          ? "End-to-end decrypted in your browser via your link key + Fiber HTLC preimage. Cartly never saw this file."
+                          : "HTLC preimage revealed and file decrypted cleanly in your browser."
+                        : `Order confirmed. Shipping details have been sent to ${product.merchantName}.`}
+                    </p>
+                  </div>
+
+                  {product.type === "DIGITAL" && decryptedUrl ? (
+                    <div className="flex w-full flex-col gap-3 rounded-[16px] border border-line bg-crypto-bg p-4 text-left">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-crypto-accent">
+                          {product.e2eeClientEncrypted
+                            ? "Zero-Knowledge E2EE Verified"
+                            : "Cryptographic Integrity Verified"}
+                        </span>
+                        <Chip tone="success">SHA-256 Match</Chip>
+                      </div>
+                      <p className="truncate font-mono text-[11px] text-crypto-accent/90">
+                        {verifiedSha256}
+                      </p>
+                      <a
+                        href={decryptedUrl}
+                        download={decryptedFileName ?? "deliverable"}
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-4 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                      >
+                        <Icon name="digital" className="size-4" />
+                        Download {decryptedFileName ?? "decrypted file"}
+                      </a>
+                    </div>
+                  ) : null}
+
+                  <dl className="w-full divide-y divide-line rounded-[14px] border border-line bg-surface-2/30 px-4 text-left text-[13px]">
+                    <div className="flex justify-between py-2.5">
+                      <dt className="text-muted">Order ID</dt>
+                      <dd className="font-mono font-medium text-fg">
+                        {session.orderId}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between py-2.5">
+                      <dt className="text-muted">Paid</dt>
+                      <dd className="font-semibold tabular-nums text-fg">
+                        {product.priceDisplay} {product.asset}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 py-2.5">
+                      <dt className="text-muted">On-chain proof</dt>
+                      <dd>
+                        <a
+                          href={session.explorerUrl ?? "https://pudge.explorer.nervos.org"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
+                        >
+                          View on Nervos Explorer
+                        </a>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex w-full flex-col gap-2.5 sm:flex-row">
+                    <Link
+                      href={`/receipt/${session.orderId}`}
+                      className="inline-flex h-11 flex-1 items-center justify-center rounded-control border border-line bg-surface px-4 text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
                     >
-                      View on Nervos Explorer
-                    </a>
-                  </dd>
+                      View Verifiable Receipt
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleResetCheckout}
+                      className="inline-flex h-11 items-center justify-center rounded-control bg-surface-2 px-4 text-[14px] font-medium text-muted hover:text-fg"
+                    >
+                      Buy again
+                    </button>
+                  </div>
                 </div>
-              </dl>
+              ) : null}
 
-              <div className="flex w-full flex-col gap-2.5 sm:flex-row">
-                <Link
-                  href={`/receipt/${session.orderId}`}
-                  className="inline-flex h-11 flex-1 items-center justify-center rounded-control border border-line bg-surface px-4 text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
-                >
-                  View Verifiable Receipt
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleResetCheckout}
-                  className="inline-flex h-11 items-center justify-center rounded-control bg-surface-2 px-4 text-[14px] font-medium text-muted hover:text-fg"
-                >
-                  Buy again
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {/* STAGE: EXPIRED OR FAILED */}
-          {(stage === "expired" || stage === "failed") && (
-            <div className="flex flex-col items-center gap-4 py-4 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-warn-bg text-warn">
-                <Icon name="alert" className="size-6" />
-              </span>
-              <div>
-                <h2 className="font-heading text-xl font-semibold text-fg">
-                  {stage === "expired" ? "Invoice expired" : "Payment failed"}
-                </h2>
-                <p className="mt-1 text-[13px] text-muted">
-                  Generate a fresh Fiber invoice to continue safely with no
-                  duplicate charges.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleResetCheckout}
-                className="inline-flex h-10 items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink hover:bg-accent-hover"
-              >
-                Refresh Fiber invoice
-              </button>
-            </div>
-          )}
-          </>
+              {/* STAGE: EXPIRED OR FAILED */}
+              {(stage === "expired" || stage === "failed") && (
+                <div className="flex flex-col items-center gap-4 py-4 text-center">
+                  <span className="grid size-12 place-items-center rounded-full bg-warn-bg text-warn">
+                    <Icon name="alert" className="size-6" />
+                  </span>
+                  <div>
+                    <h2 className="font-heading text-xl font-semibold text-fg">
+                      {stage === "expired" ? "Invoice expired" : "Payment failed"}
+                    </h2>
+                    <p className="mt-1 text-[13px] text-muted">
+                      Generate a fresh Fiber invoice to continue safely with no
+                      duplicate charges.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetCheckout}
+                    className="inline-flex h-10 items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink hover:bg-accent-hover"
+                  >
+                    Refresh Fiber invoice
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
 
