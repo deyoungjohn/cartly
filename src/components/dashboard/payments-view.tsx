@@ -159,7 +159,7 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
             <KpiCard
               icon="trendUp"
               tint="teal"
-              label={`Paid revenue · ${span}`}
+              label={`Revenue · ${span}`}
               value={formatAssetTotals(stats.revenueByAsset)}
               chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />

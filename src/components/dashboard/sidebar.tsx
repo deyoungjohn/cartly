@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { NotificationBell } from "@/components/dashboard/notification-bell";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, ThemeToggle } from "@/components/ui/primitives";
@@ -585,6 +586,51 @@ function SidebarBody({
   );
 }
 
+interface DashboardSessionContextValue {
+  session: MerchantSessionSummary;
+  openWalletModal: () => void;
+}
+
+const DashboardSessionContext =
+  createContext<DashboardSessionContextValue | null>(null);
+
+export function useDashboardSession() {
+  return useContext(DashboardSessionContext);
+}
+
+const MOBILE_DOCK_NAV: NavItem[] = [...MAIN_NAV, ...FOOTER_NAV];
+
+function FloatingMobileDock() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Primary mobile navigation"
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-[460px] lg:hidden"
+    >
+      <div className="grid grid-cols-5 items-center gap-1 rounded-[24px] border border-line/90 bg-surface/90 p-1.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+        {MOBILE_DOCK_NAV.map((item) => {
+          const active = isNavActive(pathname, item);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 py-2 text-[10.5px] font-semibold transition-all duration-150 ${
+                active
+                  ? "bg-accent text-accent-ink shadow-xs"
+                  : "text-muted hover:bg-surface-2/70 hover:text-fg"
+              }`}
+            >
+              <Icon name={item.icon} className="size-[18px] shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export function DashboardShell({
   initialSession,
   children,
@@ -593,13 +639,15 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [session, setSession] = useState<MerchantSessionSummary>(initialSession);
 
+  const openWalletModal = () => setWalletModalOpen(true);
+
   return (
+    <DashboardSessionContext.Provider value={{ session, openWalletModal }}>
     <div className="flex min-h-dvh bg-bg text-fg">
-      <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 md:block">
+      <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 lg:block">
         <div
           className={`h-full rounded-card border border-line bg-surface p-3 shadow-card transition-[width] duration-200 ${
             collapsed ? "w-[72px]" : "w-60"
@@ -609,14 +657,14 @@ export function DashboardShell({
             collapsed={collapsed}
             onToggle={() => setCollapsed((c) => !c)}
             session={session}
-            onOpenWalletModal={() => setWalletModalOpen(true)}
+            onOpenWalletModal={openWalletModal}
           />
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4">
-        <div className="sticky top-0 z-30 md:hidden">
-          <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-3 py-2.5 shadow-card">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-3 pb-28 sm:p-4 sm:pb-28 lg:pb-4">
+        <div className="sticky top-2 z-30 lg:hidden">
+          <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface/95 px-3 py-2.5 shadow-card backdrop-blur-md">
             <Link href="/app/overview" className="flex min-w-0 items-center gap-2.5">
               <CartlyLogo className="size-8 shrink-0" />
               <span className="flex min-w-0 flex-col leading-tight">
@@ -628,28 +676,13 @@ export function DashboardShell({
                 </span>
               </span>
             </Link>
-            <button
-              type="button"
-              onClick={() => setMobileOpen((o) => !o)}
-              aria-label="Toggle menu"
-              className="grid size-10 place-items-center rounded-control border border-line text-fg hover:bg-surface-2"
-            >
-              <Icon name={mobileOpen ? "close" : "menu"} className="size-[18px]" />
-            </button>
-          </div>
-          {mobileOpen ? (
-            <div className="mt-2 rounded-card border border-line bg-surface p-3 shadow-card">
-              <SidebarBody
-                collapsed={false}
-                onNavigate={() => setMobileOpen(false)}
-                session={session}
-                onOpenWalletModal={() => {
-                  setMobileOpen(false);
-                  setWalletModalOpen(true);
-                }}
-              />
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="rounded-control border border-line bg-surface-2/50">
+                <ThemeToggle collapsed />
+              </div>
+              <NotificationBell />
             </div>
-          ) : null}
+          </div>
         </div>
 
         <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-4 lg:px-4">
@@ -697,6 +730,8 @@ export function DashboardShell({
         </div>
       </div>
 
+      <FloatingMobileDock />
+
       <WalletConnectModal
         open={walletModalOpen}
         onClose={() => setWalletModalOpen(false)}
@@ -704,5 +739,6 @@ export function DashboardShell({
         onSessionChange={setSession}
       />
     </div>
+    </DashboardSessionContext.Provider>
   );
 }

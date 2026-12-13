@@ -278,12 +278,7 @@ export function WalletConnectModal({
       openCccModal();
       return;
     }
-    if (!bindToCurrent && storeName.trim().length < 2) {
-      setError(
-        "Please enter your business name (at least 2 characters) before signing in with your wallet."
-      );
-      return;
-    }
+
 
     const attemptId = ++attemptIdRef.current;
     setBusyAction("ccc");
@@ -358,12 +353,7 @@ export function WalletConnectModal({
     chosenProvider?: Eip1193Provider
   ) {
     setError(null);
-    if (!bindToCurrent && storeName.trim().length < 2) {
-      setError(
-        "Please enter your business name (at least 2 characters) before connecting your wallet."
-      );
-      return;
-    }
+
 
     // If multiple EIP-6963 EVM wallets are installed (e.g. MetaMask, Rabby, OKX),
     // show the wallet chooser instead of letting window.ethereum jump straight to OKX.
@@ -899,12 +889,13 @@ export function WalletConnectModal({
               <div className="space-y-3">
                 <FloatingLabelInput
                   id="cartly-store-name"
-                  label="Business / Store Name"
+                  label="Business / Store Name (new stores only)"
                   type="text"
-                  required
-                  minLength={2}
                   value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
+                  onChange={(e) => {
+                    setStoreName(e.target.value);
+                    if (error) setError(null);
+                  }}
                 />
 
                 <button

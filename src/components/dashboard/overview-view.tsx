@@ -290,7 +290,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
           <Card className="flex min-w-0 flex-col gap-5 p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-[13px] font-medium text-muted">Paid revenue</p>
+                <p className="text-[13px] font-medium text-muted">Revenue</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <span className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
                     {formatAssetTotals(revenueStats.revenueByAsset)}
@@ -303,12 +303,12 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
               <PeriodTabs
                 value={revenuePeriod}
                 onChange={setRevenuePeriod}
-                label="Paid revenue period"
+                label="Revenue period"
               />
             </div>
 
             <div className="relative flex flex-1 flex-col justify-between pt-4">
-              <div className="relative flex min-h-[210px] flex-1 flex-col justify-between">
+              <div className="relative flex h-[210px] flex-col justify-between">
                 {revenueTicks.map((tick, idx) => (
                   <div
                     key={`${idx}-${tick}`}
@@ -326,29 +326,29 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                 ))}
 
                 {maxRevenue > 0 ? (
-                  <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-end justify-between gap-2 px-1">
+                  <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-stretch justify-between gap-2 px-1">
                     {revenueStats.series.map((pt) => {
                       const val = pt.ckb + pt.rusd;
-                      const heightPct =
+                      const barHeightPx =
                         val > 0
-                          ? Math.max(8, Math.round((val / revenueAxisMax) * 100))
+                          ? Math.max(10, Math.round((val / revenueAxisMax) * 188))
                           : 0;
                       const tooltip = [
                         pt.rusd > 0 ? `${formatAssetNumber(pt.rusd)} RUSD` : null,
                         pt.ckb > 0 ? `${formatAssetNumber(pt.ckb)} CKB` : null,
                       ]
                         .filter(Boolean)
-                        .join(" · ");
+                        .join(" | ");
                       return (
                         <div
                           key={pt.label}
-                          className="flex h-full flex-1 flex-col items-center justify-end"
+                          className="flex flex-1 flex-col items-center justify-end"
                         >
                           {val > 0 ? (
                             <div
                               title={`${pt.label}: ${tooltip}`}
                               className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-crypto-accent/85 transition-all hover:bg-crypto-accent"
-                              style={{ height: `${heightPct}%` }}
+                              style={{ height: `${barHeightPx}px` }}
                             />
                           ) : null}
                         </div>
@@ -510,7 +510,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             </div>
 
             <div className="relative flex flex-1 flex-col justify-between pt-2">
-              <div className="relative flex min-h-[170px] flex-1 flex-col justify-between">
+              <div className="relative flex h-[176px] flex-col justify-between">
                 {checkoutTicks.map((tick, idx) => (
                   <div
                     key={`${idx}-${tick}`}
@@ -522,39 +522,39 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                 ))}
 
                 {maxCheckoutCount > 0 ? (
-                  <div className="pointer-events-none absolute inset-y-2 left-8 right-0 flex items-end justify-between gap-2 px-1">
+                  <div className="pointer-events-none absolute inset-y-2 left-8 right-0 flex items-stretch justify-between gap-2 px-1">
                     {checkoutStats.series.map((pt) => {
-                      const createdPct =
+                      const createdPx =
                         pt.created > 0
                           ? Math.max(
-                              8,
-                              Math.round((pt.created / checkoutAxisMax) * 100)
+                              10,
+                              Math.round((pt.created / checkoutAxisMax) * 154)
                             )
                           : 0;
-                      const paidPct =
+                      const paidPx =
                         pt.paid > 0
                           ? Math.max(
-                              8,
-                              Math.round((pt.paid / checkoutAxisMax) * 100)
+                              10,
+                              Math.round((pt.paid / checkoutAxisMax) * 154)
                             )
                           : 0;
                       return (
                         <div
                           key={pt.label}
-                          className="flex h-full flex-1 items-end justify-center gap-1"
+                          className="flex flex-1 items-end justify-center gap-1"
                         >
                           {pt.created > 0 ? (
                             <div
                               title={`${pt.label}: ${pt.created} created`}
                               className="pointer-events-auto w-3 rounded-t-[4px] bg-line transition-all"
-                              style={{ height: `${createdPct}%` }}
+                              style={{ height: `${createdPx}px` }}
                             />
                           ) : null}
                           {pt.paid > 0 ? (
                             <div
                               title={`${pt.label}: ${pt.paid} paid`}
                               className="pointer-events-auto w-3 rounded-t-[4px] bg-crypto-accent transition-all"
-                              style={{ height: `${paidPct}%` }}
+                              style={{ height: `${paidPx}px` }}
                             />
                           ) : null}
                         </div>

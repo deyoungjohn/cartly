@@ -24,7 +24,9 @@ export function PageHeader({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <NotificationBell />
+          <div className="hidden lg:block">
+            <NotificationBell />
+          </div>
           {action}
         </div>
       </div>

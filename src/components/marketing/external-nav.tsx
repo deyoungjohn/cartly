@@ -277,39 +277,41 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
                 </ul>
               </div>
             ))}
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Link
-                href="/#how-it-works"
-                onClick={() => setMobile(false)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
-              >
-                How it works
-              </Link>
-              <Link
-                href="/demo"
-                onClick={() => setMobile(false)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
-              >
-                Live Demo
-              </Link>
-              <Link
-                href="/faucet"
-                onClick={() => setMobile(false)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
-              >
-                Faucet
-              </Link>
-              <Link
-                href="/docs"
-                onClick={() => setMobile(false)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold text-fg"
-              >
-                Docs
-              </Link>
+            <div className="border-t border-line/70 pt-3">
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href="/#how-it-works"
+                  onClick={() => setMobile(false)}
+                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-line bg-surface-2/40 px-3 text-[13.5px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                >
+                  How it works
+                </Link>
+                <Link
+                  href="/demo"
+                  onClick={() => setMobile(false)}
+                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-line bg-surface-2/40 px-3 text-[13.5px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                >
+                  Live Demo
+                </Link>
+                <Link
+                  href="/faucet"
+                  onClick={() => setMobile(false)}
+                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-line bg-surface-2/40 px-3 text-[13.5px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                >
+                  Faucet
+                </Link>
+                <Link
+                  href="/docs"
+                  onClick={() => setMobile(false)}
+                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-line bg-surface-2/40 px-3 text-[13.5px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                >
+                  Docs
+                </Link>
+              </div>
               <Link
                 href="/app/overview"
                 onClick={() => setMobile(false)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[14px] font-semibold text-accent-ink"
+                className="mt-2.5 flex h-11 w-full items-center justify-center whitespace-nowrap rounded-full bg-accent px-4 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
               >
                 Open the app
               </Link>
