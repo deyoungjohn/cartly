@@ -33,6 +33,7 @@ export interface ProductListItem {
   fileSha256: string | null;
   stockCount: number | null;
   showInventory?: boolean;
+  images?: string[];
   orderCount: number;
   paymentLink: string;
   createdAt: string;
@@ -419,11 +420,28 @@ export function ProductsView() {
                           isOpen ? "" : "border-b border-line last:border-b-0"
                         }`}
                       >
-                        <td className="max-w-[170px] py-3.5 pr-3 sm:max-w-[280px]">
-                          <p className="truncate font-semibold text-fg">
-                            {item.title}
-                          </p>
-                          <div className="mt-0.5 flex items-center gap-2">
+                        <td className="max-w-[190px] py-3.5 pr-3 sm:max-w-[300px]">
+                          <div className="flex items-center gap-3">
+                            {item.images && item.images.length > 0 ? (
+                              <div className="relative size-10 shrink-0 overflow-hidden rounded-[10px] border border-line bg-surface-2">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.images[0]}
+                                  alt={item.title}
+                                  className="size-full object-cover"
+                                />
+                                {item.images.length > 1 ? (
+                                  <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
+                                    +{item.images.length - 1}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-semibold text-fg">
+                                {item.title}
+                              </p>
+                              <div className="mt-0.5 flex items-center gap-2">
                             <p className="truncate font-mono text-[12px] text-muted">
                               /pay/{item.slug}
                             </p>
@@ -436,6 +454,8 @@ export function ProductsView() {
                                 · {item.stockCount} left
                               </span>
                             ) : null}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="hidden py-3.5 pr-3 sm:table-cell">

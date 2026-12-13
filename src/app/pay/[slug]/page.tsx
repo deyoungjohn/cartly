@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { HostedCheckout } from "@/components/checkout/hosted-checkout";
+import { resolveProductImageUrls } from "@/lib/product-images";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function PayProductPage({
         type: product.type,
         title: product.title,
         description: product.description,
+        images: resolveProductImageUrls(product.imageKeys, product.imageUrl),
         priceDisplay: product.priceDisplay,
         asset: product.asset,
         e2eeClientEncrypted: product.e2eeClientEncrypted,

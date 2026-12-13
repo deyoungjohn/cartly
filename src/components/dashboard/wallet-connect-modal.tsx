@@ -193,7 +193,7 @@ export function WalletConnectModal({
     }
     onSessionChange(data as MerchantSessionSummary);
     onClose();
-    router.refresh();
+    window.location.reload();
   }
 
   async function handleEmailSubmit(e: React.FormEvent) {
@@ -227,7 +227,7 @@ export function WalletConnectModal({
       ) {
         router.push("/onboarding");
       } else {
-        router.refresh();
+        window.location.reload();
       }
     } catch (err) {
       if (attemptId === attemptIdRef.current) {
@@ -472,14 +472,16 @@ export function WalletConnectModal({
     try {
       await fetch("/api/auth/wallet", { method: "DELETE" });
       if (cccWallet) {
-        await disconnectCcc();
+        try {
+          await disconnectCcc();
+        } catch {
+          // Ignore extension disconnect errors on sign-out
+        }
       }
-      const res = await fetch("/api/auth/session");
-      const data = await res.json();
       if (attemptId !== attemptIdRef.current) return;
-      onSessionChange(data as MerchantSessionSummary);
       onClose();
-      router.refresh();
+      window.location.reload();
+      return;
     } catch (err) {
       if (attemptId === attemptIdRef.current) {
         setError(err instanceof Error ? err.message : "Sign out failed");

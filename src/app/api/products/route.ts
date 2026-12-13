@@ -16,7 +16,19 @@ import {
   buildUniqueProductSlug,
   decimalPriceToMinorUnits,
 } from "@/lib/slug";
-import { generateBlobKey, putEncryptedBlob } from "@/lib/storage";
+import {
+  buildProductImageUrl,
+  getExtensionForImageMime,
+  MAX_PRODUCT_IMAGE_BYTES,
+  MAX_PRODUCT_IMAGES,
+  resolveProductImageUrls,
+} from "@/lib/product-images";
+import {
+  generateBlobKey,
+  generateProductImageKey,
+  putEncryptedBlob,
+  putProductImage,
+} from "@/lib/storage";
 
 export const runtime = "nodejs";
 const MAX_DIGITAL_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -50,6 +62,7 @@ export async function GET() {
       stockCount: p.stockCount,
       showInventory: p.showInventory,
       collectShippingAddress: p.collectShippingAddress,
+      images: resolveProductImageUrls(p.imageKeys, p.imageUrl),
       orderCount: p._count.orders,
       paymentLink: `${baseUrl}/pay/${p.slug}`,
       createdAt: p.createdAt.toISOString(),
@@ -86,6 +99,7 @@ export async function POST(req: NextRequest) {
     let stockCountRaw: string | number | undefined;
     let showInventory = true;
     let uploadedFile: File | null = null;
+    let uploadedImages: File[] = [];
     let e2eeClientEncrypted = false;
     let e2eeEncryptedBlob: File | null = null;
     let e2eeServerShareB64 = "";
@@ -124,6 +138,10 @@ export async function POST(req: NextRequest) {
         const fileField = form.get("file");
         uploadedFile = fileField instanceof File && fileField.size > 0 ? fileField : null;
       }
+
+      uploadedImages = form
+        .getAll("images")
+        .filter((entry): entry is File => entry instanceof File && entry.size > 0);
     } else {
       const body = (await req.json()) as Record<string, unknown>;
       type = String(body.type ?? "").toUpperCase();
@@ -150,12 +168,50 @@ export async function POST(req: NextRequest) {
 
     const stockCount = Number(stockCountRaw);
     const priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
+    if (uploadedImages.length > MAX_PRODUCT_IMAGES) {
+      return NextResponse.json(
+        { error: `You can upload at most ${MAX_PRODUCT_IMAGES} product images.` },
+        { status: 400 }
+      );
+    }
+
+    const validatedImages: Array<{ bytes: Buffer; ext: string }> = [];
+    for (const img of uploadedImages) {
+      const ext = getExtensionForImageMime(img.type);
+      if (!ext) {
+        return NextResponse.json(
+          { error: `Unsupported image format for "${img.name}". Use JPG, PNG, WebP, or GIF.` },
+          { status: 400 }
+        );
+      }
+      if (img.size > MAX_PRODUCT_IMAGE_BYTES) {
+        return NextResponse.json(
+          { error: `Image "${img.name}" exceeds the 5 MB limit.` },
+          { status: 413 }
+        );
+      }
+      validatedImages.push({
+        bytes: Buffer.from(await img.arrayBuffer()),
+        ext,
+      });
+    }
+
     const slug = await buildUniqueProductSlug(
       title,
       async (candidate) =>
         Boolean(await db.product.findUnique({ where: { slug: candidate }, select: { id: true } })),
       customSuffix
     );
+
+    const savedImageKeys: string[] = [];
+    for (const img of validatedImages) {
+      const key = generateProductImageKey(slug, img.ext);
+      await putProductImage(key, img.bytes);
+      savedImageKeys.push(key);
+    }
+    const savedImageUrls = savedImageKeys.map(buildProductImageUrl);
+    const savedImageKeysJson = JSON.stringify(savedImageKeys);
+    const coverImageUrl = savedImageUrls[0] ?? null;
 
     if (type === "DIGITAL") {
       const masterKey = getMasterKeyBuffer();
@@ -257,6 +313,8 @@ export async function POST(req: NextRequest) {
           type: "DIGITAL",
           title: parsed.data.title,
           description: parsed.data.description,
+          imageUrl: coverImageUrl,
+          imageKeys: savedImageKeysJson,
           priceDisplay: parsed.data.priceDisplay,
           priceAmount: parsed.data.priceAmount,
           asset: parsed.data.asset,
@@ -287,6 +345,7 @@ export async function POST(req: NextRequest) {
             showInventory: created.showInventory,
             fileName: created.fileName,
             fileSha256: created.fileSha256,
+            images: savedImageUrls,
             paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
           },
         },
@@ -322,6 +381,8 @@ export async function POST(req: NextRequest) {
         type: "PHYSICAL",
         title: parsed.data.title,
         description: parsed.data.description,
+        imageUrl: coverImageUrl,
+        imageKeys: savedImageKeysJson,
         priceDisplay: parsed.data.priceDisplay,
         priceAmount: parsed.data.priceAmount,
         asset: parsed.data.asset,
@@ -342,6 +403,7 @@ export async function POST(req: NextRequest) {
           asset: created.asset,
           stockCount: created.stockCount,
           showInventory: created.showInventory,
+          images: savedImageUrls,
           paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
         },
       },

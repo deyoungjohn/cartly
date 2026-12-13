@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ALLOWED_PRODUCT_IMAGE_MIMES,
+  MAX_PRODUCT_IMAGE_BYTES,
+  MAX_PRODUCT_IMAGES,
+} from "@/lib/product-images";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
@@ -94,6 +99,16 @@ export function NewProductForm() {
   const [stockCount, setStockCount] = useState("25");
   const [showInventory, setShowInventory] = useState(true);
   const [file, setFile] = useState<File | null>(null);
+  const [productImages, setProductImages] = useState<
+    Array<{ id: string; file: File; previewUrl: string }>
+  >([]);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      productImages.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    };
+  }, [productImages]);
   const [fileHashPreview, setFileHashPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitPhase, setSubmitPhase] = useState<string | null>(null);
@@ -108,7 +123,8 @@ export function NewProductForm() {
         title.trim() ||
         description.trim() ||
         slugSuffix.trim() ||
-        file
+        file ||
+        productImages.length > 0
     );
 
   useEffect(() => {
@@ -126,6 +142,59 @@ export function NewProductForm() {
     () => previewSlug(title, slugSuffix),
     [title, slugSuffix]
   );
+
+  const handleProductImagesSelected = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setError(null);
+    const incoming = Array.from(files);
+    const remaining = MAX_PRODUCT_IMAGES - productImages.length;
+    if (remaining <= 0) {
+      setError(`You can upload at most ${MAX_PRODUCT_IMAGES} images per product.`);
+      return;
+    }
+
+    const accepted: Array<{ id: string; file: File; previewUrl: string }> = [];
+    for (const imgFile of incoming) {
+      if (accepted.length >= remaining) {
+        setError(`Only up to ${MAX_PRODUCT_IMAGES} images are allowed per product.`);
+        break;
+      }
+      const mime = imgFile.type.trim().toLowerCase();
+      if (!ALLOWED_PRODUCT_IMAGE_MIMES[mime]) {
+        setError(`Unsupported image format for "${imgFile.name}". Use JPG, PNG, WebP, or GIF.`);
+        continue;
+      }
+      if (imgFile.size > MAX_PRODUCT_IMAGE_BYTES) {
+        setError(`Image "${imgFile.name}" exceeds the 5 MB limit.`);
+        continue;
+      }
+      accepted.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file: imgFile,
+        previewUrl: URL.createObjectURL(imgFile),
+      });
+    }
+
+    if (accepted.length > 0) {
+      setProductImages((prev) => [...prev, ...accepted].slice(0, MAX_PRODUCT_IMAGES));
+    }
+  };
+
+  const removeProductImage = (id: string) => {
+    setProductImages((prev) => {
+      const target = prev.find((i) => i.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((i) => i.id !== id);
+    });
+  };
+
+  const makeCoverImage = (id: string) => {
+    setProductImages((prev) => {
+      const target = prev.find((i) => i.id === id);
+      if (!target) return prev;
+      return [target, ...prev.filter((i) => i.id !== id)];
+    });
+  };
 
   const handleFileSelect = async (selected: File | null) => {
     setFile(selected);
@@ -197,24 +266,26 @@ export function NewProductForm() {
         form.append("fileSizeBytes", String(encrypted.fileSizeBytes));
         form.append("fileMimeType", file.type || "application/octet-stream");
         form.append("fileSha256", encrypted.fileSha256);
+        for (const img of productImages) {
+          form.append("images", img.file);
+        }
 
         res = await fetch("/api/products", { method: "POST", body: form });
       } else {
         setSubmitPhase("Creating product link…");
-        res = await fetch("/api/products", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "PHYSICAL",
-            title,
-            description,
-            priceDisplay,
-            asset,
-            slugSuffix: slugSuffix.trim() || undefined,
-            stockCount: parsedStock,
-            showInventory,
-          }),
-        });
+        const form = new FormData();
+        form.append("type", "PHYSICAL");
+        form.append("title", title);
+        form.append("description", description);
+        form.append("priceDisplay", priceDisplay);
+        form.append("asset", asset);
+        if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
+        if (parsedStock !== null) form.append("stockCount", String(parsedStock));
+        form.append("showInventory", String(showInventory));
+        for (const img of productImages) {
+          form.append("images", img.file);
+        }
+        res = await fetch("/api/products", { method: "POST", body: form });
       }
 
       const data = await res.json();
@@ -518,6 +589,83 @@ export function NewProductForm() {
                     className="resize-none rounded-control border border-line bg-bg/60 p-3 text-[14px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                   />
                 </label>
+
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-medium text-fg">
+                      Product images{" "}
+                      <span className="font-normal text-muted">
+                        (optional, up to {MAX_PRODUCT_IMAGES})
+                      </span>
+                    </span>
+                    <span className="text-[12px] tabular-nums text-muted">
+                      {productImages.length} / {MAX_PRODUCT_IMAGES}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                    {productImages.map((img, idx) => (
+                      <div
+                        key={img.id}
+                        className="group relative aspect-square overflow-hidden rounded-[12px] border border-line bg-surface-2"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.previewUrl}
+                          alt={`Product preview ${idx + 1}`}
+                          className="size-full object-cover"
+                        />
+                        {idx === 0 ? (
+                          <span className="absolute left-1.5 top-1.5 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink shadow-xs">
+                            Cover
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => makeCoverImage(img.id)}
+                            className="absolute bottom-1.5 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100"
+                          >
+                            Set cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove image ${idx + 1}`}
+                          onClick={() => removeProductImage(img.id)}
+                          className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-black/75 text-white transition-colors hover:bg-danger"
+                        >
+                          <Icon name="close" className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                    {productImages.length < MAX_PRODUCT_IMAGES ? (
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[12px] border border-dashed border-line bg-surface-2/40 p-2 text-center text-[11.5px] font-medium text-muted transition-colors hover:border-accent/60 hover:bg-surface-2 hover:text-fg"
+                      >
+                        <Icon name="plus" className="size-4" />
+                        <span>Add image</span>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    onChange={(e) => {
+                      handleProductImagesSelected(e.target.files);
+                      e.target.value = "";
+                    }}
+                    className="hidden"
+                  />
+                  <p className="text-[11.5px] text-muted">
+                    JPG, PNG, WebP, or GIF up to 5 MB each. Shown as a gallery on your hosted checkout page.
+                  </p>
+                </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FloatingLabelInput

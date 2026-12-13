@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   getActiveMerchant,
+  normalizeWalletAddress,
   requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
 
@@ -20,14 +21,26 @@ const EncryptedVaultSchema = z.object({
   updatedAt: z.string().min(10).max(64),
   keyMode: z.enum(["wallet", "passphrase"]).optional(),
   walletHint: z.string().max(64).optional(),
+  signerAddress: z.string().trim().max(128).optional(),
 });
 
 export async function GET() {
   try {
     const { merchant, isDemo } = await getActiveMerchant();
+    const isWalletRegistered = Boolean(
+      !isDemo &&
+        merchant.passwordHash === "wallet-authenticated" &&
+        merchant.walletAddress
+    );
+    const registeredWalletAddress = isWalletRegistered
+      ? merchant.walletAddress
+      : null;
+
     if (isDemo || !merchant.encryptedKeyVault) {
       return NextResponse.json({
         isDemo,
+        isWalletRegistered,
+        registeredWalletAddress,
         hasVault: false,
         keyCount: 0,
         updatedAt: null,
@@ -48,6 +61,8 @@ export async function GET() {
 
     return NextResponse.json({
       isDemo: false,
+      isWalletRegistered,
+      registeredWalletAddress,
       hasVault: Boolean(parsedVault),
       keyCount: parsedVault?.keyCount ?? 0,
       updatedAt:
@@ -91,8 +106,42 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    // Enforce same registration wallet for merchants who registered with a wallet.
+    // Email-registered merchants are NOT restricted to their payout wallet.
+    const isWalletRegistered =
+      merchant.passwordHash === "wallet-authenticated" &&
+      Boolean(merchant.walletAddress);
+
+    if (isWalletRegistered && merchant.walletAddress) {
+      if (parsed.data.keyMode !== "wallet") {
+        return NextResponse.json(
+          {
+            error:
+              "This store was registered with a wallet. You must initialize and sync your vault using that same registration wallet.",
+          },
+          { status: 403 }
+        );
+      }
+      if (
+        !parsed.data.signerAddress ||
+        normalizeWalletAddress(parsed.data.signerAddress) !==
+          normalizeWalletAddress(merchant.walletAddress)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Wallet mismatch: you must sign with the same wallet you used to register this store.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    const { signerAddress: _omitSigner, ...vaultEnvelope } = parsed.data;
+    void _omitSigner;
+
     const now = new Date();
-    const serialized = JSON.stringify(parsed.data);
+    const serialized = JSON.stringify(vaultEnvelope);
 
     await db.merchant.update({
       where: { id: merchant.id },
@@ -105,7 +154,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({
       ok: true,
       hasVault: true,
-      keyCount: parsed.data.keyCount,
+      keyCount: vaultEnvelope.keyCount,
       updatedAt: now.toISOString(),
     });
   } catch (err) {
