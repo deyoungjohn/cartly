@@ -244,7 +244,7 @@ export function PayoutsView({
                                 CKB: pt.ckb,
                                 RUSD: pt.rusd,
                               })}`}
-                              className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-accent/85 transition-all hover:bg-accent"
+                              className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-accent opacity-90 transition-opacity hover:opacity-100"
                               style={{ height: `${heightPct}%` }}
                             />
                           ) : null}

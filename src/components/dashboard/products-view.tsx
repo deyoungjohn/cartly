@@ -50,6 +50,7 @@ export function ProductsView() {
     text: string;
   } | null>(null);
   const [vaultVersion, setVaultVersion] = useState(0);
+  const [brokenThumbUrls, setBrokenThumbUrls] = useState<ReadonlySet<string>>(() => new Set());
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   // Smooth expandable row state (Openrail double-rAF + CSS grid-template-rows formula)
@@ -423,13 +424,24 @@ export function ProductsView() {
                         <td className="max-w-[190px] py-3.5 pr-3 sm:max-w-[300px]">
                           <div className="flex items-center gap-3">
                             {item.images && item.images.length > 0 ? (
-                              <div className="relative size-10 shrink-0 overflow-hidden rounded-[10px] border border-line bg-surface-2">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={item.images[0]}
-                                  alt={item.title}
-                                  className="size-full object-cover"
-                                />
+                              <div className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-line bg-surface-2">
+                                {!brokenThumbUrls.has(item.images[0]) ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={item.images[0]}
+                                    alt={item.title}
+                                    onError={() =>
+                                      setBrokenThumbUrls((prev) => {
+                                        const next = new Set(prev);
+                                        next.add(item.images![0]);
+                                        return next;
+                                      })
+                                    }
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <Icon name="asset" className="size-4 text-muted" />
+                                )}
                                 {item.images.length > 1 ? (
                                   <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
                                     +{item.images.length - 1}

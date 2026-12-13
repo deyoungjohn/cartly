@@ -53,7 +53,10 @@ export async function getEncryptedBlob(
   return readFile(targetPath);
 }
 
-const DEFAULT_IMAGES_DIR = path.join(process.cwd(), "storage", "product-images");
+// Store product images inside DEFAULT_LOCAL_DIR ("storage/blobs/product-images")
+// so they persist across container rebuilds on the mounted cartly_blobs volume.
+const DEFAULT_IMAGES_DIR = path.join(DEFAULT_LOCAL_DIR, "product-images");
+const LEGACY_IMAGES_DIR = path.join(process.cwd(), "storage", "product-images");
 
 export function generateProductImageKey(productSlug: string, ext: string): string {
   const safePrefix =
@@ -79,5 +82,13 @@ export async function getProductImage(
   baseDir = DEFAULT_IMAGES_DIR
 ): Promise<Buffer> {
   const targetPath = resolveSafeBlobPath(key, baseDir);
-  return readFile(targetPath);
+  try {
+    return await readFile(targetPath);
+  } catch (err) {
+    if (baseDir === DEFAULT_IMAGES_DIR) {
+      const legacyPath = resolveSafeBlobPath(key, LEGACY_IMAGES_DIR);
+      return readFile(legacyPath);
+    }
+    throw err;
+  }
 }

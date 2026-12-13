@@ -14,6 +14,8 @@ export interface PeriodSeriesPoint {
   revenueUsd: number;
   ckb: number;
   rusd: number;
+  susd?: number;
+  cusd?: number;
   created: number;
   paid: number;
 }
@@ -30,6 +32,7 @@ export interface PeriodStats {
   previousRevenueUsd: number;
   previousCheckoutsPaid: number;
   series: PeriodSeriesPoint[];
+  assets?: AssetRevenueRow[];
 }
 
 export interface HeatmapDay {
