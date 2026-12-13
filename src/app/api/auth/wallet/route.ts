@@ -172,7 +172,8 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Please enter your business name (at least 2 characters) to create your store.",
+              "New wallet detected — enter your business name (at least 2 characters) above to create your store.",
+            needsStoreName: true,
           },
           { status: 400 }
         );

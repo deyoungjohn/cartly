@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { E2eeVaultCard } from "@/components/dashboard/e2ee-vault-card";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { useDashboardSession } from "@/components/dashboard/sidebar";
 import { useToast } from "@/components/providers/toast-provider";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
@@ -69,6 +70,7 @@ function formatFiberNetworkLabel(currency?: string): string {
 
 export function SettingsView() {
   const { showToast } = useToast();
+  const dashboardSession = useDashboardSession();
   const [activeTab, setActiveTab] = useState<SettingsTabId>("store-profile");
   const [name, setName] = useState("Nusantara Studio");
   const [email, setEmail] = useState("");
@@ -659,6 +661,42 @@ export function SettingsView() {
         title="Settings"
         description="Manage your store profile, payout wallet, zero-knowledge vault, notifications, Fiber node, and email logs."
       />
+
+      {dashboardSession ? (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-card lg:hidden">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-accent-container font-heading text-xs font-bold text-accent-text">
+              {dashboardSession.session.merchant.name
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((w) => w[0]?.toUpperCase() ?? "")
+                .join("") || "CT"}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[14px] font-semibold text-fg">
+                {dashboardSession.session.authenticated
+                  ? dashboardSession.session.merchant.name
+                  : "Merchant Wallet & Account"}
+              </p>
+              <p className="truncate text-[12px] text-muted">
+                {dashboardSession.session.merchant.walletAddress
+                  ? `${dashboardSession.session.merchant.walletAddress.slice(0, 10)}…${dashboardSession.session.merchant.walletAddress.slice(-6)}`
+                  : "No payout wallet linked yet"}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dashboardSession.openWalletModal}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-accent px-3.5 text-[12.5px] font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover"
+          >
+            <Icon name="wallet" className="size-3.5" />
+            {dashboardSession.session.authenticated ? "Manage" : "Connect"}
+          </button>
+        </div>
+      ) : null}
 
       <MorphingTabs
         items={tabItems}
