@@ -52,6 +52,7 @@ model Merchant {
   passwordHash       String
   slug               String    @unique
   walletAddress      String?   @unique
+  authWalletAddress  String?   @unique
   fiberNodePubkey    String?
   customFnnRpcUrl    String?
   webhookUrl         String?

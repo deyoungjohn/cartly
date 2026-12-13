@@ -10,7 +10,9 @@ import {
 } from "@/lib/email";
 import {
   getActiveMerchant,
+  getRegistrationWalletAddress,
   isValidWalletAddress,
+  isWalletRegisteredMerchant,
   requireAuthenticatedMerchant,
   normalizeWalletAddress,
 } from "@/lib/merchant-session";
@@ -98,6 +100,8 @@ export async function GET() {
         webNotifyAccount: merchant.webNotifyAccount,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
+        authWalletAddress: getRegistrationWalletAddress(merchant),
+        isWalletRegistered: isWalletRegisteredMerchant(merchant),
         fiberNodePubkey: merchant.fiberNodePubkey,
         customFnnRpcUrl: isDemo ? null : merchant.customFnnRpcUrl,
         webhookUrl: isDemo ? null : merchant.webhookUrl,
@@ -215,6 +219,15 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    // Preserve legacy registration wallet in authWalletAddress before payout walletAddress changes
+    const backfillAuthWallet =
+      nextWallet !== undefined &&
+      merchant.passwordHash === "wallet-authenticated" &&
+      !merchant.authWalletAddress &&
+      merchant.walletAddress
+        ? merchant.walletAddress
+        : undefined;
+
     const updated = await db.merchant.update({
       where: { id: merchant.id },
       data: {
@@ -226,6 +239,7 @@ export async function PATCH(req: NextRequest) {
         webNotifyStock: parsed.data.webNotifyStock ?? undefined,
         webNotifyAccount: parsed.data.webNotifyAccount ?? undefined,
         walletAddress: nextWallet,
+        ...(backfillAuthWallet ? { authWalletAddress: backfillAuthWallet } : {}),
         fiberNodePubkey:
           parsed.data.fiberNodePubkey !== undefined
             ? parsed.data.fiberNodePubkey || null
@@ -263,6 +277,8 @@ export async function PATCH(req: NextRequest) {
         notifyOnSale: updated.notifyOnSale,
         slug: updated.slug,
         walletAddress: updated.walletAddress,
+        authWalletAddress: getRegistrationWalletAddress(updated),
+        isWalletRegistered: isWalletRegisteredMerchant(updated),
         fiberNodePubkey: updated.fiberNodePubkey,
         customFnnRpcUrl: updated.customFnnRpcUrl,
         webhookUrl: updated.webhookUrl,

@@ -12,6 +12,7 @@ import {
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
+  findMerchantByWallet,
   findOrCreateWalletMerchant,
   getActiveMerchant,
   isValidWalletAddress,
@@ -140,10 +141,13 @@ export async function POST(request: Request) {
     let merchant;
 
     if (isBindingToAuthenticatedAccount) {
-      const taken = await db.merchant.findUnique({
-        where: { walletAddress: normalized },
+      const taken = await db.merchant.findFirst({
+        where: {
+          OR: [{ walletAddress: normalized }, { authWalletAddress: normalized }],
+          NOT: { id: active.merchant.id },
+        },
       });
-      if (taken && taken.id !== active.merchant.id) {
+      if (taken) {
         return NextResponse.json(
           {
             error:
@@ -153,10 +157,19 @@ export async function POST(request: Request) {
         );
       }
 
+      // Preserve legacy registration wallet in authWalletAddress before updating payout walletAddress
+      const backfillAuthWallet =
+        active.merchant.passwordHash === "wallet-authenticated" &&
+        !active.merchant.authWalletAddress &&
+        active.merchant.walletAddress
+          ? active.merchant.walletAddress
+          : undefined;
+
       merchant = await db.merchant.update({
         where: { id: active.merchant.id },
         data: {
           walletAddress: normalized,
+          ...(backfillAuthWallet ? { authWalletAddress: backfillAuthWallet } : {}),
           fiberNodePubkey:
             /^(0x)?0[23][0-9a-fA-F]{64}$/.test(normalized)
               ? normalized
@@ -164,9 +177,7 @@ export async function POST(request: Request) {
         },
       });
     } else {
-      const existingWalletMerchant = await db.merchant.findUnique({
-        where: { walletAddress: normalized },
-      });
+      const existingWalletMerchant = await findMerchantByWallet(normalized);
       const trimmedStoreName = parsed.data.storeName?.trim() ?? "";
       if (!existingWalletMerchant && trimmedStoreName.length < 2) {
         return NextResponse.json(
@@ -197,6 +208,7 @@ export async function POST(request: Request) {
         email: merchant.email,
         slug: merchant.slug,
         walletAddress: merchant.walletAddress,
+        authWalletAddress: merchant.authWalletAddress,
         fiberNodePubkey: merchant.fiberNodePubkey,
       },
     });
