@@ -88,6 +88,7 @@ model Product {
   title        String
   description  String
   imageUrl     String?
+  imageKeys    String      @default("[]")
   priceAmount  String
   priceDisplay String
   asset        AssetType   @default(RUSD)

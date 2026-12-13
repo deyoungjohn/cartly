@@ -24,6 +24,8 @@ import {
 
 interface VaultStatusResponse {
   isDemo: boolean;
+  isWalletRegistered?: boolean;
+  registeredWalletAddress?: string | null;
   hasVault: boolean;
   keyCount: number;
   updatedAt: string | null;
@@ -33,6 +35,11 @@ interface VaultStatusResponse {
 type VaultAction = "sync" | "restore-cloud" | "download" | "restore-file";
 
 const WALLET_SIGN_TIMEOUT_MS = 45_000;
+
+function normalizeAddr(addr: string): string {
+  const trimmed = addr.trim();
+  return /^0x[0-9a-fA-F]+$/.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
 
 function utf8ToHex(input: string): string {
   const bytes = new TextEncoder().encode(input);
@@ -99,6 +106,12 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const attemptIdRef = useRef(0);
+  const backdropMouseDownRef = useRef(false);
+
+  const isWalletRegistered = Boolean(
+    vaultStatus?.isWalletRegistered && vaultStatus?.registeredWalletAddress
+  );
+  const registeredWalletAddress = vaultStatus?.registeredWalletAddress ?? null;
 
   const refreshLocalCount = useCallback(() => {
     setLocalKeyCount(Object.keys(getAllMerchantLinkKeys()).length);
@@ -112,7 +125,9 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       if (res.ok) {
         const data = (await res.json()) as VaultStatusResponse;
         setVaultStatus(data);
-        if (data.vault?.keyMode === "passphrase") {
+        if (data.isWalletRegistered && data.registeredWalletAddress) {
+          setKeyMode("wallet");
+        } else if (data.vault?.keyMode === "passphrase") {
           setKeyMode("passphrase");
         } else if (data.vault?.keyMode === "wallet") {
           setKeyMode("wallet");
@@ -135,9 +150,18 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     setError("Wallet request cancelled.");
   };
 
+  const assertMatchesRegistrationWallet = (address: string) => {
+    if (!isWalletRegistered || !registeredWalletAddress) return;
+    if (normalizeAddr(address) !== normalizeAddr(registeredWalletAddress)) {
+      throw new Error(
+        `Wrong wallet selected (${formatWalletHint(address)}). This store was registered with ${formatWalletHint(registeredWalletAddress)} — switch to your registration wallet and try again.`
+      );
+    }
+  };
+
   const deriveSecretFromEvmProvider = async (
     provider: Eip1193Provider
-  ): Promise<{ secret: string; walletHint: string }> => {
+  ): Promise<{ secret: string; walletHint: string; signerAddress: string }> => {
     const accounts = (await withWalletTimeout(
       provider.request({ method: "eth_requestAccounts" }),
       "Wallet connection"
@@ -146,6 +170,8 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     if (!address) {
       throw new Error("No wallet account selected.");
     }
+    assertMatchesRegistrationWallet(address);
+
     const message = buildWalletVaultDerivationMessage(address);
     const hexMessage = utf8ToHex(message);
     let signature: string;
@@ -164,12 +190,17 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       throw new Error("Wallet signature cancelled.");
     }
     const secret = await deriveWalletVaultSecret(signature);
-    return { secret, walletHint: formatWalletHint(address) };
+    return {
+      secret,
+      walletHint: formatWalletHint(address),
+      signerAddress: address,
+    };
   };
 
   const deriveSecretFromCccSigner = async (): Promise<{
     secret: string;
     walletHint: string;
+    signerAddress: string;
   }> => {
     if (!cccSigner) {
       openCccModal();
@@ -181,6 +212,8 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       cccSigner.getRecommendedAddress(),
       "Wallet address lookup"
     );
+    assertMatchesRegistrationWallet(address);
+
     const message = buildWalletVaultDerivationMessage(address);
     let signed: ccc.Signature;
     try {
@@ -200,7 +233,11 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
       );
     }
     const secret = await deriveWalletVaultSecret(signed.signature);
-    return { secret, walletHint: formatWalletHint(address) };
+    return {
+      secret,
+      walletHint: formatWalletHint(address),
+      signerAddress: address,
+    };
   };
 
   const hasCccNonJoyId = Boolean(
@@ -215,8 +252,11 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     secret: string;
     keyMode: VaultKeyMode;
     walletHint?: string;
+    signerAddress?: string;
   } | null> => {
-    if (keyMode === "passphrase") {
+    const effectiveMode: VaultKeyMode = isWalletRegistered ? "wallet" : keyMode;
+
+    if (effectiveMode === "passphrase") {
       if (passphrase.trim().length < 8) {
         const msg = "Enter a vault passphrase with at least 8 characters.";
         setError(msg);
@@ -233,6 +273,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         secret: derived.secret,
         keyMode: "wallet",
         walletHint: derived.walletHint,
+        signerAddress: derived.signerAddress,
       };
     }
 
@@ -242,10 +283,11 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         secret: derived.secret,
         keyMode: "wallet",
         walletHint: derived.walletHint,
+        signerAddress: derived.signerAddress,
       };
     }
 
-    // If multiple wallets are available (or CCC + EVM), show the inline wallet chooser
+    // Open the centered Wallet Chooser modal when multiple wallets are available
     if (evmProviders.length > 1 || (evmProviders.length >= 1 && hasCccNonJoyId)) {
       setPendingWalletAction(action);
       return null;
@@ -257,6 +299,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         secret: derived.secret,
         keyMode: "wallet",
         walletHint: derived.walletHint,
+        signerAddress: derived.signerAddress,
       };
     }
 
@@ -272,6 +315,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         secret: derived.secret,
         keyMode: "wallet",
         walletHint: derived.walletHint,
+        signerAddress: derived.signerAddress,
       };
     }
 
@@ -344,7 +388,12 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         const res = await fetch("/api/settings/e2ee-vault", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(envelope),
+          body: JSON.stringify({
+            ...envelope,
+            ...(resolved.signerAddress
+              ? { signerAddress: resolved.signerAddress }
+              : {}),
+          }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -504,6 +553,18 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
+      {isWalletRegistered && registeredWalletAddress ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-accent/35 bg-accent-container/45 px-4 py-2.5 text-[12.5px] text-fg">
+          <span>
+            This store was registered with wallet{" "}
+            <strong className="font-mono font-semibold">
+              {formatWalletHint(registeredWalletAddress)}
+            </strong>
+            . Vault initialization and sync are locked to that same wallet.
+          </span>
+        </div>
+      ) : null}
+
       {localKeyCount === 0 && !vaultStatus?.hasVault && !error ? (
         <div className="mt-4 rounded-control border border-line bg-surface-2/50 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
           No digital product keys in this browser yet. Digital products encrypt
@@ -550,15 +611,22 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               type="button"
               role="radio"
               aria-checked={keyMode === "passphrase"}
+              disabled={isWalletRegistered}
+              title={
+                isWalletRegistered
+                  ? "Wallet-registered stores use their registration wallet for vault encryption."
+                  : undefined
+              }
               onClick={() => {
+                if (isWalletRegistered) return;
                 setKeyMode("passphrase");
                 setPendingWalletAction(null);
                 setError(null);
               }}
-              className={`flex-1 cursor-pointer rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 ${
+              className={`flex-1 rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-45 ${
                 keyMode === "passphrase"
                   ? "border border-line bg-surface text-fg shadow-xs"
-                  : "border border-transparent text-muted hover:text-fg"
+                  : "cursor-pointer border border-transparent text-muted hover:text-fg"
               }`}
             >
               Passphrase
@@ -586,79 +654,6 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             }}
           />
         )}
-
-        {pendingWalletAction ? (
-          <div className="space-y-2 rounded-xl border border-accent/40 bg-surface-2/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-semibold uppercase tracking-wider text-fg">
-                Choose wallet to derive vault key
-              </span>
-              <button
-                type="button"
-                onClick={() => setPendingWalletAction(null)}
-                className="text-[11.5px] font-medium text-muted hover:text-fg"
-              >
-                Cancel
-              </button>
-            </div>
-            <div className="grid gap-1.5 sm:grid-cols-2">
-              {hasCccNonJoyId ? (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() =>
-                    void executeVaultAction(pendingWalletAction, {
-                      useCcc: true,
-                    })
-                  }
-                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
-                >
-                  <Icon name="wallet" className="size-4 shrink-0 text-accent-text" />
-                  <span className="truncate">
-                    {cccWallet?.name ?? "Connected CKB Wallet"}
-                  </span>
-                </button>
-              ) : null}
-              {evmProviders.map((item) => (
-                <button
-                  key={item.info.rdns || item.info.uuid}
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() =>
-                    void executeVaultAction(pendingWalletAction, {
-                      chosenEvmProvider: item.provider,
-                    })
-                  }
-                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
-                >
-                  {item.info.icon ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.info.icon}
-                      alt=""
-                      className="size-5 shrink-0 rounded-md object-contain"
-                    />
-                  ) : (
-                    <Icon name="wallet" className="size-4 shrink-0 text-muted" />
-                  )}
-                  <span className="truncate">{item.info.name}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => {
-                  setPendingWalletAction(null);
-                  openCccModal();
-                }}
-                className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line bg-surface/60 px-3 text-left text-[13px] font-medium text-muted transition-colors hover:border-accent/60 hover:text-fg"
-              >
-                <Icon name="wallet" className="size-4 shrink-0" />
-                <span className="truncate">Connect another CKB / EVM wallet</span>
-              </button>
-            </div>
-          </div>
-        ) : null}
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -745,6 +740,110 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
           />
         </div>
       </div>
+
+      {/* Modal Wallet Picker */}
+      {pendingWalletAction ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vault-wallet-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            backdropMouseDownRef.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && backdropMouseDownRef.current) {
+              setPendingWalletAction(null);
+            }
+            backdropMouseDownRef.current = false;
+          }}
+        >
+          <div className="w-full max-w-md rounded-card border border-line bg-surface p-5 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="vault-wallet-modal-title"
+                  className="font-heading text-lg font-semibold text-fg"
+                >
+                  Choose wallet to derive vault key
+                </h3>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
+                  {isWalletRegistered && registeredWalletAddress
+                    ? `Sign with your registration wallet (${formatWalletHint(registeredWalletAddress)}).`
+                    : "Pick a deterministic wallet to sign a free off-chain message."}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close wallet picker"
+                onClick={() => setPendingWalletAction(null)}
+                className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto pr-0.5">
+              {hasCccNonJoyId ? (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void executeVaultAction(pendingWalletAction, {
+                      useCcc: true,
+                    })
+                  }
+                  className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface-2/40 px-3.5 text-left text-[13.5px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                >
+                  <Icon name="wallet" className="size-4 shrink-0 text-accent-text" />
+                  <span className="truncate">
+                    {cccWallet?.name ?? "Connected CKB Wallet"}
+                  </span>
+                </button>
+              ) : null}
+
+              {evmProviders.map((item) => (
+                <button
+                  key={item.info.rdns || item.info.uuid}
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() =>
+                    void executeVaultAction(pendingWalletAction, {
+                      chosenEvmProvider: item.provider,
+                    })
+                  }
+                  className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface-2/40 px-3.5 text-left text-[13.5px] font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
+                >
+                  {item.info.icon ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.info.icon}
+                      alt=""
+                      className="size-5 shrink-0 rounded-md object-contain"
+                    />
+                  ) : (
+                    <Icon name="wallet" className="size-4 shrink-0 text-muted" />
+                  )}
+                  <span className="truncate">{item.info.name}</span>
+                </button>
+              ))}
+
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => {
+                  setPendingWalletAction(null);
+                  openCccModal();
+                }}
+                className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-line bg-surface px-3.5 text-left text-[13px] font-medium text-muted transition-colors hover:border-accent/60 hover:text-fg"
+              >
+                <Icon name="wallet" className="size-4 shrink-0" />
+                <span className="truncate">Connect another CKB / EVM wallet</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 

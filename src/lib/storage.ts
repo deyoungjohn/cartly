@@ -52,3 +52,32 @@ export async function getEncryptedBlob(
   const targetPath = resolveSafeBlobPath(key, baseDir);
   return readFile(targetPath);
 }
+
+const DEFAULT_IMAGES_DIR = path.join(process.cwd(), "storage", "product-images");
+
+export function generateProductImageKey(productSlug: string, ext: string): string {
+  const safePrefix =
+    productSlug.replace(/[^a-z0-9-]/gi, "").toLowerCase().slice(0, 32) || "product";
+  const safeExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "jpg";
+  const nonce = randomBytes(8).toString("hex");
+  return `img-${safePrefix}-${nonce}.${safeExt}`;
+}
+
+export async function putProductImage(
+  key: string,
+  bytes: Buffer | Uint8Array,
+  baseDir = DEFAULT_IMAGES_DIR
+): Promise<string> {
+  const targetPath = resolveSafeBlobPath(key, baseDir);
+  await mkdir(path.dirname(targetPath), { recursive: true });
+  await writeFile(targetPath, bytes);
+  return key;
+}
+
+export async function getProductImage(
+  key: string,
+  baseDir = DEFAULT_IMAGES_DIR
+): Promise<Buffer> {
+  const targetPath = resolveSafeBlobPath(key, baseDir);
+  return readFile(targetPath);
+}

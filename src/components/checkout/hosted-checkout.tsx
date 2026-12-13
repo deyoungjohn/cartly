@@ -30,6 +30,7 @@ export interface CheckoutProductData {
   type: "DIGITAL" | "PHYSICAL";
   title: string;
   description: string;
+  images?: string[];
   priceDisplay: string;
   asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   e2eeClientEncrypted?: boolean;
@@ -91,6 +92,8 @@ export function HostedCheckout({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedInvoice, setCopiedInvoice] = useState(false);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const productImages = product.images ?? [];
   const { open: openCccModal, wallet: cccWallet } = ccc.useCcc();
   const cccSigner = ccc.useSigner();
   const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
@@ -980,6 +983,47 @@ export function HostedCheckout({
       {/* Main Checkout Card */}
       <main className="mx-auto -mt-12 max-w-[600px] px-4 pb-16">
         <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-7">
+          {productImages.length > 0 ? (
+            <div className="mb-5">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-line bg-surface-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={productImages[activeImageIdx] ?? productImages[0]}
+                  alt={product.title}
+                  className="size-full object-cover"
+                />
+                {productImages.length > 1 ? (
+                  <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
+                    {activeImageIdx + 1} / {productImages.length}
+                  </span>
+                ) : null}
+              </div>
+              {productImages.length > 1 ? (
+                <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5">
+                  {productImages.map((url, idx) => (
+                    <button
+                      key={url}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      aria-label={`View product image ${idx + 1}`}
+                      className={`relative size-14 shrink-0 overflow-hidden rounded-[10px] border-2 transition-all ${
+                        idx === activeImageIdx
+                          ? "border-accent ring-2 ring-accent/25"
+                          : "border-line opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`${product.title} thumbnail ${idx + 1}`}
+                        className="size-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {product.active === false ? (
             <div className="flex flex-col items-center gap-4 py-4 text-center">
               <Chip tone="warn">Sales Paused</Chip>
