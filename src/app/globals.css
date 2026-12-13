@@ -173,3 +173,38 @@
 ::view-transition-new(root) {
   z-index: 9999;
 }
+
+/* BeUI 3x3 diagonal-wave Dot Matrix loader */
+@keyframes beui-dot-matrix-wave {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes beui-dot-matrix-reduced {
+  0%, 100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.beui-dot-matrix-cell {
+  animation-name: beui-dot-matrix-wave;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beui-dot-matrix-cell {
+    animation-name: beui-dot-matrix-reduced;
+    transform: none;
+  }
+}

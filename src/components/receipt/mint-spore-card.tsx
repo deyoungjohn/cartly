@@ -15,10 +15,12 @@ export function MintSporeCard({
   orderId,
   initialSpore,
   sporeConfigured,
+  embedded = false,
 }: {
   orderId: string;
   initialSpore: SporeReceiptState | null;
   sporeConfigured: boolean;
+  embedded?: boolean;
 }) {
   const { open: openCccModal, wallet: cccWallet } = ccc.useCcc();
   const cccSigner = ccc.useSigner();
@@ -91,8 +93,8 @@ export function MintSporeCard({
   };
 
   if (spore) {
-    return (
-      <Card className="mt-5 border-success/30 bg-success-bg/25 p-5 sm:p-6">
+    const mintedBody = (
+      <>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[12px] font-semibold uppercase tracking-wider text-success">
@@ -120,12 +122,28 @@ export function MintSporeCard({
             View Spore DOB on Nervos Explorer
           </a>
         </div>
+      </>
+    );
+
+    if (embedded) {
+      return (
+        <div className="mt-6 border-t border-line pt-6">
+          <div className="rounded-[14px] border border-success/30 bg-success-bg/25 p-4 sm:p-5">
+            {mintedBody}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <Card className="mt-5 border-success/30 bg-success-bg/25 p-5 sm:p-6">
+        {mintedBody}
       </Card>
     );
   }
 
-  return (
-    <Card className="mt-5 p-5 sm:p-6">
+  const formBody = (
+    <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[12px] font-semibold uppercase tracking-wider text-crypto-accent">
@@ -192,6 +210,18 @@ export function MintSporeCard({
           </p>
         )}
       </div>
-    </Card>
+    </>
   );
+
+  if (embedded) {
+    return (
+      <div className="mt-6 border-t border-line pt-6">
+        <div className="rounded-[14px] border border-line bg-surface-2/35 p-4 sm:p-5">
+          {formBody}
+        </div>
+      </div>
+    );
+  }
+
+  return <Card className="mt-5 p-5 sm:p-6">{formBody}</Card>;
 }
