@@ -5,6 +5,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckoutStatusTrack } from "@/components/checkout/status-track";
+import { DotMatrixLoader } from "@/components/ui/dot-matrix-loader";
 import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { CartlyLogo, Chip } from "@/components/ui/primitives";
@@ -999,7 +1000,7 @@ export function HostedCheckout({
                 ) : null}
               </div>
               {productImages.length > 1 ? (
-                <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5">
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 pb-0.5">
                   {productImages.map((url, idx) => (
                     <button
                       key={url}
@@ -1385,7 +1386,7 @@ export function HostedCheckout({
               {stage !== "awaiting_payment" ? (
                 <div className="w-full rounded-[16px] border border-line bg-surface-2/40 p-5 text-left">
                   <div className="flex items-center gap-3">
-                    <span className="size-3 animate-ping rounded-full bg-accent" />
+                    <DotMatrixLoader size={20} className="text-accent" />
                     <p className="font-heading text-[15px] font-semibold text-fg">
                       {stage === "sent"
                         ? "Payment sent to Fiber Network…"

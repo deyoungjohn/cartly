@@ -241,13 +241,13 @@ export default async function PublicReceiptPage({
               </Link>
             ) : null}
           </div>
+          <MintSporeCard
+            orderId={order.id}
+            initialSpore={initialSpore}
+            sporeConfigured={sporeConfigured}
+            embedded
+          />
         </Card>
-
-        <MintSporeCard
-          orderId={order.id}
-          initialSpore={initialSpore}
-          sporeConfigured={sporeConfigured}
-        />
       </div>
     </div>
   );
