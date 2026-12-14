@@ -433,7 +433,7 @@ export function LandingPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="grid size-8 place-items-center rounded-full bg-crypto-bg text-crypto-accent">
+                    <span className="grid size-8 place-items-center rounded-full bg-accent-container text-accent-text">
                       <Icon name="shipping" className="size-4" />
                     </span>
                     <div>
@@ -756,19 +756,6 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Signal Vermilion Callout Banner */}
-          <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-white shadow-card sm:flex-row sm:items-center sm:px-8">
-            <p className="font-heading text-lg font-semibold tracking-tight sm:text-xl">
-              Zero-knowledge digital delivery, real-time Fiber sales, and
-              physical shipments in one place.
-            </p>
-            <Link
-              href="/demo"
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-[14px] font-semibold text-accent transition-opacity hover:opacity-95"
-            >
-              Try Live Demo
-            </Link>
-          </div>
         </div>
       </section>
 
@@ -782,7 +769,7 @@ export function LandingPage() {
             <h2 className="mt-5 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.1]">
               Why get paid
               <br />
-              <span className="text-crypto-accent">through Cartly?</span>
+              <span className="text-accent">through Cartly?</span>
             </h2>
           </div>
 
@@ -827,7 +814,7 @@ export function LandingPage() {
                   Cartly
                 </h3>
               </div>
-              <div className="flex-1 rounded-[20px] border border-crypto-accent bg-surface p-6 shadow-card sm:p-8">
+              <div className="flex-1 rounded-[20px] border border-accent bg-surface p-6 shadow-card sm:p-8">
                 <ul className="space-y-5">
                   {[
                     "Money goes straight to your Fiber node",
@@ -861,6 +848,24 @@ export function LandingPage() {
         items={FAQS.map((item) => ({ question: item.q, answer: item.a }))}
         defaultOpenIndex={null}
       />
+
+      {/* Final Callout Banner (last section before footer) */}
+      <section className="pb-16 pt-4">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-white shadow-card sm:flex-row sm:items-center sm:px-8">
+            <p className="font-heading text-lg font-semibold tracking-tight sm:text-xl">
+              Zero-knowledge digital delivery, real-time Fiber sales, and
+              physical shipments in one place.
+            </p>
+            <Link
+              href="/demo"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-[14px] font-semibold text-accent transition-opacity hover:opacity-95"
+            >
+              Try Live Demo
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* Bottom Footer */}
       <footer className="border-t border-line bg-surface py-12">
