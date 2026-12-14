@@ -109,6 +109,7 @@ export interface PayoutsSnapshot {
   sentByAsset: AssetTotals;
   availableByAsset?: AssetTotals;
   defaultRecipient?: string | null;
+  savedPayoutWallet?: string | null;
   usingCustomFnn: boolean;
   periods: Record<
     Period,

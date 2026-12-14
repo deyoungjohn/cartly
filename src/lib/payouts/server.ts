@@ -64,7 +64,7 @@ export function isFiberNodePubkey(recipient: string): boolean {
 }
 
 export function isCkbAddress(recipient: string): boolean {
-  return /^ck[bt]1[0-9a-z]{30,120}$/i.test(recipient.trim());
+  return /^ck[bt]1[0-9a-z]{30,160}$/i.test(recipient.trim());
 }
 
 export function isValidPayoutRecipient(recipient: string): boolean {
@@ -353,6 +353,10 @@ export async function getLivePayoutsSnapshot(): Promise<PayoutsSnapshot> {
       ...base,
       availableByAsset,
       defaultRecipient: isDemo ? null : merchant.fiberNodePubkey ?? null,
+      savedPayoutWallet:
+        !isDemo && merchant.walletAddress && isCkbAddress(merchant.walletAddress)
+          ? merchant.walletAddress
+          : null,
     };
   } catch {
     return fallback;
