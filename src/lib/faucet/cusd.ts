@@ -114,6 +114,27 @@ export function resolveCusdFaucetPrivKey(): `0x${string}` | null {
   return null;
 }
 
+let cachedMerchantL1PrivKey: `0x${string}` | null = null;
+
+export function resolveMerchantL1PrivKey(): `0x${string}` | null {
+  if (cachedMerchantL1PrivKey) return cachedMerchantL1PrivKey;
+
+  const rawHex = process.env.MERCHANT_L1_PRIVKEY?.trim();
+  if (rawHex) {
+    cachedMerchantL1PrivKey = normalizePrivKey(rawHex);
+    return cachedMerchantL1PrivKey;
+  }
+
+  const b64 = process.env.MERCHANT_L1_KEY_B64?.trim();
+  if (b64) {
+    const password = process.env.FIBER_SECRET_KEY_PASSWORD ?? "";
+    cachedMerchantL1PrivKey = decryptFiberKeyBytes(Buffer.from(b64, "base64"), password);
+    return cachedMerchantL1PrivKey;
+  }
+
+  return null;
+}
+
 export function getCkbTestnetRpcUrl(): string {
   return process.env.CKB_TESTNET_RPC_URL?.trim() || "https://testnet.ckbapp.dev/";
 }
