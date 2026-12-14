@@ -772,6 +772,87 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/* Comparison Section (Custodial Gateways vs Cartly — flat, zero gradients) */}
+      <section id="comparison" className="py-16 sm:py-20">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <div className="flex flex-col items-center text-center">
+            <span className="inline-flex items-center rounded-full border border-line bg-surface px-4 py-1.5 text-[12px] font-medium text-muted">
+              Comparison
+            </span>
+            <h2 className="mt-5 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-5xl sm:leading-[1.1]">
+              Why get paid
+              <br />
+              <span className="text-crypto-accent">through Cartly?</span>
+            </h2>
+          </div>
+
+          <div className="mt-12 grid gap-6 lg:grid-cols-2">
+            {/* Left: Custodial Gateways */}
+            <div className="flex flex-col">
+              <div className="mb-4 flex h-9 items-center justify-center">
+                <h3 className="font-heading text-lg font-medium text-muted sm:text-xl">
+                  Custodial gateways
+                </h3>
+              </div>
+              <div className="flex-1 rounded-[20px] border border-line bg-surface p-6 sm:p-8">
+                <ul className="space-y-5">
+                  {[
+                    "The gateway holds your money",
+                    "Percent fees and chargeback risk",
+                    "Platform sees your digital files",
+                    "Slow payouts and settlement delays",
+                    "Proof is just the gateway's word",
+                  ].map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-center gap-3.5 text-[15px] text-muted"
+                    >
+                      <span className="grid size-5 shrink-0 place-items-center text-muted">
+                        <Icon name="close" className="size-3.5" />
+                      </span>
+                      <span className="line-through">
+                        {item}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* Right: Cartly */}
+            <div className="flex flex-col">
+              <div className="mb-4 flex h-9 items-center justify-center gap-2.5">
+                <CartlyLogo className="size-7 rounded-lg" />
+                <h3 className="font-heading text-lg font-semibold text-fg sm:text-xl">
+                  Cartly
+                </h3>
+              </div>
+              <div className="flex-1 rounded-[20px] border border-crypto-accent bg-surface p-6 shadow-card sm:p-8">
+                <ul className="space-y-5">
+                  {[
+                    "Money goes straight to your Fiber node",
+                    "Sub-second settlement, near-zero fees",
+                    "Zero-knowledge E2EE — Cartly never sees your files",
+                    "Accept CKB, SUSD, and CUSD on one link",
+                    "Verifiable Fiber receipt + on-chain Spore DOB",
+                  ].map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-center gap-3.5 text-[15px] font-medium text-fg"
+                    >
+                      <span className="grid size-5 shrink-0 place-items-center rounded-full bg-crypto-bg text-crypto-accent">
+                        <Icon name="check" className="size-3" />
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* FAQ Section */}
       <FaqAccordion
         id="faq"

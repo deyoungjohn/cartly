@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { KpiCard, StackedAssetTotals } from "@/components/dashboard/kpi-card";
 import { OrdersTable } from "@/components/dashboard/orders-table";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatementsCard } from "@/components/dashboard/statements-card";
@@ -14,7 +14,6 @@ import {
   type Period,
 } from "@/components/ui/primitives";
 import {
-  formatAssetTotals,
   sharePercent,
   type OverviewSnapshot,
 } from "@/lib/dashboard/mock-data";
@@ -160,7 +159,7 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
               icon="trendUp"
               tint="teal"
               label={`Revenue · ${span}`}
-              value={formatAssetTotals(stats.revenueByAsset)}
+              value={<StackedAssetTotals totals={stats.revenueByAsset} size="kpi" />}
               chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />
             <KpiCard

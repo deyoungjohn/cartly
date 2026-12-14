@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { KpiCard, StackedAssetTotals } from "@/components/dashboard/kpi-card";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   Card,
@@ -181,7 +181,7 @@ export function PayoutsView({
             icon="trendUp"
             tint="teal"
             label="Sent in total"
-            value={formatAssetTotals(snapshot.sentByAsset)}
+            value={<StackedAssetTotals totals={snapshot.sentByAsset} size="kpi" />}
           />
         </div>
 
@@ -204,7 +204,7 @@ export function PayoutsView({
 
             <div>
               <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
-                {formatAssetTotals(periodData.sentByAsset)}
+                <StackedAssetTotals totals={periodData.sentByAsset} size="hero" />
               </p>
               <p className="mt-1 text-[13px] text-muted">
                 {periodData.count}{" "}
