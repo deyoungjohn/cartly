@@ -40,7 +40,13 @@ export async function GET() {
       where: { merchantId: merchant.id },
       orderBy: { createdAt: "desc" },
       include: {
-        _count: { select: { orders: true } },
+        _count: {
+          select: {
+            orders: {
+              where: { status: "PAID" },
+            },
+          },
+        },
       },
     });
 

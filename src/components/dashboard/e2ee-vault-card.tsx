@@ -339,6 +339,17 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
     setError(null);
     setPendingWalletAction(null);
 
+    if (
+      action === "sync" &&
+      Object.keys(getAllMerchantLinkKeys()).length === 0 &&
+      (vaultStatus?.keyCount ?? 0) > 0
+    ) {
+      const msg = `This browser has 0 local keys, while your cloud vault has ${vaultStatus?.keyCount} backed-up ${vaultStatus?.keyCount === 1 ? "key" : "keys"}. Click "${keyMode === "wallet" ? "Restore with wallet" : "Restore from cloud vault"}" first so you don't overwrite your backup.`;
+      setError(msg);
+      showToast({ status: "info", title: "Restore your vault first", description: msg });
+      return;
+    }
+
     if (action === "download") {
       const localKeys = getAllMerchantLinkKeys();
       if (Object.keys(localKeys).length === 0) {
@@ -377,9 +388,33 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
 
       if (action === "sync") {
         const localKeys = getAllMerchantLinkKeys();
+        let mergedKeys: Record<string, string> = { ...localKeys };
+
+        // Non-destructive sync: if a non-empty cloud vault already exists and decrypts
+        // with this same secret, merge cloud keys + local keys so syncing from a second
+        // browser never drops keys created on another device.
+        if (vaultStatus?.vault && (vaultStatus.vault.keyCount ?? 0) > 0) {
+          try {
+            const existing = await decryptMerchantKeyVault(
+              vaultStatus.vault,
+              resolved.secret,
+              true
+            );
+            mergedKeys = { ...existing.keys, ...localKeys };
+            refreshLocalCount();
+          } catch {
+            // Different passphrase/wallet rotation: only proceed if this browser has local keys.
+            if (Object.keys(localKeys).length === 0) {
+              throw new Error(
+                "Could not decrypt your existing cloud vault with this wallet/passphrase. Refusing to overwrite it with 0 local keys."
+              );
+            }
+          }
+        }
+
         const envelope = await encryptMerchantKeyVault(
           resolved.secret,
-          localKeys,
+          mergedKeys,
           {
             keyMode: resolved.keyMode,
             walletHint: resolved.walletHint,
@@ -657,25 +692,76 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         )}
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={busyAction !== null || isDemo}
-            onClick={() => void executeVaultAction("sync")}
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {keyMode === "wallet" ? (
-              <Icon name="wallet" className="size-3.5" />
-            ) : null}
-            {busyAction === "sync"
-              ? "Waiting for wallet…"
-              : localKeyCount === 0 && !vaultStatus?.hasVault
-                ? keyMode === "wallet"
-                  ? "Initialize vault with wallet"
-                  : "Initialize cloud vault"
-                : keyMode === "wallet"
+          {localKeyCount === 0 && (vaultStatus?.keyCount ?? 0) > 0 ? (
+            <>
+              <button
+                type="button"
+                disabled={busyAction !== null || !vaultStatus?.hasVault}
+                onClick={() => void executeVaultAction("restore-cloud")}
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {keyMode === "wallet" ? (
+                  <Icon name="wallet" className="size-3.5" />
+                ) : null}
+                {busyAction === "restore-cloud"
+                  ? "Decrypting…"
+                  : keyMode === "wallet"
+                    ? "Restore with wallet"
+                    : "Restore from cloud vault"}
+              </button>
+
+              <button
+                type="button"
+                disabled
+                title="Restore your backed-up keys into this browser first before syncing."
+                className="inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-muted opacity-50"
+              >
+                {keyMode === "wallet"
                   ? "Encrypt & sync with wallet"
                   : "Encrypt & sync cloud vault"}
-          </button>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={busyAction !== null || isDemo}
+                onClick={() => void executeVaultAction("sync")}
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {keyMode === "wallet" ? (
+                  <Icon name="wallet" className="size-3.5" />
+                ) : null}
+                {busyAction === "sync"
+                  ? "Waiting for wallet…"
+                  : localKeyCount === 0 && !vaultStatus?.hasVault
+                    ? keyMode === "wallet"
+                      ? "Initialize vault with wallet"
+                      : "Initialize cloud vault"
+                    : keyMode === "wallet"
+                      ? "Encrypt & sync with wallet"
+                      : "Encrypt & sync cloud vault"}
+              </button>
+
+              <button
+                type="button"
+                disabled={busyAction !== null || !vaultStatus?.hasVault}
+                title={
+                  !vaultStatus?.hasVault
+                    ? "Initialize or sync a cloud vault first before restoring."
+                    : undefined
+                }
+                onClick={() => void executeVaultAction("restore-cloud")}
+                className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busyAction === "restore-cloud"
+                  ? "Decrypting…"
+                  : keyMode === "wallet"
+                    ? "Restore with wallet"
+                    : "Restore from cloud vault"}
+              </button>
+            </>
+          )}
 
           {busyAction !== null ? (
             <button
@@ -686,24 +772,6 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               Cancel request
             </button>
           ) : null}
-
-          <button
-            type="button"
-            disabled={busyAction !== null || !vaultStatus?.hasVault}
-            title={
-              !vaultStatus?.hasVault
-                ? "Initialize or sync a cloud vault first before restoring."
-                : undefined
-            }
-            onClick={() => void executeVaultAction("restore-cloud")}
-            className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {busyAction === "restore-cloud"
-              ? "Decrypting…"
-              : keyMode === "wallet"
-                ? "Restore with wallet"
-                : "Restore from cloud vault"}
-          </button>
 
           <button
             type="button"
