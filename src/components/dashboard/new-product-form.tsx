@@ -314,10 +314,23 @@ export function NewProductForm() {
     });
   };
 
+  const MAX_DIGITAL_FILE_BYTES = 25 * 1024 * 1024;
+
   const handleFileSelect = async (selected: File | null) => {
-    setFile(selected);
     setFileHashPreview(null);
-    if (!selected) return;
+    if (!selected) {
+      setFile(null);
+      return;
+    }
+    if (selected.size > MAX_DIGITAL_FILE_BYTES) {
+      setFile(null);
+      setError(
+        `"${selected.name}" is ${formatBytes(selected.size)}, which exceeds the 25 MB digital file limit.`
+      );
+      return;
+    }
+    setError(null);
+    setFile(selected);
     try {
       const hex = await computeFileSha256Hex(selected);
       setFileHashPreview(hex);
@@ -963,7 +976,7 @@ export function NewProductForm() {
                   <div className="flex flex-col gap-2 rounded-[14px] border border-dashed border-line bg-surface-2/25 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13px] font-semibold text-fg">
-                        Digital deliverable file (any file type · max 25 MB)
+                        Digital deliverable file (any file type | max 25 MB)
                       </span>
                       <Chip tone="teal">Zero-Knowledge E2EE</Chip>
                     </div>
@@ -985,7 +998,7 @@ export function NewProductForm() {
                         {file.name} ({Math.max(1, Math.round(file.size / 1024))}{" "}
                         KB)
                         {fileHashPreview
-                          ? ` · SHA-256: ${fileHashPreview.slice(0, 16)}…`
+                          ? ` | SHA-256: ${fileHashPreview.slice(0, 16)}…`
                           : ""}
                       </p>
                     ) : null}
@@ -1008,7 +1021,9 @@ export function NewProductForm() {
                         {uploadProgress.processingServer
                           ? "Upload complete — finalizing product on server…"
                           : productType === "DIGITAL"
-                            ? "Uploading encrypted ciphertext"
+                            ? productImages.length > 0
+                              ? `Uploading encrypted file + ${productImages.length} ${productImages.length === 1 ? "image" : "images"}`
+                              : "Uploading encrypted ciphertext"
                             : "Uploading product media"}
                       </span>
                       <span className="font-mono font-semibold text-accent-text">
