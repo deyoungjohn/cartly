@@ -189,6 +189,8 @@ function buildPeriodSeries(
   return buckets.map((bucket) => {
     let ckb = 0;
     let rusd = 0;
+    let susd = 0;
+    let cusd = 0;
     let created = 0;
     let paid = 0;
 
@@ -204,6 +206,10 @@ function buildPeriodSeries(
           const amount = Number(order.amountDisplay) || 0;
           if (order.asset === "RUSD") {
             rusd += amount;
+          } else if (order.asset === "SUSD") {
+            susd += amount;
+          } else if (order.asset === "CUSD") {
+            cusd += amount;
           } else {
             ckb += amount;
           }
@@ -213,9 +219,11 @@ function buildPeriodSeries(
 
     return {
       label: bucket.label,
-      revenueUsd: rusd + ckb,
+      revenueUsd: rusd + ckb + susd + cusd,
       ckb,
       rusd,
+      susd,
+      cusd,
       created,
       paid,
     };
@@ -301,6 +309,7 @@ export function buildOverviewSnapshotFromOrders(
       previousRevenueUsd: 0,
       previousCheckoutsPaid: 0,
       series: buildPeriodSeries(period, orders, nowDate),
+      assets: buildAssetBreakdown(paid),
     };
   };
 

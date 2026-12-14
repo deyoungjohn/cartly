@@ -210,7 +210,14 @@ export default async function PublicReceiptPage({
             </div>
           </dl>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <MintSporeCard
+            orderId={order.id}
+            initialSpore={initialSpore}
+            sporeConfigured={sporeConfigured}
+            embedded
+          />
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-6">
             <Link
               href={`/pay/${order.product.slug}`}
               className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"
@@ -241,12 +248,6 @@ export default async function PublicReceiptPage({
               </Link>
             ) : null}
           </div>
-          <MintSporeCard
-            orderId={order.id}
-            initialSpore={initialSpore}
-            sporeConfigured={sporeConfigured}
-            embedded
-          />
         </Card>
       </div>
     </div>

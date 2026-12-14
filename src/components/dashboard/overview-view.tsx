@@ -159,16 +159,23 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
     { label: "Expired or failed", value: healthStats.expiredOrFailed },
   ];
 
-  // Dynamic Y-axis scaling for Paid revenue chart (never hardcodes USD "$" for CKB)
-  const revenueValues = revenueStats.series.map((pt) => pt.ckb + pt.rusd);
+  // Dynamic Y-axis scaling for Revenue chart (never hardcodes USD "$" for CKB)
+  const revenueValues = revenueStats.series.map(
+    (pt) => pt.ckb + pt.rusd + (pt.susd ?? 0) + (pt.cusd ?? 0)
+  );
   const maxRevenue = Math.max(...revenueValues, 0);
   const revenueAxisMax = maxRevenue > 0 ? Math.ceil(maxRevenue) : 1;
+  const activeRevenueAssets = (
+    [
+      revenueStats.revenueByAsset.CKB > 0 ? "CKB" : null,
+      revenueStats.revenueByAsset.RUSD > 0 ? "RUSD" : null,
+      (revenueStats.revenueByAsset.SUSD ?? 0) > 0 ? "SUSD" : null,
+      (revenueStats.revenueByAsset.CUSD ?? 0) > 0 ? "CUSD" : null,
+    ].filter(Boolean) as string[]
+  );
   const primaryRevenueAsset =
-    revenueStats.revenueByAsset.RUSD > 0 && revenueStats.revenueByAsset.CKB === 0
-      ? "RUSD"
-      : revenueStats.revenueByAsset.CKB > 0 && revenueStats.revenueByAsset.RUSD === 0
-        ? "CKB"
-        : null;
+    activeRevenueAssets.length === 1 ? activeRevenueAssets[0] : null;
+  const revenueAssetRows = revenueStats.assets ?? [];
   const revenueTicks = [1, 0.75, 0.5, 0.25, 0].map((frac) => {
     const val = revenueAxisMax * frac;
     const formatted = formatAssetNumber(val);
@@ -287,7 +294,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             <DailyRhythm heatmap={snapshot.heatmap} />
           </Card>
 
-          <Card className="flex min-w-0 flex-col gap-5 p-5 sm:p-6">
+          <Card className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[13px] font-medium text-muted">Revenue</p>
@@ -307,8 +314,47 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
               />
             </div>
 
-            <div className="relative flex flex-1 flex-col justify-between pt-4">
-              <div className="relative flex h-[210px] flex-col justify-between">
+            {revenueAssetRows.length > 0 ? (
+              <div className="overflow-hidden rounded-[12px] border border-line bg-surface-2">
+                <table className="w-full border-collapse text-left text-[12px]">
+                  <thead>
+                    <tr className="border-b border-line text-[11px] text-muted">
+                      <th scope="col" className="px-3 py-1.5 font-medium">
+                        Asset
+                      </th>
+                      <th scope="col" className="px-3 py-1.5 text-center font-medium">
+                        Payments
+                      </th>
+                      <th scope="col" className="px-3 py-1.5 text-right font-medium">
+                        Total
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {revenueAssetRows.map((row) => (
+                      <tr key={row.asset}>
+                        <td className="px-3 py-1.5 font-semibold text-fg">
+                          {row.asset}
+                        </td>
+                        <td className="px-3 py-1.5 text-center tabular-nums text-muted">
+                          {row.payments}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums text-fg">
+                          {row.amountDisplay}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+
+            <div className="relative flex flex-1 flex-col justify-end pt-1">
+              <div
+                className={`relative flex flex-col justify-between ${
+                  revenueAssetRows.length > 0 ? "h-[146px]" : "h-[200px]"
+                }`}
+              >
                 {revenueTicks.map((tick, idx) => (
                   <div
                     key={`${idx}-${tick}`}
@@ -328,12 +374,20 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                 {maxRevenue > 0 ? (
                   <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-stretch justify-between gap-2 px-1">
                     {revenueStats.series.map((pt) => {
-                      const val = pt.ckb + pt.rusd;
+                      const val =
+                        pt.ckb + pt.rusd + (pt.susd ?? 0) + (pt.cusd ?? 0);
+                      const maxBarPx = revenueAssetRows.length > 0 ? 126 : 180;
                       const barHeightPx =
                         val > 0
-                          ? Math.max(10, Math.round((val / revenueAxisMax) * 188))
+                          ? Math.max(10, Math.round((val / revenueAxisMax) * maxBarPx))
                           : 0;
                       const tooltip = [
+                        (pt.susd ?? 0) > 0
+                          ? `${formatAssetNumber(pt.susd ?? 0)} SUSD`
+                          : null,
+                        (pt.cusd ?? 0) > 0
+                          ? `${formatAssetNumber(pt.cusd ?? 0)} CUSD`
+                          : null,
                         pt.rusd > 0 ? `${formatAssetNumber(pt.rusd)} RUSD` : null,
                         pt.ckb > 0 ? `${formatAssetNumber(pt.ckb)} CKB` : null,
                       ]
@@ -347,7 +401,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                           {val > 0 ? (
                             <div
                               title={`${pt.label}: ${tooltip}`}
-                              className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-crypto-accent/85 transition-all hover:bg-crypto-accent"
+                              className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-crypto-accent opacity-90 transition-opacity hover:opacity-100"
                               style={{ height: `${barHeightPx}px` }}
                             />
                           ) : null}
@@ -444,7 +498,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                   return (
                     <li
                       key={row.asset}
-                      className="rounded-[14px] border border-line bg-surface-2/35 p-3.5"
+                      className="rounded-[14px] border border-line bg-surface-2 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
