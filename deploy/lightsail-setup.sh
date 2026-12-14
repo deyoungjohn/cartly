@@ -102,6 +102,19 @@ cmd_update() {
   git -C "$APP_DIR" checkout main
   git -C "$APP_DIR" pull --ff-only origin main
 
+  # Auto-sync merchant L1 treasury key from ~/cartly-fnn/merchant/ckb/key if present
+  local merchant_key_file="${FNN_DIR:-$HOME/cartly-fnn}/merchant/ckb/key"
+  if [ -f "$merchant_key_file" ] && [ -f "${APP_DIR}/.env" ] && ! grep -q '^MERCHANT_L1_KEY_B64=.' "${APP_DIR}/.env"; then
+    local merchant_key_b64
+    merchant_key_b64="$(base64 -w 0 "$merchant_key_file" 2>/dev/null || base64 "$merchant_key_file" | tr -d '\n')"
+    if grep -q '^MERCHANT_L1_KEY_B64=' "${APP_DIR}/.env"; then
+      sed -i "s|^MERCHANT_L1_KEY_B64=.*|MERCHANT_L1_KEY_B64=${merchant_key_b64}|" "${APP_DIR}/.env"
+    else
+      echo "MERCHANT_L1_KEY_B64=${merchant_key_b64}" >> "${APP_DIR}/.env"
+    fi
+    echo "Synced MERCHANT_L1_KEY_B64 from ${merchant_key_file} into ${APP_DIR}/.env"
+  fi
+
   echo "=== [2/3] Rebuilding & restarting Cartly ==="
   compose up -d --build
 

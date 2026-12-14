@@ -9,6 +9,7 @@ import {
   isValidPudgeTestnetAddress,
   PUDGE_EXPLORER_BASE,
   resolveCusdFaucetPrivKey,
+  resolveMerchantL1PrivKey,
 } from "@/lib/faucet/cusd";
 
 const MIN_CKB_CELL_SHANNONS = BigInt(61) * BigInt(100_000_000);
@@ -40,7 +41,13 @@ async function addUdtChangeOutputIfNeeded(
 
 /**
  * Executes a direct Nervos Pudge Testnet L1 payout to a merchant's `ckt1...` wallet
- * for CKB, CUSD, or SUSD using the server's configured Pudge treasury signer.
+ * for CKB, CUSD, or SUSD.
+ *
+ * - CKB & SUSD use the merchant L1 treasury key (`MERCHANT_L1_PRIVKEY` / `MERCHANT_L1_KEY_B64`),
+ *   falling back to `CUSD_FAUCET_PRIVKEY` / `CUSD_FAUCET_KEY_B64` if unset.
+ * - CUSD prefers the CUSD issuer key (`CUSD_FAUCET_PRIVKEY` / `CUSD_FAUCET_KEY_B64`) so
+ *   owner-mode transfers work without requiring pre-split CUSD cells, falling back to the
+ *   merchant L1 key if unset.
  */
 export async function executeL1PayoutTransfer(params: {
   recipientAddress: string;
@@ -54,7 +61,11 @@ export async function executeL1PayoutTransfer(params: {
     );
   }
 
-  const privKey = resolveCusdFaucetPrivKey();
+  const privKey =
+    params.asset === "CUSD"
+      ? resolveCusdFaucetPrivKey() ?? resolveMerchantL1PrivKey()
+      : resolveMerchantL1PrivKey() ?? resolveCusdFaucetPrivKey();
+
   if (!privKey) {
     throw new Error(
       "L1 payout treasury signer is not configured on this server yet."
@@ -121,7 +132,7 @@ export async function executeL1PayoutTransfer(params: {
     });
 
     await tx.addCellDepsOfKnownScripts(client, ccc.KnownScript.XUdt);
-    // If treasury is not the CUSD issuer, collect existing CUSD UDT cells as inputs.
+    // If signer is not the CUSD issuer, collect existing CUSD UDT cells as inputs.
     if (expectedArgs !== configuredArgs) {
       await tx.completeInputsByUdt(signer, typeScript);
       await addUdtChangeOutputIfNeeded(tx, client, signer, typeScript);
@@ -157,9 +168,11 @@ export async function executeL1PayoutTransfer(params: {
     try {
       await tx.completeInputsByUdt(signer, typeScript);
       await addUdtChangeOutputIfNeeded(tx, client, signer, typeScript);
-    } catch {
+    } catch (err) {
+      const signerAddr = await signer.getRecommendedAddress().catch(() => "unknown");
+      const detail = err instanceof Error ? err.message : String(err);
       throw new Error(
-        "The testnet L1 treasury wallet does not currently hold enough on-chain SUSD cells for a direct L1 withdrawal. Fund the treasury with SUSD or withdraw via a Fiber invoice (fibt1…)."
+        `L1 treasury (${signerAddr.slice(0, 14)}…${signerAddr.slice(-6)}) could not assemble SUSD cells (${detail}). Ensure MERCHANT_L1_KEY_B64 is set and holds enough SUSD, or withdraw via Fiber (fibt1…).`
       );
     }
     await tx.completeInputsByCapacity(signer);
