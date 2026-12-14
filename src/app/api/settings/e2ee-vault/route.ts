@@ -136,6 +136,29 @@ export async function PUT(request: NextRequest) {
     const { signerAddress: _omitSigner, ...vaultEnvelope } = parsed.data;
     void _omitSigner;
 
+    // Prevent an empty new browser (0 local keys) from accidentally wiping a non-empty cloud vault.
+    if (vaultEnvelope.keyCount === 0 && merchant.encryptedKeyVault) {
+      let existingKeyCount = 0;
+      try {
+        const existingRaw = JSON.parse(merchant.encryptedKeyVault) as {
+          keyCount?: unknown;
+        };
+        if (typeof existingRaw?.keyCount === "number") {
+          existingKeyCount = existingRaw.keyCount;
+        }
+      } catch {
+        existingKeyCount = 0;
+      }
+      if (existingKeyCount > 0) {
+        return NextResponse.json(
+          {
+            error: `Refusing to overwrite your encrypted cloud vault (${existingKeyCount} backed-up ${existingKeyCount === 1 ? "key" : "keys"}) with 0 local keys. Restore your vault into this browser first.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const now = new Date();
     const serialized = JSON.stringify(vaultEnvelope);
 
