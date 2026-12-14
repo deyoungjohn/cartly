@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { KpiCard, StackedAssetTotals } from "@/components/dashboard/kpi-card";
 import { OrdersTable } from "@/components/dashboard/orders-table";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/primitives";
 import {
   formatAssetNumber,
-  formatAssetTotals,
   sharePercent,
   type HeatmapData,
   type OverviewSnapshot,
@@ -296,15 +295,18 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
 
           <Card className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-[13px] font-medium text-muted">Revenue</p>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="font-heading text-3xl font-semibold tracking-tight tabular-nums text-fg">
-                    {formatAssetTotals(revenueStats.revenueByAsset)}
-                  </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-[13px] font-medium text-muted">Revenue</p>
                   <Chip tone={revenueStats.checkoutsPaid > 0 ? "success" : "muted"}>
                     {revenueStats.checkoutsPaid > 0 ? "live" : "steady"}
                   </Chip>
+                </div>
+                <div className="mt-1.5">
+                  <StackedAssetTotals
+                    totals={revenueStats.revenueByAsset}
+                    size="hero"
+                  />
                 </div>
               </div>
               <PeriodTabs
@@ -432,7 +434,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             icon="trendUp"
             tint="teal"
             label="Revenue · 7 days"
-            value={formatAssetTotals(snapshot.kpis.revenueByAsset)}
+            value={<StackedAssetTotals totals={snapshot.kpis.revenueByAsset} size="kpi" />}
             chip={
               <Chip tone={snapshot.kpis.paidPayments > 0 ? "success" : "muted"}>
                 {snapshot.kpis.paidPayments > 0 ? "live" : "steady"}

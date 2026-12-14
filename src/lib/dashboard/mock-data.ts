@@ -297,7 +297,7 @@ export function formatAssetNumber(amount: number): string {
  * Formats multi-asset Fiber revenue honestly using native asset tickers
  * (never prefixing CKB totals with a USD `$` sign).
  */
-export function formatAssetTotals(totals: AssetTotals): string {
+export function formatAssetTotalLines(totals: AssetTotals): string[] {
   const parts: string[] = [];
   if ((totals.SUSD ?? 0) > 0) {
     parts.push(`${formatAssetNumber(totals.SUSD ?? 0)} SUSD`);
@@ -311,7 +311,11 @@ export function formatAssetTotals(totals: AssetTotals): string {
   if (totals.CKB > 0) {
     parts.push(`${formatAssetNumber(totals.CKB)} CKB`);
   }
-  return parts.length > 0 ? parts.join(" · ") : "0 CKB";
+  return parts.length > 0 ? parts : ["0 CKB"];
+}
+
+export function formatAssetTotals(totals: AssetTotals): string {
+  return formatAssetTotalLines(totals).join(" · ");
 }
 
 export function formatUsd(amount: number): string {
