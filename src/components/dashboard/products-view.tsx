@@ -2,6 +2,13 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
+import { MorphSelect } from "@/components/ui/morph-select";
+import {
+  MAX_PRODUCT_IMAGE_BYTES,
+  MAX_PRODUCT_IMAGES,
+} from "@/lib/product-images";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Icon } from "@/components/ui/icons";
 import { Card, Chip } from "@/components/ui/primitives";
@@ -52,6 +59,148 @@ export function ProductsView() {
   const [vaultVersion, setVaultVersion] = useState(0);
   const [brokenThumbUrls, setBrokenThumbUrls] = useState<ReadonlySet<string>>(() => new Set());
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const editImageInputRef = useRef<HTMLInputElement | null>(null);
+  const editBackdropMouseDownRef = useRef(false);
+
+  const [editingProduct, setEditingProduct] = useState<ProductListItem | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editAsset, setEditAsset] = useState<"CKB" | "SUSD" | "CUSD" | "RUSD">("CKB");
+  const [editKeepImages, setEditKeepImages] = useState<string[]>([]);
+  const [editNewImages, setEditNewImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const openEditModal = (item: ProductListItem) => {
+    setEditingProduct(item);
+    setEditTitle(item.title);
+    setEditDescription(item.description);
+    setEditPrice(item.priceDisplay);
+    setEditAsset(item.asset);
+    setEditKeepImages(item.images ?? []);
+    setEditNewImages((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+    setEditError(null);
+  };
+
+  const closeEditModal = () => {
+    if (editSaving) return;
+    setEditNewImages((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+    setEditingProduct(null);
+    setEditError(null);
+  };
+
+  const handleEditAddImages = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const totalCurrent = editKeepImages.length + editNewImages.length;
+    const remaining = MAX_PRODUCT_IMAGES - totalCurrent;
+    if (remaining <= 0) {
+      setEditError(`You can keep at most ${MAX_PRODUCT_IMAGES} images per product.`);
+      return;
+    }
+    const accepted: Array<{ file: File; previewUrl: string }> = [];
+    for (const file of Array.from(files).slice(0, remaining)) {
+      if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+        setEditError(`"${file.name}" is not a supported image (use JPG, PNG, WebP, or GIF).`);
+        return;
+      }
+      if (file.size > MAX_PRODUCT_IMAGE_BYTES) {
+        setEditError(`"${file.name}" exceeds the 5 MB per-image limit.`);
+        return;
+      }
+      accepted.push({ file, previewUrl: URL.createObjectURL(file) });
+    }
+    setEditError(null);
+    setEditNewImages((prev) => [...prev, ...accepted]);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    const trimmedTitle = editTitle.trim();
+    const trimmedDesc = editDescription.trim();
+    const trimmedPrice = editPrice.trim();
+    if (trimmedTitle.length < 2) {
+      setEditError("Product title must be at least 2 characters.");
+      return;
+    }
+    if (trimmedDesc.length < 2) {
+      setEditError("Product description must be at least 2 characters.");
+      return;
+    }
+    if (!/^\d+(\.\d{1,8})?$/.test(trimmedPrice) || Number(trimmedPrice) <= 0) {
+      setEditError("Enter a valid positive price.");
+      return;
+    }
+
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const form = new FormData();
+      form.append("title", trimmedTitle);
+      form.append("description", trimmedDesc);
+      form.append("priceDisplay", trimmedPrice);
+      form.append("asset", editAsset);
+      form.append("keepImageUrls", JSON.stringify(editKeepImages));
+      for (const img of editNewImages) {
+        form.append("images", img.file);
+      }
+
+      const res = await fetch(`/api/products/${editingProduct.id}`, {
+        method: "PATCH",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update product.");
+      }
+
+      const updatedImages: string[] = Array.isArray(data.product?.images)
+        ? data.product.images
+        : editKeepImages;
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === editingProduct.id
+            ? {
+                ...p,
+                title: data.product?.title ?? trimmedTitle,
+                description: data.product?.description ?? trimmedDesc,
+                priceDisplay: data.product?.priceDisplay ?? trimmedPrice,
+                asset: (data.product?.asset ?? editAsset) as ProductListItem["asset"],
+                images: updatedImages,
+              }
+            : p
+        )
+      );
+      setBrokenThumbUrls((prev) => {
+        const next = new Set(prev);
+        updatedImages.forEach((u) => next.delete(u));
+        return next;
+      });
+      setVaultNotice({
+        tone: "success",
+        text: `Updated "${trimmedTitle}".`,
+      });
+      setEditNewImages((prev) => {
+        prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+        return [];
+      });
+      setEditingProduct(null);
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update product."
+      );
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   // Smooth expandable row state (Openrail double-rAF + CSS grid-template-rows formula)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -759,6 +908,14 @@ export function ProductsView() {
                                           {item.orderCount}
                                         </strong>
                                       </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditModal(item)}
+                                        className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-[12px] font-semibold text-fg transition-colors hover:bg-surface-2"
+                                      >
+                                        <Icon name="settings" className="size-3.5 text-muted" />
+                                        Edit details
+                                      </button>
                                     </div>
                                   </div>
                                 </div>
@@ -775,6 +932,228 @@ export function ProductsView() {
           </div>
         )}
       </Card>
+
+      {editingProduct && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-product-modal-title"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+              onMouseDown={(e) => {
+                editBackdropMouseDownRef.current = e.target === e.currentTarget;
+              }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget && editBackdropMouseDownRef.current) {
+                  closeEditModal();
+                }
+                editBackdropMouseDownRef.current = false;
+              }}
+            >
+              <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-card border border-line bg-surface p-5 shadow-2xl sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3
+                      id="edit-product-modal-title"
+                      className="font-heading text-lg font-semibold text-fg"
+                    >
+                      Edit product details
+                    </h3>
+                    <p className="mt-0.5 font-mono text-[12px] text-muted">
+                      /pay/{editingProduct.slug}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close edit product modal"
+                    onClick={closeEditModal}
+                    className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+                  >
+                    <Icon name="close" className="size-4" />
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={handleSaveEdit}
+                  className="mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+                >
+                  {editError ? (
+                    <div className="rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[12.5px] text-danger">
+                      {editError}
+                    </div>
+                  ) : null}
+
+                  <FloatingLabelInput
+                    id="edit-product-title"
+                    label="Product title"
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="edit-product-description"
+                      className="text-[12px] font-medium text-muted"
+                    >
+                      Description
+                    </label>
+                    <textarea
+                      id="edit-product-description"
+                      rows={3}
+                      required
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="w-full rounded-control border border-line bg-surface px-3.5 py-2.5 text-[13.5px] text-fg outline-none transition-colors focus:border-accent"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FloatingLabelInput
+                      id="edit-product-price"
+                      label="Price"
+                      required
+                      inputMode="decimal"
+                      value={editPrice}
+                      onChange={(e) => setEditPrice(e.target.value)}
+                    />
+                    <MorphSelect
+                      label="Settlement asset"
+                      value={editAsset}
+                      onChange={(val) =>
+                        setEditAsset(val as "CKB" | "SUSD" | "CUSD" | "RUSD")
+                      }
+                      options={[
+                        { value: "CKB", label: "CKB (Nervos Fiber)" },
+                        { value: "SUSD", label: "SUSD (Stablecoin)" },
+                        { value: "CUSD", label: "CUSD (CartlyUSD)" },
+                        { value: "RUSD", label: "RUSD (Legacy)" },
+                      ]}
+                    />
+                  </div>
+
+                  {/* Product Gallery Images */}
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-line bg-surface-2 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-fg">
+                        Product images ({editKeepImages.length + editNewImages.length} / {MAX_PRODUCT_IMAGES})
+                      </span>
+                      {editKeepImages.length + editNewImages.length < MAX_PRODUCT_IMAGES ? (
+                        <button
+                          type="button"
+                          onClick={() => editImageInputRef.current?.click()}
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-line bg-surface px-2.5 text-[11.5px] font-semibold text-fg hover:bg-surface-2"
+                        >
+                          <Icon name="plus" className="size-3" />
+                          Add images
+                        </button>
+                      ) : null}
+                      <input
+                        ref={editImageInputRef}
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={(e) => {
+                          handleEditAddImages(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
+
+                    {editKeepImages.length === 0 && editNewImages.length === 0 ? (
+                      <p className="text-[12px] text-muted">
+                        No images attached. Upload up to {MAX_PRODUCT_IMAGES} images (JPG, PNG, WebP, or GIF, max 5 MB each).
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-5 gap-2">
+                        {editKeepImages.map((url, idx) => (
+                          <div
+                            key={url}
+                            className="relative aspect-square overflow-hidden rounded-[10px] border border-line bg-surface"
+                          >
+                            {!brokenThumbUrls.has(url) ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={url}
+                                alt={`Image ${idx + 1}`}
+                                onError={() =>
+                                  setBrokenThumbUrls((prev) => new Set(prev).add(url))
+                                }
+                                className="size-full object-cover"
+                              />
+                            ) : (
+                              <div className="grid size-full place-items-center text-muted">
+                                <Icon name="asset" className="size-4" />
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              aria-label="Remove existing image"
+                              onClick={() =>
+                                setEditKeepImages((prev) =>
+                                  prev.filter((u) => u !== url)
+                                )
+                              }
+                              className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-black/75 text-white hover:bg-black"
+                            >
+                              <Icon name="close" className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+                        {editNewImages.map((img, idx) => (
+                          <div
+                            key={img.previewUrl}
+                            className="relative aspect-square overflow-hidden rounded-[10px] border border-accent bg-surface"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img.previewUrl}
+                              alt={`New image ${idx + 1}`}
+                              className="size-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove new image"
+                              onClick={() => {
+                                URL.revokeObjectURL(img.previewUrl);
+                                setEditNewImages((prev) =>
+                                  prev.filter((item) => item.previewUrl !== img.previewUrl)
+                                );
+                              }}
+                              className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-black/75 text-white hover:bg-black"
+                            >
+                              <Icon name="close" className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-1 flex items-center justify-end gap-2.5 border-t border-line pt-4">
+                    <button
+                      type="button"
+                      disabled={editSaving}
+                      onClick={closeEditModal}
+                      className="inline-flex h-10 cursor-pointer items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={editSaving}
+                      className="inline-flex h-10 cursor-pointer items-center rounded-control bg-accent px-5 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+                    >
+                      {editSaving ? "Saving…" : "Save changes"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </>
   );
 }
