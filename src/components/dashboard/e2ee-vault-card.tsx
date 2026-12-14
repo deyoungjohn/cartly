@@ -2,6 +2,7 @@
 
 import { ccc } from "@ckb-ccc/connector-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useToast } from "@/components/providers/toast-provider";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
 import { Icon } from "@/components/ui/icons";
@@ -741,24 +742,25 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
-      {/* Modal Wallet Picker */}
-      {pendingWalletAction ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="vault-wallet-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-          onMouseDown={(e) => {
-            backdropMouseDownRef.current = e.target === e.currentTarget;
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && backdropMouseDownRef.current) {
-              setPendingWalletAction(null);
-            }
-            backdropMouseDownRef.current = false;
-          }}
-        >
-          <div className="w-full max-w-md rounded-card border border-line bg-surface p-5 shadow-2xl sm:p-6">
+      {/* Modal Wallet Picker (portaled to document.body to escape FolderTabs transform/overflow clipping) */}
+      {pendingWalletAction && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="vault-wallet-modal-title"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+              onMouseDown={(e) => {
+                backdropMouseDownRef.current = e.target === e.currentTarget;
+              }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget && backdropMouseDownRef.current) {
+                  setPendingWalletAction(null);
+                }
+                backdropMouseDownRef.current = false;
+              }}
+            >
+              <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-card border border-line bg-surface p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
@@ -783,7 +785,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               </button>
             </div>
 
-            <div className="mt-4 max-h-[55vh] space-y-2 overflow-y-auto pr-0.5">
+            <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {hasCccNonJoyId ? (
                 <button
                   type="button"
@@ -842,8 +844,10 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 

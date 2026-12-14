@@ -1117,8 +1117,8 @@ export function HostedCheckout({
                   Full encrypted payment link required
                 </h2>
                 <p className="mt-2 max-w-md text-[14px] leading-relaxed text-muted">
-                  <strong className="text-fg">{product.title}</strong> is
-                  end-to-end encrypted by{" "}
+                  <strong className="text-fg">{product.title}</strong> is a
+                  digital product encrypted by{" "}
                   <strong className="text-fg">{product.merchantName}</strong>.
                   Cartly never sees the file or holds the full decryption key.
                 </p>
