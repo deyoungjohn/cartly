@@ -27,8 +27,13 @@ export function PayoutsView({
 }) {
   const [snapshot, setSnapshot] = useState<PayoutsSnapshot>(initialSnapshot);
   const [period, setPeriod] = useState<Period>("30d");
-  const [entryMode, setEntryMode] = useState<"single" | "bulk">("single");
-  const [recipient, setRecipient] = useState(initialSnapshot.defaultRecipient ?? "");
+  const [entryMode, setEntryMode] = useState<"wallet" | "fiber" | "bulk">("wallet");
+  const [walletRecipient, setWalletRecipient] = useState(
+    initialSnapshot.savedPayoutWallet ?? ""
+  );
+  const [fiberRecipient, setFiberRecipient] = useState(
+    initialSnapshot.defaultRecipient ?? ""
+  );
   const [asset, setAsset] = useState<"CKB" | "SUSD" | "CUSD" | "RUSD">(() => {
     const avail = initialSnapshot.availableByAsset;
     if ((avail?.SUSD ?? 0) > 0) return "SUSD";
@@ -85,7 +90,9 @@ export function PayoutsView({
     targetAsset: "CKB" | "SUSD" | "CUSD" | "RUSD",
     targetAmount: number
   ) => {
-    setEntryMode("single");
+    if (entryMode === "bulk") {
+      setEntryMode("wallet");
+    }
     setAsset(targetAsset);
     setAmount(String(targetAmount));
     setError(null);
@@ -96,11 +103,19 @@ export function PayoutsView({
     setNotice(null);
 
     let payloadCsv = csv.trim();
-    if (entryMode === "single") {
-      const r = recipient.trim();
+    if (entryMode === "wallet" || entryMode === "fiber") {
+      const r = (entryMode === "wallet" ? walletRecipient : fiberRecipient).trim();
       const a = amount.trim();
       if (!r) {
-        setError("Paste a Fiber invoice (fibt1…) or Fiber node pubkey (02…/03…).");
+        setError(
+          entryMode === "wallet"
+            ? "Enter a Pudge testnet payout wallet address (ckt1…) or save one in Settings."
+            : "Paste a Fiber invoice (fibt1…) or Fiber node pubkey (02…/03…)."
+        );
+        return;
+      }
+      if (entryMode === "wallet" && !/^ckt1[0-9a-z]{30,160}$/i.test(r)) {
+        setError("Direct wallet payouts require a Pudge testnet address starting with ckt1….");
         return;
       }
       if (!/^\d+(\.\d{1,8})?$/.test(a) || Number(a) <= 0) {
@@ -131,10 +146,12 @@ export function PayoutsView({
       if (data.snapshot) {
         setSnapshot(data.snapshot);
       }
-      if (entryMode === "single") {
+      if (entryMode === "wallet") {
+        setAmount("");
+      } else if (entryMode === "fiber") {
         setAmount("");
         if (!snapshot.defaultRecipient) {
-          setRecipient("");
+          setFiberRecipient("");
         }
       } else {
         setCsv("");
@@ -172,7 +189,7 @@ export function PayoutsView({
         setError(data.error ?? "Fiber payout dispatch failed.");
         return;
       }
-      setNotice("Fiber payout settled on Nervos Fiber Network.");
+      setNotice("Payout settled. Click the Explorer link in the table below to verify on-chain.");
     } catch {
       setError("Network error while dispatching Fiber payout.");
     } finally {
@@ -235,7 +252,7 @@ export function PayoutsView({
                   type="button"
                   onClick={() => handlePrefillAsset(item.asset, item.amount)}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-[14px] border px-4 py-3 text-left transition-colors ${
-                    entryMode === "single" && asset === item.asset
+                    entryMode !== "bulk" && asset === item.asset
                       ? "border-accent bg-surface-2"
                       : "border-line bg-surface hover:bg-surface-2"
                   }`}
@@ -396,16 +413,30 @@ export function PayoutsView({
                   <button
                     type="button"
                     onClick={() => {
-                      setEntryMode("single");
+                      setEntryMode("wallet");
                       setError(null);
                     }}
-                    className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
-                      entryMode === "single"
+                    className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors ${
+                      entryMode === "wallet"
                         ? "bg-accent text-accent-ink"
                         : "text-muted hover:text-fg"
                     }`}
                   >
-                    Single
+                    My Wallet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryMode("fiber");
+                      setError(null);
+                    }}
+                    className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors ${
+                      entryMode === "fiber"
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    Fiber
                   </button>
                   <button
                     type="button"
@@ -413,7 +444,7 @@ export function PayoutsView({
                       setEntryMode("bulk");
                       setError(null);
                     }}
-                    className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
+                    className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors ${
                       entryMode === "bulk"
                         ? "bg-accent text-accent-ink"
                         : "text-muted hover:text-fg"
@@ -425,14 +456,30 @@ export function PayoutsView({
               }
             />
 
-            {entryMode === "single" ? (
+            {entryMode === "wallet" || entryMode === "fiber" ? (
               <div className="flex flex-1 flex-col gap-3.5">
-                <FloatingLabelInput
-                  id="payout-recipient"
-                  label="Fiber invoice (fibt1…) or node pubkey (02…/03…)"
-                  value={recipient}
-                  onChange={(e) => setRecipient(e.target.value)}
-                />
+                {entryMode === "wallet" ? (
+                  <div className="flex flex-col gap-1.5">
+                    <FloatingLabelInput
+                      id="payout-wallet-recipient"
+                      label="Payout wallet address (ckt1…)"
+                      value={walletRecipient}
+                      onChange={(e) => setWalletRecipient(e.target.value)}
+                    />
+                    <p className="text-[11.5px] text-muted">
+                      {snapshot.savedPayoutWallet
+                        ? "Pre-filled from your saved payout wallet in Settings. Settles directly on Nervos Pudge L1."
+                        : "Paste any Pudge testnet ckt1… address (JoyID, MetaMask, Rabby, or UTXO Global)."}
+                    </p>
+                  </div>
+                ) : (
+                  <FloatingLabelInput
+                    id="payout-fiber-recipient"
+                    label="Fiber invoice (fibt1…) or node pubkey (02…/03…)"
+                    value={fiberRecipient}
+                    onChange={(e) => setFiberRecipient(e.target.value)}
+                  />
+                )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <MorphSelect
@@ -470,9 +517,9 @@ export function PayoutsView({
                 </div>
 
                 <p className="text-[12px] leading-relaxed text-muted">
-                  Queued payouts are saved in PostgreSQL and dispatched live
-                  over Fiber channels only when you click{" "}
-                  <strong>Approve &amp; send</strong> below.
+                  {entryMode === "wallet"
+                    ? "Queued withdrawals settle directly on Nervos Pudge L1 (min 61 CKB for native CKB; any amount for CUSD/SUSD) once you click Approve & send below."
+                    : "Queued payouts are saved in PostgreSQL and dispatched live over Fiber channels only when you click Approve & send below."}
                 </p>
               </div>
             ) : (
@@ -523,17 +570,21 @@ export function PayoutsView({
                 onClick={() => void handleCreatePayouts()}
                 disabled={
                   submitting ||
-                  (entryMode === "single"
-                    ? !recipient.trim() || !amount.trim()
-                    : !csv.trim())
+                  (entryMode === "wallet"
+                    ? !walletRecipient.trim() || !amount.trim()
+                    : entryMode === "fiber"
+                      ? !fiberRecipient.trim() || !amount.trim()
+                      : !csv.trim())
                 }
                 className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {submitting
                   ? "Saving…"
-                  : entryMode === "single"
-                    ? "Queue payout"
-                    : "Queue payouts"}
+                  : entryMode === "wallet"
+                    ? "Queue wallet withdrawal"
+                    : entryMode === "fiber"
+                      ? "Queue Fiber payout"
+                      : "Queue payouts"}
               </button>
             </div>
           </Card>

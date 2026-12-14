@@ -7,6 +7,7 @@ import {
   getConfiguredUdtScript,
 } from "@/lib/fiber/client";
 import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
+import { executeL1PayoutTransfer } from "@/lib/payouts/l1-transfer";
 import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import {
   getLivePayoutsSnapshot,
@@ -44,13 +45,55 @@ export async function POST(
     }
 
     if (isCkbAddress(payout.recipient)) {
-      return NextResponse.json(
-        {
-          error:
-            "Off-chain Fiber send_payment requires a Fiber invoice (fibt1…) or Fiber node pubkey (02…/03…) for keysend. L1 CKB addresses (ckt1…) settle via channel close.",
-        },
-        { status: 400 }
-      );
+      try {
+        const l1 = await executeL1PayoutTransfer({
+          recipientAddress: payout.recipient,
+          asset: payout.asset,
+          amountMinorUnits: payout.amount,
+        });
+
+        await db.payout.update({
+          where: { id: payout.id },
+          data: {
+            status: "COMPLETED",
+            paymentHash: l1.txHash,
+            channelFundingTxHash: l1.txHash,
+            feeDisplay: "L1 network fee",
+            errorMessage: null,
+            executedAt: new Date(),
+          },
+        });
+
+        const snapshot = await getLivePayoutsSnapshot();
+        return NextResponse.json({
+          payoutId: payout.id,
+          status: "COMPLETED",
+          paymentHash: l1.txHash,
+          explorerUrl: l1.explorerUrl,
+          snapshot,
+        });
+      } catch (err) {
+        const reason =
+          err instanceof Error
+            ? err.message
+            : "L1 CKB/xUDT transfer failed on Pudge testnet.";
+        console.error("POST /api/payouts/[id]/execute L1 transfer error:", err);
+
+        await db.payout.update({
+          where: { id: payout.id },
+          data: {
+            status: "FAILED",
+            errorMessage: reason.slice(0, 240),
+            executedAt: new Date(),
+          },
+        });
+
+        const snapshot = await getLivePayoutsSnapshot();
+        return NextResponse.json(
+          { error: reason, snapshot },
+          { status: 502 }
+        );
+      }
     }
 
     if (!merchant.customFnnRpcUrl && !process.env.MERCHANT_FNN_RPC_URL) {
