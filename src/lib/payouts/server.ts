@@ -303,18 +303,57 @@ export async function getLivePayoutsSnapshot(): Promise<PayoutsSnapshot> {
 
   try {
     const { merchant, isDemo } = await getActiveMerchant();
-    const records = await db.payout.findMany({
-      where: { merchantId: merchant.id },
-      orderBy: { createdAt: "desc" },
-      take: 200,
-    });
+    const [records, paidOrders] = await Promise.all([
+      db.payout.findMany({
+        where: { merchantId: merchant.id },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+      }),
+      db.order.findMany({
+        where: { merchantId: merchant.id, status: "PAID" },
+        select: { asset: true, amountDisplay: true },
+      }),
+    ]);
+
+    const earned: AssetTotals = { CKB: 0, RUSD: 0, SUSD: 0, CUSD: 0 };
+    for (const o of paidOrders) {
+      const amt = Number(o.amountDisplay) || 0;
+      if (o.asset === "SUSD") earned.SUSD = (earned.SUSD ?? 0) + amt;
+      else if (o.asset === "CUSD") earned.CUSD = (earned.CUSD ?? 0) + amt;
+      else if (o.asset === "RUSD") earned.RUSD += amt;
+      else earned.CKB += amt;
+    }
+
+    const committed: AssetTotals = { CKB: 0, RUSD: 0, SUSD: 0, CUSD: 0 };
+    for (const r of records) {
+      if (r.status === "FAILED") continue;
+      const amt = Number(r.amountDisplay) || 0;
+      if (r.asset === "SUSD") committed.SUSD = (committed.SUSD ?? 0) + amt;
+      else if (r.asset === "CUSD") committed.CUSD = (committed.CUSD ?? 0) + amt;
+      else if (r.asset === "RUSD") committed.RUSD += amt;
+      else committed.CKB += amt;
+    }
+
+    const round8 = (n: number) => Math.max(0, Math.round(n * 1e8) / 1e8);
+    const availableByAsset: AssetTotals = {
+      CKB: round8(earned.CKB - committed.CKB),
+      SUSD: round8((earned.SUSD ?? 0) - (committed.SUSD ?? 0)),
+      CUSD: round8((earned.CUSD ?? 0) - (committed.CUSD ?? 0)),
+      RUSD: round8(earned.RUSD - committed.RUSD),
+    };
+
     const channelTxMap = await resolveChannelFundingTxMap();
-    return buildPayoutsSnapshotFromRecords(
+    const base = buildPayoutsSnapshotFromRecords(
       records,
       !isDemo && Boolean(merchant.customFnnRpcUrl),
       nowDate,
       channelTxMap
     );
+    return {
+      ...base,
+      availableByAsset,
+      defaultRecipient: isDemo ? null : merchant.fiberNodePubkey ?? null,
+    };
   } catch {
     return fallback;
   }

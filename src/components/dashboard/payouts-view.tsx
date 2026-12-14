@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { KpiCard, StackedAssetTotals } from "@/components/dashboard/kpi-card";
+import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
+import { MorphSelect } from "@/components/ui/morph-select";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   Card,
@@ -25,6 +27,17 @@ export function PayoutsView({
 }) {
   const [snapshot, setSnapshot] = useState<PayoutsSnapshot>(initialSnapshot);
   const [period, setPeriod] = useState<Period>("30d");
+  const [entryMode, setEntryMode] = useState<"single" | "bulk">("single");
+  const [recipient, setRecipient] = useState(initialSnapshot.defaultRecipient ?? "");
+  const [asset, setAsset] = useState<"CKB" | "SUSD" | "CUSD" | "RUSD">(() => {
+    const avail = initialSnapshot.availableByAsset;
+    if ((avail?.SUSD ?? 0) > 0) return "SUSD";
+    if ((avail?.CUSD ?? 0) > 0) return "CUSD";
+    if ((avail?.CKB ?? 0) > 0) return "CKB";
+    if ((avail?.RUSD ?? 0) > 0) return "RUSD";
+    return "CKB";
+  });
+  const [amount, setAmount] = useState("");
   const [csv, setCsv] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [executingId, setExecutingId] = useState<string | null>(null);
@@ -49,17 +62,62 @@ export function PayoutsView({
     return primaryAsset && val > 0 ? `${formatted} ${primaryAsset}` : formatted;
   });
 
+  const availableAssets: Array<{
+    asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
+    amount: number;
+  }> = [
+    { asset: "SUSD" as const, amount: snapshot.availableByAsset?.SUSD ?? 0 },
+    { asset: "CUSD" as const, amount: snapshot.availableByAsset?.CUSD ?? 0 },
+    { asset: "CKB" as const, amount: snapshot.availableByAsset?.CKB ?? 0 },
+    { asset: "RUSD" as const, amount: snapshot.availableByAsset?.RUSD ?? 0 },
+  ].filter((row) => row.amount > 0);
+
+  const selectedAssetAvailable =
+    asset === "SUSD"
+      ? (snapshot.availableByAsset?.SUSD ?? 0)
+      : asset === "CUSD"
+        ? (snapshot.availableByAsset?.CUSD ?? 0)
+        : asset === "RUSD"
+          ? (snapshot.availableByAsset?.RUSD ?? 0)
+          : (snapshot.availableByAsset?.CKB ?? 0);
+
+  const handlePrefillAsset = (
+    targetAsset: "CKB" | "SUSD" | "CUSD" | "RUSD",
+    targetAmount: number
+  ) => {
+    setEntryMode("single");
+    setAsset(targetAsset);
+    setAmount(String(targetAmount));
+    setError(null);
+  };
+
   const handleCreatePayouts = async () => {
     setError(null);
     setNotice(null);
-    if (!csv.trim()) return;
+
+    let payloadCsv = csv.trim();
+    if (entryMode === "single") {
+      const r = recipient.trim();
+      const a = amount.trim();
+      if (!r) {
+        setError("Paste a Fiber invoice (fibt1…) or Fiber node pubkey (02…/03…).");
+        return;
+      }
+      if (!/^\d+(\.\d{1,8})?$/.test(a) || Number(a) <= 0) {
+        setError("Enter a valid positive withdrawal amount.");
+        return;
+      }
+      payloadCsv = `${r},${asset},${a}`;
+    } else if (!payloadCsv) {
+      return;
+    }
 
     setSubmitting(true);
     try {
       const res = await fetch("/api/payouts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csv }),
+        body: JSON.stringify({ csv: payloadCsv }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -73,7 +131,14 @@ export function PayoutsView({
       if (data.snapshot) {
         setSnapshot(data.snapshot);
       }
-      setCsv("");
+      if (entryMode === "single") {
+        setAmount("");
+        if (!snapshot.defaultRecipient) {
+          setRecipient("");
+        }
+      } else {
+        setCsv("");
+      }
       setNotice(
         `Queued ${data.created ?? 1} ${
           (data.created ?? 1) === 1 ? "payout" : "payouts"
@@ -119,7 +184,7 @@ export function PayoutsView({
     <>
       <PageHeader
         title="Refunds & payouts"
-        description="Queue and approve RUSD/CKB transfers dispatched over Nervos Fiber Network send_payment RPC."
+        description="Withdraw settled CKB, SUSD, and CUSD balances over Nervos Fiber Network."
       />
 
       <div className="flex flex-col gap-4 sm:gap-5">
@@ -144,6 +209,58 @@ export function PayoutsView({
             Configure node
           </Link>
         </div>
+
+        {/* Available Balance Summary (settled sales minus completed/queued payouts) */}
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-medium text-muted">
+                Available to withdraw
+              </p>
+              <p className="mt-0.5 text-[12px] text-muted">
+                Settled Fiber sales minus completed and queued payouts. Click any
+                asset to prefill the withdrawal form.
+              </p>
+            </div>
+            <Chip tone={availableAssets.length > 0 ? "success" : "muted"}>
+              {availableAssets.length > 0 ? "ready" : "settled"}
+            </Chip>
+          </div>
+
+          {availableAssets.length > 0 ? (
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {availableAssets.map((item) => (
+                <button
+                  key={item.asset}
+                  type="button"
+                  onClick={() => handlePrefillAsset(item.asset, item.amount)}
+                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-[14px] border px-4 py-3 text-left transition-colors ${
+                    entryMode === "single" && asset === item.asset
+                      ? "border-accent bg-surface-2"
+                      : "border-line bg-surface hover:bg-surface-2"
+                  }`}
+                >
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      {item.asset}
+                    </p>
+                    <p className="mt-0.5 font-heading text-xl font-semibold tabular-nums text-fg">
+                      {formatAssetNumber(item.amount)} {item.asset}
+                    </p>
+                  </div>
+                  <span className="rounded-control border border-line bg-surface px-2.5 py-1 text-[11.5px] font-semibold text-accent-text">
+                    Withdraw
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-[13px] text-muted">
+              No unsettled balance available to withdraw yet. Completed Fiber
+              sales appear here automatically.
+            </p>
+          )}
+        </Card>
 
         {/* Top Row: 4 KPI Cards */}
         <div className="grid auto-rows-fr grid-cols-2 gap-4 sm:gap-5 xl:grid-cols-4">
@@ -272,36 +389,122 @@ export function PayoutsView({
             <CardHeading
               icon="plus"
               tint="accent"
-              title="New payouts"
-              description="Paste one Fiber payout per line."
+              title="New payout"
+              description="Queue a Fiber withdrawal, then approve it below."
+              aside={
+                <div className="inline-flex rounded-full border border-line bg-bg p-0.5 text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryMode("single");
+                      setError(null);
+                    }}
+                    className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
+                      entryMode === "single"
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    Single
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryMode("bulk");
+                      setError(null);
+                    }}
+                    className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
+                      entryMode === "bulk"
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    Bulk CSV
+                  </button>
+                </div>
+              }
             />
-            <p className="text-[13px] leading-relaxed text-muted">
-              Each line is{" "}
-              <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
-                recipient,asset,amount
-              </code>
-              . Use a Fiber invoice (
-              <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
-                fibt1…
-              </code>
-              ) or Fiber node pubkey (
-              <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
-                02…/03…
-              </code>
-              ) for live keysend settlement. Rows are persisted in PostgreSQL
-              and dispatched only when you click <strong>Approve &amp; send</strong>.
-            </p>
 
-            <label className="flex flex-1 flex-col">
-              <span className="sr-only">Payout rows</span>
-              <textarea
-                value={csv}
-                onChange={(e) => setCsv(e.target.value)}
-                placeholder="fibt1...,CKB,5.00"
-                spellCheck={false}
-                className="min-h-32 flex-1 resize-none rounded-control border border-line bg-bg/60 p-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
-              />
-            </label>
+            {entryMode === "single" ? (
+              <div className="flex flex-1 flex-col gap-3.5">
+                <FloatingLabelInput
+                  id="payout-recipient"
+                  label="Fiber invoice (fibt1…) or node pubkey (02…/03…)"
+                  value={recipient}
+                  onChange={(e) => setRecipient(e.target.value)}
+                />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <MorphSelect
+                    label="Asset"
+                    value={asset}
+                    onChange={(val) =>
+                      setAsset(val as "CKB" | "SUSD" | "CUSD" | "RUSD")
+                    }
+                    options={[
+                      { value: "SUSD", label: "SUSD (Stablecoin)" },
+                      { value: "CUSD", label: "CUSD (CartlyUSD)" },
+                      { value: "CKB", label: "CKB (Nervos Fiber)" },
+                      { value: "RUSD", label: "RUSD (Legacy)" },
+                    ]}
+                  />
+
+                  <div className="relative">
+                    <FloatingLabelInput
+                      id="payout-amount"
+                      label="Amount"
+                      inputMode="decimal"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                    {selectedAssetAvailable > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setAmount(String(selectedAssetAvailable))}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-accent-text hover:bg-surface"
+                      >
+                        Max
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <p className="text-[12px] leading-relaxed text-muted">
+                  Queued payouts are saved in PostgreSQL and dispatched live
+                  over Fiber channels only when you click{" "}
+                  <strong>Approve &amp; send</strong> below.
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="text-[13px] leading-relaxed text-muted">
+                  Each line is{" "}
+                  <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
+                    recipient,asset,amount
+                  </code>
+                  . Use a Fiber invoice (
+                  <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
+                    fibt1…
+                  </code>
+                  ) or Fiber node pubkey (
+                  <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">
+                    02…/03…
+                  </code>
+                  ).
+                </p>
+
+                <label className="flex flex-1 flex-col">
+                  <span className="sr-only">Payout rows</span>
+                  <textarea
+                    value={csv}
+                    onChange={(e) => setCsv(e.target.value)}
+                    placeholder="fibt1...,CUSD,49.99"
+                    spellCheck={false}
+                    className="min-h-32 flex-1 resize-none rounded-control border border-line bg-bg/60 p-3 font-mono text-[13px] text-fg placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </label>
+              </>
+            )}
 
             {error ? (
               <p role="alert" className="text-[13px] font-medium text-danger">
@@ -318,10 +521,19 @@ export function PayoutsView({
               <button
                 type="button"
                 onClick={() => void handleCreatePayouts()}
-                disabled={submitting || !csv.trim()}
-                className="inline-flex h-10 w-full items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                disabled={
+                  submitting ||
+                  (entryMode === "single"
+                    ? !recipient.trim() || !amount.trim()
+                    : !csv.trim())
+                }
+                className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
-                {submitting ? "Saving…" : "Queue payouts"}
+                {submitting
+                  ? "Saving…"
+                  : entryMode === "single"
+                    ? "Queue payout"
+                    : "Queue payouts"}
               </button>
             </div>
           </Card>
