@@ -761,8 +761,9 @@ export function HostedCheckout({
 
   const validateBuyerForm = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-    if (buyerName.trim().length < 2) {
-      errs.buyerName = "Enter your full name (at least 2 characters).";
+    const nameParts = buyerName.trim().split(/\s+/).filter(Boolean);
+    if (nameParts.length < 2 || nameParts.some((part) => part.length < 2)) {
+      errs.buyerName = "Enter your full name (first and last name).";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(buyerEmail.trim())) {
       errs.buyerEmail = "Enter a valid email address for your payment receipt.";
@@ -930,7 +931,7 @@ export function HostedCheckout({
     product.active !== false &&
     !isOutOfStock &&
     !missingE2eeKey &&
-    (isPaymentStage || (stage === "shipping" && productImages.length > 0));
+    isPaymentStage;
 
   const productGalleryBlock =
     productImages.length > 0 ? (
@@ -1136,37 +1137,10 @@ export function HostedCheckout({
             <>
               {/* STAGE: BUYER DETAILS (DIGITAL: NAME+EMAIL | PHYSICAL: NAME+EMAIL+VALIDATED SHIPPING) */}
               {stage === "shipping" ? (
-                <div
-                  className={
-                    productImages.length > 0
-                      ? "grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-7"
-                      : "flex flex-col gap-4"
-                  }
-                >
-                  {productImages.length > 0 ? (
-                    <div className="flex min-w-0 flex-col justify-between gap-4 lg:h-[580px] lg:overflow-y-auto lg:border-r lg:border-line lg:pr-7">
-                      {productGalleryBlock}
-                      {product.description ? (
-                        <div className="rounded-[14px] border border-line bg-surface-2/35 p-4 text-left">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                            About this product
-                          </p>
-                          <p className="mt-1.5 text-[13px] leading-relaxed text-fg">
-                            {product.description}
-                          </p>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  <div
-                    className={`flex min-w-0 flex-col justify-center gap-4 ${
-                      productImages.length > 0
-                        ? "lg:h-[580px] lg:overflow-y-auto"
-                        : ""
-                    }`}
-                  >
-                    {statusBannersBlock}
+                <div className="flex flex-col gap-4">
+                  {productGalleryBlock}
+                  {statusBannersBlock}
+                  <div className="flex flex-col gap-4">
                     <form onSubmit={handleShippingSubmit} noValidate className="flex flex-col gap-4">
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">

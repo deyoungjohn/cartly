@@ -30,12 +30,34 @@ export const runtime = "nodejs";
 const INVOICE_TTL_SEC = 900;
 
 const digitalBuyerSchema = z.object({
-  buyerName: z.string().trim().min(2, "Full name is required (at least 2 characters)").max(120),
+  buyerName: z
+    .string()
+    .trim()
+    .min(2, "Enter your full name (first and last name)")
+    .max(120)
+    .refine(
+      (val) => {
+        const parts = val.split(/\s+/).filter(Boolean);
+        return parts.length >= 2 && parts.every((part) => part.length >= 2);
+      },
+      "Enter your full name (first and last name)"
+    ),
   buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
 });
 
 const shippingSchema = z.object({
-  buyerName: z.string().trim().min(2, "Full name is required").max(120),
+  buyerName: z
+    .string()
+    .trim()
+    .min(2, "Enter your full name (first and last name)")
+    .max(120)
+    .refine(
+      (val) => {
+        const parts = val.split(/\s+/).filter(Boolean);
+        return parts.length >= 2 && parts.every((part) => part.length >= 2);
+      },
+      "Enter your full name (first and last name)"
+    ),
   buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
   shippingAddress: z.object({
     line1: z.string().trim().min(5, "Street address must be at least 5 characters").max(200),
