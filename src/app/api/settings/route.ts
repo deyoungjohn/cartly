@@ -79,7 +79,10 @@ export async function GET() {
             take: 10,
           }),
           db.emailLog.findMany({
-            where: { merchantId: merchant.id },
+            where: {
+              merchantId: merchant.id,
+              template: { not: "buyer_receipt" },
+            },
             orderBy: { createdAt: "desc" },
             take: 15,
           }),
