@@ -107,6 +107,8 @@ export interface PayoutsSnapshot {
   failed: number;
   sentTotalUsd: number;
   sentByAsset: AssetTotals;
+  availableByAsset?: AssetTotals;
+  defaultRecipient?: string | null;
   usingCustomFnn: boolean;
   periods: Record<
     Period,
