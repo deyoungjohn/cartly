@@ -28,7 +28,7 @@ import {
 export interface CheckoutProductData {
   id: string;
   slug: string;
-  type: "DIGITAL" | "PHYSICAL";
+  type: "DIGITAL";
   title: string;
   description: string;
   images?: string[];
@@ -38,9 +38,7 @@ export interface CheckoutProductData {
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
-  stockCount: number | null;
-  showInventory?: boolean;
-  merchantName: string;
+    merchantName: string;
   isDemoProduct?: boolean;
   active?: boolean;
 }
@@ -78,7 +76,7 @@ export function HostedCheckout({
 }) {
   const storageKey = checkoutStorageKey(product.slug);
 
-  const [stage, setStage] = useState<CheckoutStage>("shipping");
+  const [stage, setStage] = useState<CheckoutStage>("details");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [session, setSession] = useState<PersistedCheckoutSession | null>(null);
   const [restoredFromCrash, setRestoredFromCrash] = useState(false);
@@ -466,7 +464,7 @@ export function HostedCheckout({
   useEffect(() => {
     if (
       !session ||
-      stage === "shipping" ||
+      stage === "details" ||
       stage === "unlocking" ||
       stage === "paid" ||
       stage === "expired" ||
@@ -500,7 +498,7 @@ export function HostedCheckout({
   useEffect(() => {
     if (
       !session ||
-      stage === "shipping" ||
+      stage === "details" ||
       stage === "paid" ||
       stage === "expired" ||
       stage === "failed"
@@ -768,20 +766,7 @@ export function HostedCheckout({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(buyerEmail.trim())) {
       errs.buyerEmail = "Enter a valid email address for your payment receipt.";
     }
-    if (product.type === "PHYSICAL") {
-      if (line1.trim().length < 5) {
-        errs.line1 = "Enter a complete street address (at least 5 characters).";
-      }
-      if (city.trim().length < 2) {
-        errs.city = "Enter your city.";
-      }
-      if (!/^[A-Za-z0-9\s-]{3,16}$/.test(postalCode.trim())) {
-        errs.postalCode = "Enter a valid postal / ZIP code (3–16 characters).";
-      }
-      if (country.trim().length < 2) {
-        errs.country = "Enter your country.";
-      }
-    }
+
     return errs;
   };
 
@@ -792,23 +777,10 @@ export function HostedCheckout({
     if (Object.keys(errs).length > 0) {
       return;
     }
-    if (product.type === "PHYSICAL") {
-      await createOrder({
-        buyerName: buyerName.trim(),
-        buyerEmail: buyerEmail.trim(),
-        shippingAddress: {
-          line1: line1.trim(),
-          city: city.trim(),
-          postalCode: postalCode.trim(),
-          country: country.trim(),
-        },
-      });
-    } else {
-      await createOrder({
-        buyerName: buyerName.trim(),
-        buyerEmail: buyerEmail.trim(),
-      });
-    }
+    await createOrder({
+      buyerName: buyerName.trim(),
+      buyerEmail: buyerEmail.trim(),
+    });
   };
 
   const handleResetCheckout = () => {
@@ -819,7 +791,7 @@ export function HostedCheckout({
     setRestoredFromCrash(false);
     setFieldErrors({});
     persistSession(null);
-    setStage("shipping");
+    setStage("details");
   };
 
   const handleRecoverCheckout = async () => {
@@ -900,21 +872,12 @@ export function HostedCheckout({
   };
 
   const track = useMemo(
-    () => buildCheckoutTrack(stage, product.type),
+    () => buildCheckoutTrack(stage),
     [product.type, stage]
   );
 
   const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
-  const isOutOfStock =
-    product.type === "PHYSICAL" &&
-    product.stockCount !== null &&
-    product.stockCount <= 0;
-  const showStockBadge =
-    product.type === "PHYSICAL" &&
-    !isOutOfStock &&
-    product.showInventory !== false &&
-    product.stockCount !== null &&
-    product.stockCount > 0;
+  const isOutOfStock = false;
   const missingE2eeKey = Boolean(
     product.type === "DIGITAL" &&
       product.e2eeClientEncrypted &&
@@ -1136,7 +1099,7 @@ export function HostedCheckout({
           ) : (
             <>
               {/* STAGE: BUYER DETAILS (DIGITAL: NAME+EMAIL | PHYSICAL: NAME+EMAIL+VALIDATED SHIPPING) */}
-              {stage === "shipping" ? (
+              {stage === "details" ? (
                 <div className="flex flex-col gap-4">
                   {productGalleryBlock}
                   {statusBannersBlock}
@@ -1145,31 +1108,19 @@ export function HostedCheckout({
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h2 className="font-heading text-lg font-semibold text-fg">
-                            {product.type === "PHYSICAL"
-                              ? "Shipping & receipt details"
-                              : "Delivery & receipt details"}
+                            Delivery &amp; receipt details
                           </h2>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {showStockBadge ? (
-                              <Chip
-                                tone={(product.stockCount ?? 0) <= 5 ? "warn" : "muted"}
-                              >
-                                {(product.stockCount ?? 0) <= 5
-                                  ? `Only ${product.stockCount} left in stock`
-                                  : `${product.stockCount} in stock`}
-                              </Chip>
-                            ) : null}
+
                             {product.type === "DIGITAL" && product.e2eeClientEncrypted ? (
                               <Chip tone="teal">Zero-Knowledge E2EE</Chip>
                             ) : null}
                           </div>
                         </div>
                         <p className="mt-0.5 text-[13px] text-muted">
-                          {product.type === "PHYSICAL"
-                            ? `Enter where ${product.merchantName} should ship ${product.title} and where to send your receipt & tracking updates.`
-                            : product.e2eeClientEncrypted
-                              ? `End-to-end encrypted by ${product.merchantName}. Cartly never sees the file—your browser decrypts it directly after Fiber payment.`
-                              : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
+                          {product.e2eeClientEncrypted
+                            ? `End-to-end encrypted by ${product.merchantName}. Cartly never sees the file—your browser decrypts it directly after Fiber payment.`
+                            : `Enter your name and email so we can send your verifiable Fiber payment receipt for ${product.title}.`}
                         </p>
                       </div>
 
@@ -1207,73 +1158,6 @@ export function HostedCheckout({
                         </div>
                       </div>
 
-                      {product.type === "PHYSICAL" ? (
-                        <>
-                          <div className="flex flex-col gap-1">
-                            <FloatingLabelInput
-                              id="checkout-line1"
-                              label="Street address"
-                              required
-                              value={line1}
-                              onChange={(e) => {
-                                setLine1(e.target.value);
-                                setFieldErrors((f) => ({ ...f, line1: "" }));
-                              }}
-                            />
-                            {fieldErrors.line1 ? (
-                              <span className="text-[11px] text-danger">{fieldErrors.line1}</span>
-                            ) : null}
-                          </div>
-
-                          <div className="grid gap-4 sm:grid-cols-3">
-                            <div className="flex flex-col gap-1">
-                              <FloatingLabelInput
-                                id="checkout-city"
-                                label="City"
-                                required
-                                value={city}
-                                onChange={(e) => {
-                                  setCity(e.target.value);
-                                  setFieldErrors((f) => ({ ...f, city: "" }));
-                                }}
-                              />
-                              {fieldErrors.city ? (
-                                <span className="text-[11px] text-danger">{fieldErrors.city}</span>
-                              ) : null}
-                            </div>
-                            <div className="flex flex-col gap-1">
-                              <FloatingLabelInput
-                                id="checkout-postal"
-                                label="Postal code"
-                                required
-                                value={postalCode}
-                                onChange={(e) => {
-                                  setPostalCode(e.target.value);
-                                  setFieldErrors((f) => ({ ...f, postalCode: "" }));
-                                }}
-                              />
-                              {fieldErrors.postalCode ? (
-                                <span className="text-[11px] text-danger">{fieldErrors.postalCode}</span>
-                              ) : null}
-                            </div>
-                            <div className="flex flex-col gap-1">
-                              <FloatingLabelInput
-                                id="checkout-country"
-                                label="Country"
-                                required
-                                value={country}
-                                onChange={(e) => {
-                                  setCountry(e.target.value);
-                                  setFieldErrors((f) => ({ ...f, country: "" }));
-                                }}
-                              />
-                              {fieldErrors.country ? (
-                                <span className="text-[11px] text-danger">{fieldErrors.country}</span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </>
-                      ) : null}
 
                       <button
                         type="submit"

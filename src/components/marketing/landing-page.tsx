@@ -17,7 +17,7 @@ interface ShowcaseCardItem {
 }
 
 interface ShowcaseTabConfig {
-  id: "overview" | "links" | "digital" | "physical" | "payouts" | "receipts";
+  id: "overview" | "links" | "digital" | "payouts" | "receipts";
   label: string;
   subtitle: string;
   ctaHref: string;
@@ -46,7 +46,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
       },
       {
         eyebrow: "Instant Notifications",
-        headline: "Sales, Stock & Shipments",
+        headline: "Real-Time Sale Alerts",
         body: "In-app bell alerts and optional Resend sale notifications whenever Fiber invoices settle.",
       },
     ],
@@ -101,32 +101,6 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
         eyebrow: "Merchant Key Vault",
         headline: ".txt & .json Backup",
         body: "Export and restore all product #linkKeys offline so clearing browser storage never locks you out.",
-      },
-    ],
-  },
-  {
-    id: "physical",
-    label: "Physical Orders",
-    subtitle: "Shipping address capture, atomic stock decrement & fulfillment",
-    ctaHref: "/app/sales",
-    ctaLabel: "View Sales Ledger",
-    cards: [
-      {
-        eyebrow: "Inventory Protection",
-        headline: "Atomic Stock Decrement",
-        body: "Stock counts decrement atomically on Fiber settlement and hard-block checkout when sold out.",
-        highlight: true,
-      },
-      {
-        eyebrow: "Fulfillment Workflow",
-        headline: "1-Click Mark Shipped",
-        body: "Attach carrier tracking numbers from your dashboard and notify buyers automatically via email.",
-      },
-      {
-        eyebrow: "Fiber Onion Metadata",
-        headline: "custom_records 0x3e9–0x3eb",
-        body: "Order commitment and shipping address SHA-256 hashes are anchored directly on the Fiber payment.",
-        mono: true,
       },
     ],
   },
@@ -191,15 +165,15 @@ const FAQS = [
   },
   {
     q: "How does Cartly work on Nervos Fiber Network?",
-    a: "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees—using Cartly's Pudge testnet relay for instant demos or your own self-hosted Fiber node (BYO-FNN) for non-custodial settlement.",
+    a: "Cartly turns any digital file into an instant zero-knowledge hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in CKB, SUSD, or CUSD—giving you sub-second finality and fractions-of-a-cent fees—using Cartly's Pudge testnet relay for instant demos or your own self-hosted Fiber node (BYO-FNN) for non-custodial settlement.",
   },
   {
     q: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
     a: "Having the payment link (#...) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with your link key in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
-    q: "What happens when a merchant creates a Physical product?",
-    a: "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time sales dashboard with a one-click Mark Shipped workflow.",
+    q: "How do merchants withdraw their earnings?",
+    a: "From the Payouts tab, merchants see their live settled balance per asset (CKB, SUSD, CUSD) and can withdraw directly to their saved Nervos L1 wallet (ckt1…), send to a Fiber invoice/node pubkey, or run Bulk CSV payouts with verifiable Explorer links.",
   },
   {
     q: "What if a buyer closes their browser or retries during checkout?",
@@ -282,7 +256,7 @@ export function LandingPage() {
               </span>
 
               <h1 className="mt-5 font-heading text-4xl font-semibold leading-[1.07] tracking-[-0.03em] text-fg sm:text-5xl lg:text-[54px]">
-                Sell Digital &amp; Physical.
+                Sell Digital Goods.
                 <br />
                 Settle on Fiber
                 <br />
@@ -502,7 +476,7 @@ export function LandingPage() {
             </h2>
             <p className="mt-3 text-[15px] text-muted">
               One dashboard for instant hosted payment links, zero-knowledge
-              encrypted digital delivery, physical shipping, and Fiber payouts.
+              encrypted digital delivery, verifiable receipts, and Fiber payouts.
             </p>
           </div>
 
@@ -702,9 +676,9 @@ export function LandingPage() {
                     tone: "bg-success-bg text-success",
                   },
                   {
-                    title: "Heavyweight Studio Tee",
-                    badge: "Paid",
-                    meta: "15.00 RUSD · Shipping captured · Stock 49",
+                    title: "Fiber Commerce Playbook",
+                    badge: "Unlocked",
+                    meta: "5.00 CUSD | AES-256-GCM decrypted",
                     tone: "bg-accent-container text-accent-text",
                   },
                   {
@@ -854,8 +828,8 @@ export function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-white shadow-card sm:flex-row sm:items-center sm:px-8">
             <p className="font-heading text-lg font-semibold tracking-tight sm:text-xl">
-              Zero-knowledge digital delivery, real-time Fiber sales, and
-              physical shipments in one place.
+              Zero-knowledge digital delivery, instant Fiber sales, and
+              verifiable receipts in one place.
             </p>
             <Link
               href="/demo"

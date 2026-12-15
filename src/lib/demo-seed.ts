@@ -10,13 +10,14 @@ import { decimalPriceToMinorUnits, slugifyProductName } from "@/lib/slug";
 import { generateBlobKey, putEncryptedBlob } from "@/lib/storage";
 
 /**
- * Deterministic 16-byte (22-char base64url) v2 Zero-Knowledge E2EE link fragment
- * for the public flagship demo product (`SEA Fintech UI Kit`).
+ * Deterministic 16-byte (22-char base64url) v2 Zero-Knowledge E2EE link fragments
+ * for the public flagship demo products.
  * Matches the v2 KDF in `src/lib/crypto/browser.ts`:
  *   mask = SHA-256("cartly-e2ee-v2:" || base64url_decode(linkKey))
  *   serverShare = FEK XOR mask
  */
 export const DEMO_DIGITAL_E2EE_LINK_KEY = "Y2FydGx5LWRlbW8temswMQ";
+export const DEMO_STABLECOIN_E2EE_LINK_KEY = "Y2FydGx5LWRlbW8temswMg";
 
 export const DEMO_DIGITAL_SPEC = {
   type: "DIGITAL" as const,
@@ -32,15 +33,18 @@ export const DEMO_DIGITAL_SPEC = {
   demoLinkKey: DEMO_DIGITAL_E2EE_LINK_KEY,
 };
 
-export const DEMO_PHYSICAL_SPEC = {
-  type: "PHYSICAL" as const,
-  title: "Heavyweight Studio Tee",
-  slug: slugifyProductName("Heavyweight Studio Tee"),
+export const DEMO_STABLECOIN_SPEC = {
+  type: "DIGITAL" as const,
+  title: "Fiber Commerce Playbook",
+  slug: slugifyProductName("Fiber Commerce Playbook"),
   description:
-    "280gsm combed cotton Nusantara Studio limited-edition tee. Collects shipping details, decrements stock atomically on Fiber settlement, and fires a signed order.paid webhook.",
-  priceDisplay: "25.00",
-  asset: "CKB" as const,
-  stockCount: 50,
+    "Complete engineering handbook covering Nervos Fiber HTLC preimages, xUDT stablecoin channels, and zero-knowledge browser decryption. Priced in CUSD for instant stablecoin settlement.",
+  priceDisplay: "5.00",
+  asset: "CUSD" as const,
+  fileName: "fiber-commerce-playbook.json",
+  fileMimeType: "application/json",
+  e2eeClientEncrypted: true,
+  demoLinkKey: DEMO_STABLECOIN_E2EE_LINK_KEY,
 };
 
 /**
@@ -70,7 +74,8 @@ function xorBuffers(a: Buffer, b: Buffer): Buffer {
 
 export function buildDemoZeroKnowledgeDigitalPayload(
   merchantName: string,
-  linkKeyBase64Url = DEMO_DIGITAL_E2EE_LINK_KEY
+  linkKeyBase64Url = DEMO_DIGITAL_E2EE_LINK_KEY,
+  productTitle = DEMO_DIGITAL_SPEC.title
 ): {
   samplePayload: Buffer;
   encryptedBlob: Buffer;
@@ -80,7 +85,7 @@ export function buildDemoZeroKnowledgeDigitalPayload(
   const samplePayload = Buffer.from(
     JSON.stringify(
       {
-        product: DEMO_DIGITAL_SPEC.title,
+        product: productTitle,
         merchant: merchantName,
         license: "Commercial Single-Team License",
         deliveredVia:
@@ -106,46 +111,43 @@ export function buildDemoZeroKnowledgeDigitalPayload(
   return { samplePayload, encryptedBlob, serverShare, fileSha256 };
 }
 
-/**
- * Idempotently seeds the Nusantara Studio demo merchant with 1 DIGITAL
- * (Zero-Knowledge E2EE `#<22-char>` + Fiber HTLC preimage) product and
- * 1 PHYSICAL product. Automatically upgrades legacy non-E2EE demo rows in place.
- */
-export async function seedDemoStore() {
-  const merchant = await getDemoMerchant();
-  const masterKey = getMasterKeyBuffer();
-
-  // 1. Seed or upgrade DIGITAL product to true Zero-Knowledge E2EE
-  let digital = await db.product.findUnique({
-    where: { slug: DEMO_DIGITAL_SPEC.slug },
+async function upsertZeroKnowledgeDemoProduct(
+  merchantId: string,
+  merchantName: string,
+  masterKey: Buffer,
+  spec: typeof DEMO_DIGITAL_SPEC | typeof DEMO_STABLECOIN_SPEC
+) {
+  let product = await db.product.findUnique({
+    where: { slug: spec.slug },
   });
 
-  if (!digital) {
+  if (!product) {
     const { samplePayload, encryptedBlob, serverShare, fileSha256 } =
-      buildDemoZeroKnowledgeDigitalPayload(merchant.name);
+      buildDemoZeroKnowledgeDigitalPayload(
+        merchantName,
+        spec.demoLinkKey,
+        spec.title
+      );
     const encryptedFek = wrapFekForStorage(serverShare, masterKey);
-    const blobKey = generateBlobKey(DEMO_DIGITAL_SPEC.slug);
+    const blobKey = generateBlobKey(spec.slug);
     await putEncryptedBlob(blobKey, encryptedBlob);
 
-    digital = await db.product.create({
+    product = await db.product.create({
       data: {
-        merchantId: merchant.id,
-        slug: DEMO_DIGITAL_SPEC.slug,
+        merchantId,
+        slug: spec.slug,
         type: "DIGITAL",
-        title: DEMO_DIGITAL_SPEC.title,
-        description: DEMO_DIGITAL_SPEC.description,
-        priceDisplay: DEMO_DIGITAL_SPEC.priceDisplay,
-        priceAmount: decimalPriceToMinorUnits(
-          DEMO_DIGITAL_SPEC.priceDisplay,
-          DEMO_DIGITAL_SPEC.asset
-        ),
-        asset: DEMO_DIGITAL_SPEC.asset,
+        title: spec.title,
+        description: spec.description,
+        priceDisplay: spec.priceDisplay,
+        priceAmount: decimalPriceToMinorUnits(spec.priceDisplay, spec.asset),
+        asset: spec.asset,
         e2eeClientEncrypted: true,
         encryptedBlobKey: blobKey,
         encryptedFek,
-        fileName: DEMO_DIGITAL_SPEC.fileName,
+        fileName: spec.fileName,
         fileSizeBytes: samplePayload.byteLength,
-        fileMimeType: DEMO_DIGITAL_SPEC.fileMimeType,
+        fileMimeType: spec.fileMimeType,
         fileSha256,
         stockCount: null,
         showInventory: false,
@@ -153,9 +155,9 @@ export async function seedDemoStore() {
       },
     });
   } else if (
-    !digital.e2eeClientEncrypted ||
-    digital.asset !== DEMO_DIGITAL_SPEC.asset ||
-    digital.priceDisplay !== DEMO_DIGITAL_SPEC.priceDisplay
+    !product.e2eeClientEncrypted ||
+    product.asset !== spec.asset ||
+    product.priceDisplay !== spec.priceDisplay
   ) {
     let e2eePatch: {
       e2eeClientEncrypted?: boolean;
@@ -166,11 +168,15 @@ export async function seedDemoStore() {
       description?: string;
     } = {};
 
-    if (!digital.e2eeClientEncrypted) {
+    if (!product.e2eeClientEncrypted) {
       const { samplePayload, encryptedBlob, serverShare, fileSha256 } =
-        buildDemoZeroKnowledgeDigitalPayload(merchant.name);
+        buildDemoZeroKnowledgeDigitalPayload(
+          merchantName,
+          spec.demoLinkKey,
+          spec.title
+        );
       const encryptedFek = wrapFekForStorage(serverShare, masterKey);
-      const blobKey = generateBlobKey(DEMO_DIGITAL_SPEC.slug);
+      const blobKey = generateBlobKey(spec.slug);
       await putEncryptedBlob(blobKey, encryptedBlob);
       e2eePatch = {
         e2eeClientEncrypted: true,
@@ -178,63 +184,52 @@ export async function seedDemoStore() {
         encryptedFek,
         fileSha256,
         fileSizeBytes: samplePayload.byteLength,
-        description: DEMO_DIGITAL_SPEC.description,
+        description: spec.description,
       };
     }
 
-    digital = await db.product.update({
-      where: { id: digital.id },
+    product = await db.product.update({
+      where: { id: product.id },
       data: {
-        priceDisplay: DEMO_DIGITAL_SPEC.priceDisplay,
-        priceAmount: decimalPriceToMinorUnits(
-          DEMO_DIGITAL_SPEC.priceDisplay,
-          DEMO_DIGITAL_SPEC.asset
-        ),
-        asset: DEMO_DIGITAL_SPEC.asset,
+        priceDisplay: spec.priceDisplay,
+        priceAmount: decimalPriceToMinorUnits(spec.priceDisplay, spec.asset),
+        asset: spec.asset,
         ...e2eePatch,
       },
     });
   }
 
-  // 2. Seed PHYSICAL product
-  let physical = await db.product.findUnique({
-    where: { slug: DEMO_PHYSICAL_SPEC.slug },
+  return product;
+}
+
+/**
+ * Idempotently seeds the Nusantara Studio demo merchant with 2 Zero-Knowledge E2EE
+ * DIGITAL products (one priced in CKB, one priced in CUSD) and deactivates any
+ * legacy physical demo rows.
+ */
+export async function seedDemoStore() {
+  const merchant = await getDemoMerchant();
+  const masterKey = getMasterKeyBuffer();
+
+  const digital = await upsertZeroKnowledgeDemoProduct(
+    merchant.id,
+    merchant.name,
+    masterKey,
+    DEMO_DIGITAL_SPEC
+  );
+
+  const stablecoinDigital = await upsertZeroKnowledgeDemoProduct(
+    merchant.id,
+    merchant.name,
+    masterKey,
+    DEMO_STABLECOIN_SPEC
+  );
+
+  // Deactivate any legacy PHYSICAL products on the demo merchant
+  await db.product.updateMany({
+    where: { merchantId: merchant.id, type: "PHYSICAL", active: true },
+    data: { active: false },
   });
 
-  if (!physical) {
-    physical = await db.product.create({
-      data: {
-        merchantId: merchant.id,
-        slug: DEMO_PHYSICAL_SPEC.slug,
-        type: "PHYSICAL",
-        title: DEMO_PHYSICAL_SPEC.title,
-        description: DEMO_PHYSICAL_SPEC.description,
-        priceDisplay: DEMO_PHYSICAL_SPEC.priceDisplay,
-        priceAmount: decimalPriceToMinorUnits(
-          DEMO_PHYSICAL_SPEC.priceDisplay,
-          DEMO_PHYSICAL_SPEC.asset
-        ),
-        asset: DEMO_PHYSICAL_SPEC.asset,
-        stockCount: DEMO_PHYSICAL_SPEC.stockCount,
-        collectShippingAddress: true,
-      },
-    });
-  } else if (
-    physical.asset !== DEMO_PHYSICAL_SPEC.asset ||
-    physical.priceDisplay !== DEMO_PHYSICAL_SPEC.priceDisplay
-  ) {
-    physical = await db.product.update({
-      where: { id: physical.id },
-      data: {
-        priceDisplay: DEMO_PHYSICAL_SPEC.priceDisplay,
-        priceAmount: decimalPriceToMinorUnits(
-          DEMO_PHYSICAL_SPEC.priceDisplay,
-          DEMO_PHYSICAL_SPEC.asset
-        ),
-        asset: DEMO_PHYSICAL_SPEC.asset,
-      },
-    });
-  }
-
-  return { merchant, digital, physical };
+  return { merchant, digital, stablecoinDigital };
 }

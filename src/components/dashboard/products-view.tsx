@@ -28,7 +28,7 @@ const DEMO_DIGITAL_LINK_KEY = "Y2FydGx5LWRlbW8temswMQ";
 export interface ProductListItem {
   id: string;
   slug: string;
-  type: "DIGITAL" | "PHYSICAL";
+  type: "DIGITAL";
   title: string;
   description: string;
   priceDisplay: string;
@@ -38,9 +38,7 @@ export interface ProductListItem {
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
-  stockCount: number | null;
-  showInventory?: boolean;
-  images?: string[];
+    images?: string[];
   orderCount: number;
   paymentLink: string;
   createdAt: string;
@@ -365,57 +363,13 @@ export function ProductsView() {
     }
   };
 
-  const adjustStock = async (item: ProductListItem, delta: number) => {
-    if (item.type !== "PHYSICAL") return;
-    const current = item.stockCount ?? 0;
-    const next = Math.max(0, current + delta);
-    if (next === item.stockCount) return;
-    setUpdatingId(item.id);
-    try {
-      const res = await fetch(`/api/products/${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stockCount: next }),
-      });
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((p) => (p.id === item.id ? { ...p, stockCount: next } : p))
-        );
-      }
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const toggleShowInventory = async (item: ProductListItem) => {
-    if (item.type !== "PHYSICAL") return;
-    const next = !(item.showInventory ?? true);
-    setUpdatingId(item.id);
-    try {
-      const res = await fetch(`/api/products/${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ showInventory: next }),
-      });
-      if (res.ok) {
-        setProducts((prev) =>
-          prev.map((p) =>
-            p.id === item.id ? { ...p, showInventory: next } : p
-          )
-        );
-      }
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
   const totalColumns = 5;
 
   return (
     <>
       <PageHeader
         title="Products & payment links"
-        description="Every product gets an instant hosted /pay/[slug] link. Click any row to copy links or manage physical inventory."
+        description="Every encrypted digital product gets an instant hosted /pay/[slug] link. Click any row to copy links or edit metadata."
         action={
           <Link
             href="/app/products/new"
@@ -542,17 +496,9 @@ export function ProductsView() {
               <tbody>
                 {products.map((item) => {
                   const isOpen = open.has(item.id);
-                  const isPhysical = item.type === "PHYSICAL";
-                  const isOutOfStock =
-                    isPhysical &&
-                    item.stockCount !== null &&
-                    item.stockCount <= 0;
-                  const isLowStock =
-                    isPhysical &&
-                    item.stockCount !== null &&
-                    item.stockCount > 0 &&
-                    item.stockCount <= 3;
-                  const showingStock = item.showInventory ?? true;
+                  const isPhysical = false;
+                  const isOutOfStock = false;
+                  const isLowStock = false;
 
                   return (
                     <Fragment key={item.id}>
@@ -612,7 +558,7 @@ export function ProductsView() {
                               </span>
                             ) : isLowStock ? (
                               <span className="shrink-0 text-[11px] font-semibold text-warn">
-                                · {item.stockCount} left
+                                
                               </span>
                             ) : null}
                               </div>
@@ -787,84 +733,7 @@ export function ProductsView() {
                                     </div>
 
                                     {/* Inventory (PHYSICAL) or Unlimited Digital Delivery (DIGITAL) */}
-                                    {isPhysical ? (
-                                      <div className="flex flex-col gap-2">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                                          Physical inventory
-                                        </span>
-                                        <div className="flex flex-wrap items-center gap-3">
-                                          <div className="inline-flex items-center gap-1 rounded-control border border-line bg-surface p-0.5">
-                                            <button
-                                              type="button"
-                                              disabled={
-                                                updatingId === item.id ||
-                                                (item.stockCount ?? 0) <= 0
-                                              }
-                                              aria-label={`Decrease inventory for ${item.title}`}
-                                              onClick={() =>
-                                                void adjustStock(item, -1)
-                                              }
-                                              className="grid size-6 place-items-center rounded text-[13px] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
-                                            >
-                                              −
-                                            </button>
-                                            <span
-                                              className={`min-w-[4.75rem] px-1.5 text-center text-[12px] font-semibold tabular-nums ${
-                                                isOutOfStock
-                                                  ? "text-danger"
-                                                  : isLowStock
-                                                    ? "text-warn"
-                                                    : "text-fg"
-                                              }`}
-                                            >
-                                              {isOutOfStock
-                                                ? "Out of stock"
-                                                : `${item.stockCount ?? 0} left`}
-                                            </span>
-                                            <button
-                                              type="button"
-                                              disabled={updatingId === item.id}
-                                              aria-label={`Increase inventory for ${item.title}`}
-                                              onClick={() =>
-                                                void adjustStock(item, 1)
-                                              }
-                                              className="grid size-6 place-items-center rounded text-[13px] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
-                                            >
-                                              +
-                                            </button>
-                                          </div>
-
-                                          <div className="inline-flex items-center gap-2">
-                                            <span className="text-[12px] text-muted">
-                                              Show count on checkout
-                                            </span>
-                                            <button
-                                              type="button"
-                                              role="switch"
-                                              disabled={updatingId === item.id}
-                                              aria-checked={showingStock}
-                                              aria-label={`Show inventory count on checkout for ${item.title}`}
-                                              onClick={() =>
-                                                void toggleShowInventory(item)
-                                              }
-                                              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
-                                                showingStock
-                                                  ? "bg-accent"
-                                                  : "bg-line"
-                                              }`}
-                                            >
-                                              <span
-                                                className={`inline-block size-3.5 transform rounded-full bg-white shadow transition-transform ${
-                                                  showingStock
-                                                    ? "translate-x-[18px]"
-                                                    : "translate-x-1"
-                                                }`}
-                                              />
-                                            </button>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    ) : (
+                                    {(
                                       <div className="flex flex-col gap-1.5">
                                         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                                           Digital delivery

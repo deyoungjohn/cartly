@@ -20,20 +20,16 @@ import {
   saveMerchantLinkKey,
 } from "@/lib/crypto/browser";
 
-type ProductTypeChoice = "DIGITAL" | "PHYSICAL" | null;
-
 interface CreatedProductResult {
   id: string;
   slug: string;
-  type: "DIGITAL" | "PHYSICAL";
+  type: "DIGITAL";
   title: string;
   priceDisplay: string;
   asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   e2eeClientEncrypted?: boolean;
   fileName?: string | null;
   fileSha256?: string | null;
-  stockCount?: number | null;
-  showInventory?: boolean;
   paymentLink: string;
 }
 
@@ -182,7 +178,7 @@ async function computeFileSha256Hex(file: File): Promise<string> {
 }
 
 export function NewProductForm() {
-  const [productType, setProductType] = useState<ProductTypeChoice>(null);
+  const productType = "DIGITAL" as const;
   const [title, setTitle] = useState("");
   const [slugSuffix, setSlugSuffix] = useState("");
   const [description, setDescription] = useState("");
@@ -213,8 +209,7 @@ export function NewProductForm() {
       active = false;
     };
   }, []);
-  const [stockCount, setStockCount] = useState("25");
-  const [showInventory, setShowInventory] = useState(true);
+
   const [file, setFile] = useState<File | null>(null);
   const [productImages, setProductImages] = useState<
     Array<{ id: string; file: File; previewUrl: string }>
@@ -341,20 +336,6 @@ export function NewProductForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!productType) {
-      setError("Choose Digital or Physical product first.");
-      return;
-    }
-
-    let parsedStock: number | null = null;
-    if (productType === "PHYSICAL") {
-      const n = Number(stockCount);
-      if (!Number.isInteger(n) || n < 1) {
-        setError("Enter a valid inventory count (at least 1).");
-        return;
-      }
-      parsedStock = n;
-    }
 
     setError(null);
     setSubmitting(true);
@@ -364,79 +345,51 @@ export function NewProductForm() {
       let uploadRes: { ok: boolean; status: number; data: Record<string, unknown> };
       let linkKeyForCreated: string | null = null;
 
-      if (productType === "DIGITAL") {
-        if (!file) {
-          throw new Error("Upload a digital file to encrypt and lock behind Fiber payment.");
-        }
-
-        // Zero-Knowledge E2EE: encrypt the file in the merchant's browser before upload.
-        // Cartly only ever receives opaque AES-256-GCM ciphertext + 1 of 2 XOR key shares.
-        setSubmitPhase("Encrypting locally in your browser…");
-        const encrypted = await encryptFileZeroKnowledgeInBrowser(file);
-        linkKeyForCreated = encrypted.linkKeyBase64Url;
-
-        setSubmitPhase("Uploading encrypted ciphertext…");
-        const blobCopy = new Uint8Array(encrypted.encryptedBlob.byteLength);
-        blobCopy.set(encrypted.encryptedBlob);
-        const encryptedFile = new File(
-          [blobCopy.buffer],
-          `${file.name}.enc`,
-          { type: "application/octet-stream" }
-        );
-
-        const form = new FormData();
-        form.append("type", "DIGITAL");
-        form.append("title", title);
-        form.append("description", description);
-        form.append("priceDisplay", priceDisplay);
-        form.append("asset", asset);
-        if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
-        form.append("e2eeClientEncrypted", "true");
-        form.append("encryptedBlob", encryptedFile);
-        form.append("serverShare", encrypted.serverShareBase64);
-        form.append("fileName", file.name);
-        form.append("fileSizeBytes", String(encrypted.fileSizeBytes));
-        form.append("fileMimeType", file.type || "application/octet-stream");
-        form.append("fileSha256", encrypted.fileSha256);
-        for (const img of productImages) {
-          form.append("images", img.file);
-        }
-
-        uploadRes = await uploadFormWithProgress("/api/products", form, (progress) => {
-          setUploadProgress(progress);
-          setSubmitPhase(
-            progress.processingServer
-              ? "Finalizing & saving product…"
-              : `Uploading encrypted ciphertext… ${progress.percent}%`
-          );
-        });
-      } else {
-        setSubmitPhase(
-          productImages.length > 0
-            ? "Uploading product images…"
-            : "Creating product link…"
-        );
-        const form = new FormData();
-        form.append("type", "PHYSICAL");
-        form.append("title", title);
-        form.append("description", description);
-        form.append("priceDisplay", priceDisplay);
-        form.append("asset", asset);
-        if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
-        if (parsedStock !== null) form.append("stockCount", String(parsedStock));
-        form.append("showInventory", String(showInventory));
-        for (const img of productImages) {
-          form.append("images", img.file);
-        }
-        uploadRes = await uploadFormWithProgress("/api/products", form, (progress) => {
-          setUploadProgress(progress);
-          setSubmitPhase(
-            progress.processingServer
-              ? "Finalizing & saving product…"
-              : `Uploading product… ${progress.percent}%`
-          );
-        });
+      if (!file) {
+        throw new Error("Upload a digital file to encrypt and lock behind Fiber payment.");
       }
+
+      // Zero-Knowledge E2EE: encrypt the file in the merchant's browser before upload.
+      // Cartly only ever receives opaque AES-256-GCM ciphertext + 1 of 2 XOR key shares.
+      setSubmitPhase("Encrypting locally in your browser…");
+      const encrypted = await encryptFileZeroKnowledgeInBrowser(file);
+      linkKeyForCreated = encrypted.linkKeyBase64Url;
+
+      setSubmitPhase("Uploading encrypted ciphertext…");
+      const blobCopy = new Uint8Array(encrypted.encryptedBlob.byteLength);
+      blobCopy.set(encrypted.encryptedBlob);
+      const encryptedFile = new File(
+        [blobCopy.buffer],
+        `${file.name}.enc`,
+        { type: "application/octet-stream" }
+      );
+
+      const form = new FormData();
+      form.append("type", "DIGITAL");
+      form.append("title", title);
+      form.append("description", description);
+      form.append("priceDisplay", priceDisplay);
+      form.append("asset", asset);
+      if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
+      form.append("e2eeClientEncrypted", "true");
+      form.append("encryptedBlob", encryptedFile);
+      form.append("serverShare", encrypted.serverShareBase64);
+      form.append("fileName", file.name);
+      form.append("fileSizeBytes", String(encrypted.fileSizeBytes));
+      form.append("fileMimeType", file.type || "application/octet-stream");
+      form.append("fileSha256", encrypted.fileSha256);
+      for (const img of productImages) {
+        form.append("images", img.file);
+      }
+
+      uploadRes = await uploadFormWithProgress("/api/products", form, (progress) => {
+        setUploadProgress(progress);
+        setSubmitPhase(
+          progress.processingServer
+            ? "Finalizing & saving product…"
+            : `Uploading encrypted ciphertext… ${progress.percent}%`
+        );
+      });
 
       const data = uploadRes.data;
       if (!uploadRes.ok) {
@@ -494,7 +447,7 @@ export function NewProductForm() {
     <>
       <PageHeader
         title="New product"
-        description="Choose Digital or Physical first. Your choice determines the underlying Fiber payment and fulfillment rail."
+        description="Encrypt your digital file locally in your browser and generate an instant Fiber payment link."
         action={
           <Link
             href="/app/products"
@@ -590,12 +543,10 @@ export function NewProductForm() {
               type="button"
               onClick={() => {
                 setCreated(null);
-                setProductType(null);
+                
                 setTitle("");
                 setSlugSuffix("");
                 setDescription("");
-                setStockCount("25");
-                setShowInventory(true);
                 setFile(null);
                 setFileHashPreview(null);
               }}
@@ -613,96 +564,17 @@ export function NewProductForm() {
         </Card>
       ) : (
         <div className="flex flex-col gap-5">
-          {/* Step 1: Mandatory DIGITAL vs PHYSICAL Gate */}
           <Card className="p-5 sm:p-6">
-            <div className="mb-4">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-accent-text">
-                Step 1 · Required
-              </span>
-              <h2 className="mt-1 font-heading text-lg font-semibold text-fg">
-                What are you selling?
-              </h2>
-              <p className="text-[13px] text-muted">
-                This choice configures the underlying Fiber settlement and
-                fulfillment rail.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setProductType("DIGITAL");
-                  setError(null);
-                }}
-                className={`flex flex-col items-start gap-3 rounded-[16px] border p-5 text-left transition-all ${
-                  productType === "DIGITAL"
-                    ? "border-accent bg-accent-container ring-2 ring-accent/25"
-                    : "border-line bg-surface hover:border-muted"
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <IconBox name="digital" tint="teal" />
-                  <Chip tone="teal">Zero-Knowledge E2EE</Chip>
-                </div>
-                <div>
-                  <p className="text-[15px] font-semibold text-fg">
-                    Digital product
-                  </p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">
-                    Encrypted in your browser before upload. Cartly never sees
-                    your file or decryption key—only paid buyers unlock it
-                    atomically via Fiber HTLC preimages.
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setProductType("PHYSICAL");
-                  setError(null);
-                }}
-                className={`flex flex-col items-start gap-3 rounded-[16px] border p-5 text-left transition-all ${
-                  productType === "PHYSICAL"
-                    ? "border-accent bg-accent-container ring-2 ring-accent/25"
-                    : "border-line bg-surface hover:border-muted"
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <IconBox name="shipping" tint="accent" />
-                  <Chip tone="muted">Shipping + Atomic Stock</Chip>
-                </div>
-                <div>
-                  <p className="text-[15px] font-semibold text-fg">
-                    Physical product
-                  </p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">
-                    Collects buyer shipping details at checkout, decrements
-                    stock atomically on sub-second Fiber payment, and tracks
-                    fulfillment in your sales dashboard.
-                  </p>
-                </div>
-              </button>
-            </div>
-          </Card>
-
-          {/* Step 2: Type-specific Product Form */}
-          {productType ? (
-            <Card className="p-5 sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
                   <span className="text-[12px] font-semibold uppercase tracking-wider text-accent-text">
-                    Step 2 · {productType === "DIGITAL" ? "Digital" : "Physical"}{" "}
-                    Details
+                    Zero-Knowledge Digital Product
                   </span>
                   <h2 className="mt-1 font-heading text-lg font-semibold text-fg">
                     Configure product & hosted link
                   </h2>
                 </div>
-                <Chip tone={productType === "DIGITAL" ? "teal" : "muted"}>
-                  {productType}
-                </Chip>
+                <Chip tone="teal">Zero-Knowledge E2EE</Chip>
               </div>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -930,49 +802,7 @@ export function NewProductForm() {
                   </p>
                 ) : null}
 
-                {productType === "PHYSICAL" ? (
-                  <div className="grid gap-4 rounded-[14px] border border-line bg-surface-2/25 p-4 sm:grid-cols-2 sm:items-center">
-                    <FloatingLabelInput
-                      id="product-stock-count"
-                      label="Available inventory (stock count)"
-                      type="number"
-                      min={1}
-                      required
-                      value={stockCount}
-                      onChange={(e) => setStockCount(e.target.value)}
-                      className="font-mono"
-                    />
-                    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-medium text-fg">
-                          Show inventory to buyers
-                        </p>
-                        <p className="text-[11px] text-muted">
-                          Display remaining count on checkout. Out-of-stock is
-                          always shown.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={showInventory}
-                        aria-label="Show inventory count to buyers"
-                        onClick={() => setShowInventory((v) => !v)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                          showInventory ? "bg-accent" : "bg-line"
-                        }`}
-                      >
-                        <span
-                          className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
-                            showInventory ? "translate-x-6" : "translate-x-1"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {productType === "DIGITAL" ? (
+                
                   <div className="flex flex-col gap-2 rounded-[14px] border border-dashed border-line bg-surface-2/25 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13px] font-semibold text-fg">
@@ -1003,12 +833,7 @@ export function NewProductForm() {
                       </p>
                     ) : null}
                   </div>
-                ) : (
-                  <p className="rounded-[10px] border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-muted">
-                    Shipping name, email, and address are automatically
-                    collected at checkout before Fiber invoice creation.
-                  </p>
-                )}
+
 
                 {submitting && uploadProgress ? (
                   <div
@@ -1075,7 +900,6 @@ export function NewProductForm() {
                 </div>
               </form>
             </Card>
-          ) : null}
         </div>
       )}
     </>

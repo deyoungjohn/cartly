@@ -18,8 +18,6 @@ export const runtime = "nodejs";
 
 const patchProductSchema = z.object({
   active: z.boolean().optional(),
-  stockCount: z.number().int().min(0).optional(),
-  showInventory: z.boolean().optional(),
   title: z.string().trim().min(2, "Title must be at least 2 characters").max(120).optional(),
   description: z.string().trim().min(2, "Description must be at least 2 characters").max(2000).optional(),
   priceDisplay: z
@@ -59,8 +57,6 @@ export async function PATCH(
       const description = formData.get("description");
       const priceDisplay = formData.get("priceDisplay");
       const asset = formData.get("asset");
-      const stockCountRaw = formData.get("stockCount");
-      const showInventoryRaw = formData.get("showInventory");
       const activeRaw = formData.get("active");
       const keepImageUrlsRaw = formData.get("keepImageUrls");
 
@@ -69,12 +65,6 @@ export async function PATCH(
       if (typeof priceDisplay === "string") rawFields.priceDisplay = priceDisplay;
       if (typeof asset === "string" && asset.trim()) {
         rawFields.asset = parseSupportedAsset(asset);
-      }
-      if (typeof stockCountRaw === "string" && stockCountRaw.trim() !== "") {
-        rawFields.stockCount = Number(stockCountRaw);
-      }
-      if (typeof showInventoryRaw === "string") {
-        rawFields.showInventory = showInventoryRaw === "true";
       }
       if (typeof activeRaw === "string") {
         rawFields.active = activeRaw === "true";
@@ -110,14 +100,10 @@ export async function PATCH(
       );
     }
 
-    if (
-      (parsed.data.stockCount !== undefined ||
-        parsed.data.showInventory !== undefined) &&
-      existing.type !== "PHYSICAL"
-    ) {
+    if (existing.type !== "DIGITAL") {
       return NextResponse.json(
-        { error: "Inventory settings apply only to PHYSICAL products (DIGITAL products are unlimited)" },
-        { status: 400 }
+        { error: "Product not found" },
+        { status: 404 }
       );
     }
 
@@ -186,8 +172,6 @@ export async function PATCH(
       where: { id: existing.id },
       data: {
         active: parsed.data.active,
-        stockCount: parsed.data.stockCount,
-        showInventory: parsed.data.showInventory,
         title: parsed.data.title,
         description: parsed.data.description,
         priceDisplay: parsed.data.priceDisplay,

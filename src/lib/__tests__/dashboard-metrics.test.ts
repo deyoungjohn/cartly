@@ -48,12 +48,12 @@ describe("dashboard metrics & asset-native revenue formatting", () => {
       },
       {
         id: "ord_2",
-        product: { title: "Hardware Merch Pack" },
-        productType: "PHYSICAL",
+        product: { title: "Fiber Commerce Playbook" },
+        productType: "DIGITAL",
         asset: "RUSD",
         amountDisplay: "12.50",
         status: "PAID",
-        fulfillmentStatus: "AWAITING_SHIPMENT",
+        fulfillmentStatus: "DELIVERED_CRYPTOGRAPHICALLY",
         paymentHash: "0x" + "2".repeat(64),
         createdAt: new Date("2026-12-09T10:00:00.000Z"),
         paidAt: new Date("2026-12-09T10:02:00.000Z"),
@@ -72,7 +72,7 @@ describe("dashboard metrics & asset-native revenue formatting", () => {
       },
     ];
 
-    const snapshot = buildOverviewSnapshotFromOrders(orders, anchor);
+    const snapshot = buildOverviewSnapshotFromOrders(orders, anchor, undefined, 3);
 
     // Asset-native revenue totals (never conflated into fake USD)
     expect(snapshot.periods["7d"].revenueByAsset).toEqual({
@@ -81,8 +81,8 @@ describe("dashboard metrics & asset-native revenue formatting", () => {
     });
     expect(snapshot.kpis.revenueByAsset).toEqual({ CKB: 20, RUSD: 12.5 });
     expect(snapshot.kpis.paidPayments).toBe(2);
-    expect(snapshot.kpis.digitalUnlocks).toBe(1);
-    expect(snapshot.kpis.pendingShipments).toBe(1);
+    expect(snapshot.kpis.digitalUnlocks).toBe(2);
+    expect(snapshot.kpis.activeProducts).toBe(3);
 
     // Live 30-day asset breakdown is populated
     expect(snapshot.assets).toHaveLength(2);

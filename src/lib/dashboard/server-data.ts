@@ -264,10 +264,13 @@ function buildAssetBreakdown(
 export function buildOverviewSnapshotFromOrders(
   orders: DashboardOrderRecord[],
   nowDate = new Date(),
-  channelTxMap?: ChannelFundingTxMap
+  channelTxMap?: ChannelFundingTxMap,
+  activeProducts = 0
 ): OverviewSnapshot {
   const fallback = getInitialOverviewSnapshot(nowDate);
-  if (orders.length === 0) return fallback;
+  if (orders.length === 0) {
+    return { ...fallback, kpis: { ...fallback.kpis, activeProducts } };
+  }
 
   const now = nowDate.getTime();
   const ms7d = 7 * DAY_MS;
@@ -328,20 +331,15 @@ export function buildOverviewSnapshotFromOrders(
       o.productType === "DIGITAL"
   ).length;
 
-  const pendingShipments = paidOrders.filter(
-    (o) =>
-      o.productType === "PHYSICAL" &&
-      o.fulfillmentStatus === "AWAITING_SHIPMENT"
-  ).length;
-
   const latestPayments: PaymentRow[] = paidOrders.slice(0, 50).map((o) => ({
     id: o.id,
     productTitle: o.product.title,
-    productType: o.productType,
+    productType: "DIGITAL",
     asset: o.asset,
     amountDisplay: o.amountDisplay,
     status: o.status,
-    fulfillmentStatus: o.fulfillmentStatus,
+    fulfillmentStatus:
+      o.status === "PAID" ? "DELIVERED_CRYPTOGRAPHICALLY" : "AWAITING_PAYMENT",
     paymentHash: o.paymentHash,
     explorerUrl: resolvePaymentExplorerUrl({
       asset: o.asset,
@@ -363,7 +361,7 @@ export function buildOverviewSnapshotFromOrders(
       revenueByAsset: p7.revenueByAsset,
       paidPayments: p7.checkoutsPaid,
       digitalUnlocks: digitalUnlocks7d,
-      pendingShipments,
+      activeProducts,
     },
     assets: buildAssetBreakdown(paidOrders30d),
     latestPayments,
@@ -393,15 +391,20 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
       data: { status: "EXPIRED" },
     });
 
-    const orders = await db.order.findMany({
-      where: { merchantId: merchant.id },
-      orderBy: { createdAt: "desc" },
-      take: 500,
-      include: { product: { select: { title: true } } },
-    });
+    const [orders, activeProducts] = await Promise.all([
+      db.order.findMany({
+        where: { merchantId: merchant.id, productType: "DIGITAL" },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+        include: { product: { select: { title: true } } },
+      }),
+      db.product.count({
+        where: { merchantId: merchant.id, type: "DIGITAL", active: true },
+      }),
+    ]);
 
     const channelTxMap = await resolveChannelFundingTxMap();
-    return buildOverviewSnapshotFromOrders(orders, nowDate, channelTxMap);
+    return buildOverviewSnapshotFromOrders(orders, nowDate, channelTxMap, activeProducts);
   } catch {
     return fallback;
   }

@@ -58,15 +58,11 @@ export interface AssetRevenueRow {
 export interface PaymentRow {
   id: string;
   productTitle: string;
-  productType: "DIGITAL" | "PHYSICAL";
+  productType: "DIGITAL";
   asset: SupportedAsset;
   amountDisplay: string;
   status: "PAID" | "PENDING" | "EXPIRED" | "FAILED";
-  fulfillmentStatus:
-    | "AWAITING_PAYMENT"
-    | "DELIVERED_CRYPTOGRAPHICALLY"
-    | "AWAITING_SHIPMENT"
-    | "SHIPPED";
+  fulfillmentStatus: "AWAITING_PAYMENT" | "DELIVERED_CRYPTOGRAPHICALLY";
   paymentHash: string;
   explorerUrl: string;
   createdAt: string;
@@ -95,7 +91,7 @@ export interface OverviewSnapshot {
     revenueByAsset: AssetTotals;
     paidPayments: number;
     digitalUnlocks: number;
-    pendingShipments: number;
+    activeProducts: number;
   };
   assets: AssetRevenueRow[];
   latestPayments: PaymentRow[];
@@ -252,7 +248,7 @@ export function getInitialOverviewSnapshot(
       revenueByAsset: { CKB: 0, RUSD: 0 },
       paidPayments: 0,
       digitalUnlocks: 0,
-      pendingShipments: 0,
+      activeProducts: 0,
     },
     assets: [],
     latestPayments: [],

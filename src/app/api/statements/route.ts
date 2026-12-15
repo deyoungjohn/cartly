@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
     const orders = await db.order.findMany({
       where: {
         merchantId: merchant.id,
+        productType: "DIGITAL",
         status: "PAID",
         OR: [
           { paidAt: { gte: startDate, lt: endDate } },

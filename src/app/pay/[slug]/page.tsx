@@ -20,7 +20,7 @@ export default async function PayProductPage({
     include: { merchant: { select: { name: true, slug: true } } },
   });
 
-  if (!product) {
+  if (!product || product.type !== "DIGITAL") {
     notFound();
   }
 
@@ -30,7 +30,7 @@ export default async function PayProductPage({
       product={{
         id: product.id,
         slug: product.slug,
-        type: product.type,
+        type: "DIGITAL",
         title: product.title,
         description: product.description,
         images: resolveProductImageUrls(product.imageKeys, product.imageUrl),
@@ -40,8 +40,6 @@ export default async function PayProductPage({
         fileName: product.fileName,
         fileSizeBytes: product.fileSizeBytes,
         fileSha256: product.fileSha256,
-        stockCount: product.stockCount,
-        showInventory: product.showInventory,
         merchantName: product.merchant.name,
         isDemoProduct: product.merchant.slug === "nusantara-studio",
         active: product.active,

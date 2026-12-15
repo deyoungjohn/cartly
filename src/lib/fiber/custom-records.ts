@@ -6,7 +6,7 @@ export const CARTLY_CUSTOM_RECORD_KEYS = {
   COMMITMENT: "0x3eb",
 } as const;
 
-export type CartlyProductType = "DIGITAL" | "PHYSICAL";
+export type CartlyProductType = "DIGITAL";
 
 export interface ShippingAddressPayload {
   line1: string;
@@ -89,7 +89,7 @@ export function decodeCartlyCustomRecords(
   }
 
   const productType = hexToUtf8(productTypeHex);
-  if (productType !== "DIGITAL" && productType !== "PHYSICAL") {
+  if (productType !== "DIGITAL") {
     return null;
   }
 

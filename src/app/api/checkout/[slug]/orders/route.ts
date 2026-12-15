@@ -20,10 +20,7 @@ import {
   getConfiguredFiberCurrency,
   getConfiguredUdtScript,
 } from "@/lib/fiber/client";
-import {
-  encodeCartlyCustomRecords,
-  hashShippingAddress,
-} from "@/lib/fiber/custom-records";
+import { encodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
 
 export const runtime = "nodejs";
 
@@ -43,31 +40,6 @@ const digitalBuyerSchema = z.object({
       "Enter your full name (first and last name)"
     ),
   buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
-});
-
-const shippingSchema = z.object({
-  buyerName: z
-    .string()
-    .trim()
-    .min(2, "Enter your full name (first and last name)")
-    .max(120)
-    .refine(
-      (val) => {
-        const parts = val.split(/\s+/).filter(Boolean);
-        return parts.length >= 2 && parts.every((part) => part.length >= 2);
-      },
-      "Enter your full name (first and last name)"
-    ),
-  buyerEmail: z.string().trim().email("A valid email address is required for your receipt"),
-  shippingAddress: z.object({
-    line1: z.string().trim().min(5, "Street address must be at least 5 characters").max(200),
-    line2: z.string().trim().max(200).optional(),
-    city: z.string().trim().min(2, "City is required").max(100),
-    state: z.string().trim().max(100).optional(),
-    postalCode: z.string().trim().min(3, "Postal / ZIP code must be at least 3 characters").max(32),
-    country: z.string().trim().min(2, "Country is required").max(64),
-    phone: z.string().trim().max(32).optional(),
-  }),
 });
 
 export async function POST(
@@ -111,7 +83,7 @@ export async function POST(
       include: { merchant: true },
     });
 
-    if (!product) {
+    if (!product || product.type !== "DIGITAL") {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
     if (!product.active) {
@@ -121,56 +93,27 @@ export async function POST(
       );
     }
 
-    let buyerName: string | null = null;
-    let buyerEmail: string | null = null;
-    let shippingAddress: z.infer<typeof shippingSchema>["shippingAddress"] | null =
-      null;
-    let commitment: string;
-
-    if (product.type === "PHYSICAL") {
-      if ((product.stockCount ?? 0) <= 0) {
-        return NextResponse.json(
-          { error: "This physical product is currently out of stock" },
-          { status: 409 }
-        );
-      }
-      const parsedShipping = shippingSchema.safeParse(body);
-      if (!parsedShipping.success) {
-        return NextResponse.json(
-          {
-            error:
-              parsedShipping.error.issues[0]?.message ??
-              "Shipping details are required for physical products",
-          },
-          { status: 400 }
-        );
-      }
-      buyerName = parsedShipping.data.buyerName;
-      buyerEmail = parsedShipping.data.buyerEmail;
-      shippingAddress = parsedShipping.data.shippingAddress;
-      commitment = hashShippingAddress(shippingAddress);
-    } else {
-      const parsedBuyer = digitalBuyerSchema.safeParse(body);
-      if (!parsedBuyer.success) {
-        return NextResponse.json(
-          {
-            error:
-              parsedBuyer.error.issues[0]?.message ??
-              "Name and email are required for digital checkout",
-          },
-          { status: 400 }
-        );
-      }
-      buyerName = parsedBuyer.data.buyerName;
-      buyerEmail = parsedBuyer.data.buyerEmail;
-      if (!product.encryptedFek || !product.fileSha256) {
-        return NextResponse.json(
-          { error: "Digital product encryption metadata is incomplete" },
-          { status: 500 }
-        );
-      }
-      commitment = product.fileSha256;
+    const parsedBuyer = digitalBuyerSchema.safeParse(body);
+    if (!parsedBuyer.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsedBuyer.error.issues[0]?.message ??
+            "Name and email are required for digital checkout",
+        },
+        { status: 400 }
+      );
     }
+    const buyerName = parsedBuyer.data.buyerName;
+    const buyerEmail = parsedBuyer.data.buyerEmail;
+    const shippingAddress = null;
+    if (!product.encryptedFek || !product.fileSha256) {
+      return NextResponse.json(
+        { error: "Digital product encryption metadata is incomplete" },
+        { status: 500 }
+      );
+    }
+    const commitment = product.fileSha256;
 
     const masterKey = getMasterKeyBuffer();
 
@@ -214,7 +157,7 @@ export async function POST(
       product.type === "DIGITAL" ? generateBuyerDownloadToken() : null;
     const customRecords = encodeCartlyCustomRecords({
       orderId: tempOrderId,
-      productType: product.type,
+      productType: "DIGITAL",
       commitment,
     });
 

@@ -5,13 +5,13 @@ export const runtime = "nodejs";
 
 export async function POST() {
   try {
-    const { merchant, digital, physical } = await seedDemoStore();
+    const { merchant, digital, stablecoinDigital } = await seedDemoStore();
     return NextResponse.json({
       ok: true,
       merchant: merchant.name,
       products: [
         { id: digital.id, slug: digital.slug, type: digital.type, title: digital.title },
-        { id: physical.id, slug: physical.slug, type: physical.type, title: physical.title },
+        { id: stablecoinDigital.id, slug: stablecoinDigital.slug, type: stablecoinDigital.type, title: stablecoinDigital.title },
       ],
     });
   } catch (err) {

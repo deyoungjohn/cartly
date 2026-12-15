@@ -7,14 +7,13 @@ export interface OrderPaidWebhookPayload {
   event: "order.paid";
   orderId: string;
   productId: string;
-  productType: "DIGITAL" | "PHYSICAL";
+  productType: "DIGITAL";
   amount: string;
   amountDisplay: string;
   asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   paymentHash: string;
   paidAt: string;
   receiptUrl: string;
-  shippingAddress?: unknown;
 }
 
 export function isPrivateOrReservedIp(ip: string): boolean {

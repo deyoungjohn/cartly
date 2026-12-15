@@ -1,10 +1,10 @@
 import { seedDemoStore } from "../src/lib/demo-seed";
 
 async function main() {
-  const { merchant, digital, physical } = await seedDemoStore();
+  const { merchant, digital, stablecoinDigital } = await seedDemoStore();
   console.log(`Seeded merchant: ${merchant.name} (${merchant.slug})`);
-  console.log(`  DIGITAL : /pay/${digital.slug} (${digital.priceDisplay} ${digital.asset})`);
-  console.log(`  PHYSICAL: /pay/${physical.slug} (${physical.priceDisplay} ${physical.asset}, stock=${physical.stockCount})`);
+  console.log(`  DIGITAL (CKB) : /pay/${digital.slug} (${digital.priceDisplay} ${digital.asset})`);
+  console.log(`  DIGITAL (CUSD): /pay/${stablecoinDigital.slug} (${stablecoinDigital.priceDisplay} ${stablecoinDigital.asset})`);
 }
 
 main()

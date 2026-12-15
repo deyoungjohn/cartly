@@ -93,8 +93,8 @@ export default function DocsPage() {
                   },
                   {
                     step: "Step 2",
-                    title: "Choose Digital or Physical",
-                    body: "Digital files encrypt locally in your browser with AES-256-GCM before upload. Physical products enforce inventory and shipping capture.",
+                    title: "Encrypt & Upload Your File",
+                    body: "Digital files encrypt locally in your browser with AES-256-GCM before upload. Cartly only stores unreadable ciphertext and your server share.",
                   },
                   {
                     step: "Step 3",
@@ -204,7 +204,7 @@ export default function DocsPage() {
                     <tr>
                       <td className="py-2.5 pr-4 font-mono text-fg">get_invoice</td>
                       <td className="py-2.5 pr-4 text-muted">GET /api/orders/[orderId]/status</td>
-                      <td className="py-2.5 text-muted">Authoritative settlement verification before unlocking E2EE shares or decrementing stock.</td>
+                      <td className="py-2.5 text-muted">Authoritative settlement verification before releasing the HTLC preimage and E2EE key share.</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 pr-4 font-mono text-fg">send_payment</td>

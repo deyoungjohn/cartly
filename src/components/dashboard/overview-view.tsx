@@ -460,15 +460,15 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
             chip={<Chip tone="muted">steady</Chip>}
           />
           <KpiCard
-            icon="shipping"
+            icon="links"
             tint="accent"
-            label="Pending shipments"
-            value={snapshot.kpis.pendingShipments}
+            label="Active products"
+            value={snapshot.kpis.activeProducts}
             chip={
-              snapshot.kpis.pendingShipments > 0 ? (
-                <Chip tone="warn">to ship</Chip>
+              snapshot.kpis.activeProducts > 0 ? (
+                <Chip tone="success">live</Chip>
               ) : (
-                <Chip tone="muted">clear</Chip>
+                <Chip tone="muted">none</Chip>
               )
             }
           />
