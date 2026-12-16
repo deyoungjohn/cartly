@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Icon } from "@/components/ui/icons";
 import { ExternalNav } from "@/components/marketing/external-nav";
 import { Card, Chip, IconBox } from "@/components/ui/primitives";
 
 export interface DemoProductCard {
   slug: string;
-  type: "DIGITAL" | "PHYSICAL";
+  type: "DIGITAL";
   title: string;
   description: string;
   priceDisplay: string;
@@ -17,7 +16,6 @@ export interface DemoProductCard {
   fileSha256?: string | null;
   e2eeClientEncrypted?: boolean;
   demoLinkKey?: string | null;
-  stockCount?: number | null;
   seeded: boolean;
 }
 
@@ -55,7 +53,8 @@ export function DemoStoreView({
       <div className="border-b border-line bg-accent-container px-4 py-2.5 text-center text-[13px] text-accent-text">
         <span>
           Live Demo Store powered by <strong>Cartly</strong> on Nervos Fiber
-          Network — try buying either item, then watch it settle live in the{" "}
+          Network — try buying either encrypted digital download, then watch it
+          settle live in the{" "}
         </span>
         <Link
           href="/app/overview"
@@ -71,16 +70,16 @@ export function DemoStoreView({
       <main className="mx-auto max-w-5xl px-6 pt-4 pb-20">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <Chip tone="teal">Nervos Fiber Testnet · RUSD & CKB</Chip>
+            <Chip tone="teal">Nervos Fiber Testnet | CKB &amp; CUSD</Chip>
             <h1 className="mt-3 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-              Two fulfillment rails, one checkout
+              Zero-knowledge digital delivery, settled over Fiber
             </h1>
             <p className="mt-2 max-w-2xl text-[15px] text-muted">
-              Test a <strong>Digital</strong> item (Zero-Knowledge{" "}
-              <code className="font-mono text-[13px]">#fragment</code> + Fiber
-              HTLC preimage atomically decrypts the file in your browser) and a{" "}
-              <strong>Physical</strong> item (shipping capture, atomic stock
-              decrement, and signed webhook).
+              Every demo product is encrypted client-side with AES-256-GCM.
+              Paying the Fiber invoice reveals the HTLC preimage, which combines
+              with the URL{" "}
+              <code className="font-mono text-[13px]">#fragment</code> key to
+              decrypt the file right inside your browser.
             </p>
           </div>
 
@@ -105,9 +104,7 @@ export function DemoStoreView({
         <div className="grid gap-6 md:grid-cols-2">
           {products.map((item) => {
             const checkoutHref =
-              item.type === "DIGITAL" &&
-              item.e2eeClientEncrypted &&
-              item.demoLinkKey
+              item.e2eeClientEncrypted && item.demoLinkKey
                 ? `/pay/${item.slug}#${item.demoLinkKey}`
                 : `/pay/${item.slug}`;
 
@@ -118,16 +115,11 @@ export function DemoStoreView({
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <IconBox
-                      name={item.type === "DIGITAL" ? "digital" : "shipping"}
-                      tint={item.type === "DIGITAL" ? "teal" : "accent"}
-                    />
-                    <Chip tone={item.type === "DIGITAL" ? "teal" : "muted"}>
-                      {item.type === "DIGITAL"
-                        ? item.e2eeClientEncrypted
-                          ? "DIGITAL · Zero-Knowledge E2EE"
-                          : "DIGITAL · Preimage Decrypt"
-                        : "PHYSICAL · Shipping + Webhook"}
+                    <IconBox name="digital" tint="teal" />
+                    <Chip tone="teal">
+                      {item.e2eeClientEncrypted
+                        ? "Zero-Knowledge E2EE"
+                        : "Preimage Decrypt"}
                     </Chip>
                   </div>
 
@@ -139,47 +131,35 @@ export function DemoStoreView({
                   </p>
 
                   <div className="mt-5 rounded-[12px] border border-line bg-surface-2/40 p-3.5 text-[12px] text-muted">
-                    {item.type === "DIGITAL" ? (
-                      <div className="space-y-1">
-                        <p className="font-semibold text-crypto-accent">
-                          {item.e2eeClientEncrypted
-                            ? "Zero-Knowledge 2-of-2 Split (AES-256-GCM)"
-                            : "AES-256-GCM Envelope Encrypted"}
+                    <div className="space-y-1">
+                      <p className="font-semibold text-crypto-accent">
+                        Zero-Knowledge 2-of-2 Split (AES-256-GCM)
+                      </p>
+                      <p className="truncate font-mono">
+                        File: {item.fileName ?? "digital-asset.json"}
+                      </p>
+                      {item.e2eeClientEncrypted && item.demoLinkKey ? (
+                        <p className="truncate font-mono text-fg/85">
+                          URL Key Fragment: #{item.demoLinkKey}
                         </p>
+                      ) : null}
+                      {item.fileSha256 ? (
                         <p className="truncate font-mono">
-                          File: {item.fileName ?? "sea-fintech-ui-kit-manifest.json"}
+                          SHA-256: {item.fileSha256.slice(0, 20)}…
                         </p>
-                        {item.e2eeClientEncrypted && item.demoLinkKey ? (
-                          <p className="truncate font-mono text-fg/85">
-                            URL Key Fragment: #{item.demoLinkKey}
-                          </p>
-                        ) : null}
-                        {item.fileSha256 ? (
-                          <p className="truncate font-mono">
-                            SHA-256: {item.fileSha256.slice(0, 20)}…
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <p className="font-semibold text-fg">
-                          Standard Fiber Checkout + Shipping
-                        </p>
-                        <p>
-                          Inventory: {item.stockCount ?? 50} in stock · Signed{" "}
-                          <code className="font-mono">order.paid</code> webhook
-                        </p>
-                      </div>
-                    )}
+                      ) : null}
+                    </div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-t border-line pt-5">
                   <div>
-                    <span className="text-[12px] text-muted">Price</span>
-                    <p className="font-heading text-2xl font-semibold tabular-nums text-fg">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      Price
+                    </p>
+                    <p className="font-heading text-2xl font-bold tabular-nums text-fg">
                       {item.priceDisplay}{" "}
-                      <span className="text-sm font-medium text-muted">
+                      <span className="text-[15px] font-semibold text-muted">
                         {item.asset}
                       </span>
                     </p>
@@ -187,10 +167,8 @@ export function DemoStoreView({
 
                   <Link
                     href={checkoutHref}
-                    data-cartly-product={item.slug}
-                    className="inline-flex h-11 items-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                    className="inline-flex h-11 items-center justify-center rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink transition hover:bg-accent-hover"
                   >
-                    <Icon name="wallet" className="size-4" />
                     Buy with Fiber
                   </Link>
                 </div>

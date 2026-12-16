@@ -7,21 +7,21 @@ import {
 
 describe("Checkout state machine & crash recovery", () => {
   it("progresses cleanly from awaiting_payment -> sent -> detected -> unlocking -> paid", () => {
-    const waiting = buildCheckoutTrack("awaiting_payment", "DIGITAL");
+    const waiting = buildCheckoutTrack("awaiting_payment");
     expect(waiting.steps[0]).toMatchObject({ label: "Waiting", state: "cur" });
     expect(waiting.currentIndex).toBe(0);
 
-    const sent = buildCheckoutTrack("sent", "DIGITAL");
+    const sent = buildCheckoutTrack("sent");
     expect(sent.steps[0]).toMatchObject({ label: "Sent", state: "done" });
     expect(sent.steps[1]).toMatchObject({ label: "Detected", state: "cur" });
     expect(sent.currentIndex).toBe(1);
 
-    const detected = buildCheckoutTrack("detected", "DIGITAL");
+    const detected = buildCheckoutTrack("detected");
     expect(detected.steps[1]).toMatchObject({ state: "done" });
     expect(detected.steps[2]).toMatchObject({ label: "Unlocking", state: "cur" });
 
-    const paid = buildCheckoutTrack("paid", "PHYSICAL");
-    expect(paid.steps[2].label).toBe("Settling");
+    const paid = buildCheckoutTrack("paid");
+    expect(paid.steps[2].label).toBe("Unlocking");
     expect(paid.steps.every((s) => s.state === "done")).toBe(true);
     expect(paid.currentIndex).toBe(3);
   });
@@ -125,10 +125,10 @@ describe("server-side checkout heartbeat stage mapping", () => {
     expect(isValidHeartbeatStage("completed")).toBe(true);
     expect(isValidHeartbeatStage("expired")).toBe(true);
     expect(isValidHeartbeatStage("failed")).toBe(true);
-    expect(isValidHeartbeatStage("shipping")).toBe(false);
+    expect(isValidHeartbeatStage("details")).toBe(false);
     expect(isValidHeartbeatStage("unknown")).toBe(false);
 
-    expect(toServerHeartbeatStage("shipping")).toBeNull();
+    expect(toServerHeartbeatStage("details")).toBeNull();
     expect(toServerHeartbeatStage("awaiting_payment")).toBe("awaiting_payment");
     expect(toServerHeartbeatStage("paid")).toBe("completed");
 

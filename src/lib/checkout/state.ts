@@ -1,5 +1,5 @@
 export type CheckoutStage =
-  | "shipping"
+  | "details"
   | "awaiting_payment"
   | "sent"
   | "detected"
@@ -33,7 +33,7 @@ export function isValidHeartbeatStage(
 export function toServerHeartbeatStage(
   stage: CheckoutStage
 ): CheckoutHeartbeatStage | null {
-  if (stage === "shipping") return null;
+  if (stage === "details") return null;
   if (stage === "paid") return "completed";
   return stage;
 }
@@ -89,18 +89,16 @@ export interface ServerOrderState {
 }
 
 /**
- * Computes the 4-step Fiber status track matching Solverr's smooth progression:
- * Waiting/Sent -> Detected -> Unlocking/Settling -> Paid.
+ * Computes the 4-step Fiber status track:
+ * Waiting/Sent -> Detected -> Unlocking -> Paid.
  */
 export function buildCheckoutTrack(
-  stage: CheckoutStage,
-  productType: "DIGITAL" | "PHYSICAL"
+  stage: CheckoutStage
 ): { steps: TrackStep[]; currentIndex: number } {
-  const settlingLabel = productType === "DIGITAL" ? "Unlocking" : "Settling";
   const states: TrackStepState[] = ["todo", "todo", "todo", "todo"];
 
   switch (stage) {
-    case "shipping":
+    case "details":
       break;
     case "awaiting_payment":
       states[0] = "cur";
@@ -141,7 +139,7 @@ export function buildCheckoutTrack(
       state: states[0],
     },
     { key: "detected", label: "Detected", state: states[1] },
-    { key: "settling", label: settlingLabel, state: states[2] },
+    { key: "settling", label: "Unlocking", state: states[2] },
     { key: "paid", label: "Paid", state: states[3] },
   ];
 
@@ -206,7 +204,7 @@ export function shouldRestorePersistedSession(
     saved.stage === "paid" ||
     saved.stage === "expired" ||
     saved.stage === "failed" ||
-    saved.stage === "shipping"
+    saved.stage === "details"
   ) {
     return false;
   }

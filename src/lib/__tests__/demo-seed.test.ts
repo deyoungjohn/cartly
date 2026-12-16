@@ -12,7 +12,7 @@ import {
   buildDemoZeroKnowledgeDigitalPayload,
   DEMO_DIGITAL_E2EE_LINK_KEY,
   DEMO_DIGITAL_SPEC,
-  DEMO_PHYSICAL_SPEC,
+  DEMO_STABLECOIN_SPEC,
 } from "@/lib/demo-seed";
 import {
   decimalPriceToMinorUnits,
@@ -25,13 +25,13 @@ describe("Demo store seed specifications & Zero-Knowledge E2EE", () => {
       slugIncludesProductName(DEMO_DIGITAL_SPEC.slug, DEMO_DIGITAL_SPEC.title)
     ).toBe(true);
     expect(
-      slugIncludesProductName(DEMO_PHYSICAL_SPEC.slug, DEMO_PHYSICAL_SPEC.title)
+      slugIncludesProductName(DEMO_STABLECOIN_SPEC.slug, DEMO_STABLECOIN_SPEC.title)
     ).toBe(true);
   });
 
-  it("defines valid positive CKB prices and stock for live testnet demo", () => {
+  it("defines valid positive CKB and CUSD prices for live testnet demo", () => {
     expect(DEMO_DIGITAL_SPEC.asset).toBe("CKB");
-    expect(DEMO_PHYSICAL_SPEC.asset).toBe("CKB");
+    expect(DEMO_STABLECOIN_SPEC.asset).toBe("CUSD");
     expect(
       BigInt(
         decimalPriceToMinorUnits(
@@ -40,7 +40,7 @@ describe("Demo store seed specifications & Zero-Knowledge E2EE", () => {
         )
       )
     ).toBeGreaterThan(BigInt(0));
-    expect(DEMO_PHYSICAL_SPEC.stockCount).toBeGreaterThan(0);
+    expect(DEMO_STABLECOIN_SPEC.e2eeClientEncrypted).toBe(true);
   });
 
   it("encrypts SEA Fintech UI Kit with true v2 2-of-2 Zero-Knowledge E2EE", async () => {

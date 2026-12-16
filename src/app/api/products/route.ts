@@ -37,7 +37,7 @@ export async function GET() {
   try {
     const merchant = await getOrCreateDefaultMerchant();
     const products = await db.product.findMany({
-      where: { merchantId: merchant.id },
+      where: { merchantId: merchant.id, type: "DIGITAL" },
       orderBy: { createdAt: "desc" },
       include: {
         _count: {
@@ -65,9 +65,6 @@ export async function GET() {
       fileName: p.fileName,
       fileSizeBytes: p.fileSizeBytes,
       fileSha256: p.fileSha256,
-      stockCount: p.stockCount,
-      showInventory: p.showInventory,
-      collectShippingAddress: p.collectShippingAddress,
       images: resolveProductImageUrls(p.imageKeys, p.imageUrl),
       orderCount: p._count.orders,
       paymentLink: `${baseUrl}/pay/${p.slug}`,
@@ -102,8 +99,6 @@ export async function POST(req: NextRequest) {
     let priceDisplay: string;
     let asset: SupportedAsset;
     let customSuffix: string | undefined;
-    let stockCountRaw: string | number | undefined;
-    let showInventory = true;
     let uploadedFile: File | null = null;
     let uploadedImages: File[] = [];
     let e2eeClientEncrypted = false;
@@ -123,12 +118,6 @@ export async function POST(req: NextRequest) {
       asset = parseSupportedAsset(form.get("asset"), "CKB");
       const suffixField = form.get("slugSuffix");
       customSuffix = suffixField ? String(suffixField) : undefined;
-      const stockField = form.get("stockCount");
-      stockCountRaw = stockField !== null ? String(stockField) : undefined;
-      const showInvField = form.get("showInventory");
-      if (showInvField !== null) {
-        showInventory = String(showInvField).toLowerCase() !== "false";
-      }
 
       e2eeClientEncrypted = String(form.get("e2eeClientEncrypted") ?? "") === "true";
       if (e2eeClientEncrypted) {
@@ -156,23 +145,15 @@ export async function POST(req: NextRequest) {
       priceDisplay = String(body.priceDisplay ?? "");
       asset = parseSupportedAsset(body.asset, "CKB");
       customSuffix = typeof body.slugSuffix === "string" ? body.slugSuffix : undefined;
-      stockCountRaw =
-        typeof body.stockCount === "number" || typeof body.stockCount === "string"
-          ? body.stockCount
-          : undefined;
-      if (typeof body.showInventory === "boolean") {
-        showInventory = body.showInventory;
-      }
     }
 
-    if (type !== "DIGITAL" && type !== "PHYSICAL") {
+    if (type && type !== "DIGITAL") {
       return NextResponse.json(
-        { error: "Product type must be explicitly chosen: DIGITAL or PHYSICAL" },
+        { error: "Cartly supports encrypted DIGITAL products only." },
         { status: 400 }
       );
     }
-
-    const stockCount = Number(stockCountRaw);
+    type = "DIGITAL";
     const priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
     if (uploadedImages.length > MAX_PRODUCT_IMAGES) {
       return NextResponse.json(
@@ -347,8 +328,6 @@ export async function POST(req: NextRequest) {
             priceDisplay: created.priceDisplay,
             asset: created.asset,
             e2eeClientEncrypted: created.e2eeClientEncrypted,
-            stockCount: created.stockCount,
-            showInventory: created.showInventory,
             fileName: created.fileName,
             fileSha256: created.fileSha256,
             images: savedImageUrls,
@@ -359,61 +338,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // PHYSICAL product flow
-    const parsed = createProductSchema.safeParse({
-      type: "PHYSICAL",
-      title,
-      description,
-      slug,
-      priceDisplay,
-      priceAmount,
-      asset,
-      stockCount,
-      showInventory,
-      collectShippingAddress: true,
-    });
-
-    if (!parsed.success || parsed.data.type !== "PHYSICAL") {
-      return NextResponse.json(
-        { error: !parsed.success ? (parsed.error.issues[0]?.message ?? "Invalid PHYSICAL product") : "Invalid PHYSICAL product" },
-        { status: 400 }
-      );
-    }
-
-    const created = await db.product.create({
-      data: {
-        merchantId: merchant.id,
-        slug: parsed.data.slug,
-        type: "PHYSICAL",
-        title: parsed.data.title,
-        description: parsed.data.description,
-        imageUrl: coverImageUrl,
-        imageKeys: savedImageKeysJson,
-        priceDisplay: parsed.data.priceDisplay,
-        priceAmount: parsed.data.priceAmount,
-        asset: parsed.data.asset,
-        stockCount: parsed.data.stockCount,
-        showInventory: parsed.data.showInventory,
-        collectShippingAddress: true,
-      },
-    });
-
     return NextResponse.json(
-      {
-        product: {
-          id: created.id,
-          slug: created.slug,
-          type: created.type,
-          title: created.title,
-          priceDisplay: created.priceDisplay,
-          asset: created.asset,
-          stockCount: created.stockCount,
-          showInventory: created.showInventory,
-          images: savedImageUrls,
-          paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
-        },
-      },
-      { status: 201 }
+      { error: "Cartly supports encrypted DIGITAL products only." },
+      { status: 400 }
     );
   } catch (err) {
     if (err instanceof Error && err.message === "AUTH_REQUIRED") {

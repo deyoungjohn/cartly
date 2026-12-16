@@ -91,10 +91,7 @@ export async function GET(
       }
 
       if (settledNow) {
-        const nextFulfillment =
-          order.productType === "DIGITAL"
-            ? "DELIVERED_CRYPTOGRAPHICALLY"
-            : "AWAITING_SHIPMENT";
+        const nextFulfillment = "DELIVERED_CRYPTOGRAPHICALLY" as const;
         const now = new Date();
         const explorerResolved = await resolveOrderExplorerInfo({
           asset: order.asset,
@@ -120,12 +117,6 @@ export async function GET(
         paidAt = now;
 
         if (transitioned.count === 1) {
-          if (order.productType === "PHYSICAL" && order.product.stockCount !== null) {
-            await db.product.updateMany({
-              where: { id: order.productId, stockCount: { gt: 0 } },
-              data: { stockCount: { decrement: 1 } },
-            });
-          }
 
           const receiptUrl = `${getAppBaseUrl()}/receipt/${order.id}`;
           void dispatchOrderPaidWebhook({
@@ -136,14 +127,13 @@ export async function GET(
               event: "order.paid",
               orderId: order.id,
               productId: order.productId,
-              productType: order.productType,
+              productType: "DIGITAL",
               amount: order.amount,
               amountDisplay: order.amountDisplay,
               asset: order.asset,
               paymentHash: order.paymentHash,
               paidAt: now.toISOString(),
               receiptUrl,
-              shippingAddress: order.shippingAddress ?? undefined,
             },
           });
 
@@ -154,7 +144,7 @@ export async function GET(
             notifyMerchantOnSale: order.merchant.notifyOnSale,
             orderId: order.id,
             productTitle: order.product.title,
-            productType: order.productType,
+            productType: "DIGITAL",
             amountDisplay: order.amountDisplay,
             asset: order.asset,
             paymentHash: order.paymentHash,
@@ -172,7 +162,7 @@ export async function GET(
 
     const baseResponse = {
       orderId: order.id,
-      productType: order.productType,
+      productType: "DIGITAL",
       status,
       fulfillmentStatus,
       paymentDetected,

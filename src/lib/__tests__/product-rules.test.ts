@@ -10,8 +10,8 @@ const baseFields = {
   asset: "RUSD" as const,
 };
 
-describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, physical inventory & product-name slug)", () => {
-  it("accepts a valid DIGITAL product without inventory (digital products are unlimited)", () => {
+describe("createProductSchema (digital-only gate & product-name slug)", () => {
+  it("accepts a valid DIGITAL product with file metadata", () => {
     const result = createProductSchema.safeParse({
       ...baseFields,
       type: "DIGITAL",
@@ -33,7 +33,7 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, physical inve
     expect(result.success).toBe(false);
   });
 
-  it("accepts a valid PHYSICAL product with stock, showInventory toggle, and shipping collection", () => {
+  it("rejects legacy PHYSICAL product submissions", () => {
     const result = createProductSchema.safeParse({
       ...baseFields,
       title: "Studio Tee",
@@ -44,33 +44,7 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, physical inve
       collectShippingAddress: true,
     });
 
-    expect(result.success).toBe(true);
-    if (result.success && result.data.type === "PHYSICAL") {
-      expect(result.data.stockCount).toBe(25);
-      expect(result.data.showInventory).toBe(false);
-    }
-  });
-
-  it("rejects a PHYSICAL product with zero stock or missing shipping flag", () => {
-    const zeroStock = createProductSchema.safeParse({
-      ...baseFields,
-      title: "Studio Tee",
-      slug: "studio-tee",
-      type: "PHYSICAL",
-      stockCount: 0,
-      collectShippingAddress: true,
-    });
-    const noShipping = createProductSchema.safeParse({
-      ...baseFields,
-      title: "Studio Tee",
-      slug: "studio-tee",
-      type: "PHYSICAL",
-      stockCount: 5,
-      collectShippingAddress: false,
-    });
-
-    expect(zeroStock.success).toBe(false);
-    expect(noShipping.success).toBe(false);
+    expect(result.success).toBe(false);
   });
 
   it("rejects products without an explicit type choice", () => {
@@ -82,9 +56,11 @@ describe("createProductSchema (mandatory DIGITAL vs PHYSICAL gate, physical inve
     const result = createProductSchema.safeParse({
       ...baseFields,
       slug: "opaque-link-1234",
-      type: "PHYSICAL",
-      stockCount: 10,
-      collectShippingAddress: true,
+      type: "DIGITAL",
+      fileName: "ui-kit.zip",
+      fileSizeBytes: 1024 * 512,
+      fileMimeType: "application/zip",
+      fileSha256: "a".repeat(64),
     });
     expect(result.success).toBe(false);
   });

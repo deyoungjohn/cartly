@@ -100,7 +100,7 @@ export async function POST(
       orderId: order.id,
       merchantName: order.merchant.name,
       productTitle: order.product.title,
-      productType: order.productType,
+      productType: "DIGITAL",
       amountDisplay: order.amountDisplay,
       asset: order.asset,
       settledAtIso: (order.paidAt ?? order.createdAt).toISOString(),

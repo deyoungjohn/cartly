@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       where: { id: orderId },
       include: {
         merchant: { select: { slug: true } },
-        product: { select: { active: true, type: true, stockCount: true } },
+        product: { select: { active: true, type: true } },
       },
     });
     if (!order) {
@@ -77,10 +77,10 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    if (order.product.type === "PHYSICAL" && order.product.stockCount !== null && order.product.stockCount <= 0) {
+    if (order.product.type !== "DIGITAL") {
       return NextResponse.json(
-        { error: "This product is currently out of stock" },
-        { status: 409 }
+        { error: "Product not found" },
+        { status: 404 }
       );
     }
     if (order.status === "PAID") {

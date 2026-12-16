@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import {
   DEMO_DIGITAL_E2EE_LINK_KEY,
   DEMO_DIGITAL_SPEC,
-  DEMO_PHYSICAL_SPEC,
+  DEMO_STABLECOIN_E2EE_LINK_KEY,
+  DEMO_STABLECOIN_SPEC,
   seedDemoStore,
 } from "@/lib/demo-seed";
 import {
@@ -32,36 +33,40 @@ export default async function DemoStorePage() {
       seeded: false,
     },
     {
-      slug: DEMO_PHYSICAL_SPEC.slug,
-      type: "PHYSICAL",
-      title: DEMO_PHYSICAL_SPEC.title,
-      description: DEMO_PHYSICAL_SPEC.description,
-      priceDisplay: DEMO_PHYSICAL_SPEC.priceDisplay,
-      asset: DEMO_PHYSICAL_SPEC.asset,
-      stockCount: DEMO_PHYSICAL_SPEC.stockCount,
+      slug: DEMO_STABLECOIN_SPEC.slug,
+      type: "DIGITAL",
+      title: DEMO_STABLECOIN_SPEC.title,
+      description: DEMO_STABLECOIN_SPEC.description,
+      priceDisplay: DEMO_STABLECOIN_SPEC.priceDisplay,
+      asset: DEMO_STABLECOIN_SPEC.asset,
+      fileName: DEMO_STABLECOIN_SPEC.fileName,
+      e2eeClientEncrypted: true,
+      demoLinkKey: DEMO_STABLECOIN_E2EE_LINK_KEY,
       seeded: false,
     },
   ];
 
+  const demoSlugs = [DEMO_DIGITAL_SPEC.slug, DEMO_STABLECOIN_SPEC.slug];
+  const linkKeyBySlug: Record<string, string> = {
+    [DEMO_DIGITAL_SPEC.slug]: DEMO_DIGITAL_E2EE_LINK_KEY,
+    [DEMO_STABLECOIN_SPEC.slug]: DEMO_STABLECOIN_E2EE_LINK_KEY,
+  };
+
   try {
     let dbProducts = await db.product.findMany({
       where: {
-        slug: { in: [DEMO_DIGITAL_SPEC.slug, DEMO_PHYSICAL_SPEC.slug] },
+        slug: { in: demoSlugs },
       },
     });
 
-    // Automatically upgrade legacy non-E2EE demo digital product in place
-    const existingDigital = dbProducts.find(
-      (p) => p.slug === DEMO_DIGITAL_SPEC.slug
-    );
     if (
       dbProducts.length < 2 ||
-      (existingDigital && !existingDigital.e2eeClientEncrypted)
+      dbProducts.some((p) => !p.e2eeClientEncrypted)
     ) {
       await seedDemoStore();
       dbProducts = await db.product.findMany({
         where: {
-          slug: { in: [DEMO_DIGITAL_SPEC.slug, DEMO_PHYSICAL_SPEC.slug] },
+          slug: { in: demoSlugs },
         },
       });
     }
@@ -73,7 +78,7 @@ export default async function DemoStorePage() {
       if (!found) return spec;
       return {
         slug: found.slug,
-        type: found.type,
+        type: "DIGITAL",
         title: found.title,
         description: found.description,
         priceDisplay: found.priceDisplay,
@@ -81,11 +86,9 @@ export default async function DemoStorePage() {
         fileName: found.fileName,
         fileSha256: found.fileSha256,
         e2eeClientEncrypted: found.e2eeClientEncrypted,
-        demoLinkKey:
-          found.slug === DEMO_DIGITAL_SPEC.slug && found.e2eeClientEncrypted
-            ? DEMO_DIGITAL_E2EE_LINK_KEY
-            : null,
-        stockCount: found.stockCount,
+        demoLinkKey: found.e2eeClientEncrypted
+          ? (linkKeyBySlug[found.slug] ?? null)
+          : null,
         seeded: true,
       };
     });

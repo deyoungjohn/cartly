@@ -91,7 +91,7 @@ export async function POST(
       where: { id: orderId, product: { slug } },
       include: {
         merchant: { select: { slug: true } },
-        product: { select: { active: true, type: true, stockCount: true } },
+        product: { select: { active: true, type: true } },
       },
     });
     if (!order) {
@@ -103,14 +103,10 @@ export async function POST(
         { status: 403 }
       );
     }
-    if (
-      order.product.type === "PHYSICAL" &&
-      order.product.stockCount !== null &&
-      order.product.stockCount <= 0
-    ) {
+    if (order.product.type !== "DIGITAL") {
       return NextResponse.json(
-        { error: "This product is currently out of stock" },
-        { status: 409 }
+        { error: "Product not found" },
+        { status: 404 }
       );
     }
 

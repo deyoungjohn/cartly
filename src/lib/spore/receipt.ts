@@ -12,7 +12,7 @@ export interface SporeReceiptPayload {
   orderId: string;
   merchant: string;
   product: string;
-  type: "DIGITAL" | "PHYSICAL";
+  type: "DIGITAL";
   amount: string;
   asset: string;
   settledAt: string;
@@ -31,7 +31,7 @@ export function buildSporeReceiptPayload(opts: {
   orderId: string;
   merchantName: string;
   productTitle: string;
-  productType: "DIGITAL" | "PHYSICAL";
+  productType: "DIGITAL";
   amountDisplay: string;
   asset: string;
   settledAtIso: string;

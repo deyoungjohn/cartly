@@ -417,20 +417,7 @@ export function SettingsView() {
                   checked: webNotifySales,
                   toggle: () => setWebNotifySales((v) => !v),
                 },
-                {
-                  key: "shipments",
-                  label: "Shipping reminders",
-                  desc: "Alert when a physical order is paid and awaiting shipment.",
-                  checked: webNotifyShipments,
-                  toggle: () => setWebNotifyShipments((v) => !v),
-                },
-                {
-                  key: "stock",
-                  label: "Low & out-of-stock alerts",
-                  desc: "Alert when an active physical product drops to 3 or fewer units.",
-                  checked: webNotifyStock,
-                  toggle: () => setWebNotifyStock((v) => !v),
-                },
+
                 {
                   key: "account",
                   label: "Account & wallet alerts",

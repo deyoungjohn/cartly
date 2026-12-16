@@ -30,22 +30,8 @@ export const createDigitalProductSchema = baseProductSchema.extend({
   fileSha256: z.string().regex(/^[a-f0-9]{64}$/i, "Invalid SHA-256 hex digest"),
 });
 
-export const createPhysicalProductSchema = baseProductSchema.extend({
-  type: z.literal("PHYSICAL"),
-  stockCount: z
-    .number()
-    .int("Inventory count must be a whole number")
-    .min(1, "Inventory count must be at least 1"),
-  showInventory: z.boolean().default(true),
-  collectShippingAddress: z.literal(true),
-});
-
-export const createProductSchema = z
-  .discriminatedUnion("type", [
-    createDigitalProductSchema,
-    createPhysicalProductSchema,
-  ])
-  .superRefine((data, ctx) => {
+export const createProductSchema = createDigitalProductSchema.superRefine(
+  (data, ctx) => {
     if (!slugIncludesProductName(data.slug, data.title)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -53,6 +39,7 @@ export const createProductSchema = z
         message: "Product slug must include the normalized product name",
       });
     }
-  });
+  }
+);
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
