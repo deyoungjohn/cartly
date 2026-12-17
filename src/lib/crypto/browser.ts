@@ -186,15 +186,76 @@ export async function encryptFileZeroKnowledgeInBrowser(
   };
 }
 
+function hasSufficientLinkKeyEntropy(bytes: Uint8Array): boolean {
+  // Real 128-bit/256-bit random keys have >= 6 distinct byte values with >99.99999999% probability;
+  // this catches degenerate dummy/placeholder fragments like #AAAAAAAAAAAAAAAAAAAAAA.
+  const unique = new Set<number>();
+  for (let i = 0; i < bytes.length; i++) {
+    unique.add(bytes[i]);
+    if (unique.size >= 6) return true;
+  }
+  return false;
+}
+
 function validateLinkKeyCandidate(candidate: string | null): string | null {
   if (!candidate || !/^[A-Za-z0-9_-]{20,56}$/.test(candidate)) {
     return null;
   }
   try {
     const decoded = base64UrlToBytes(candidate);
-    return isSupportedLinkKeyByteLength(decoded.byteLength) ? candidate : null;
+    if (!isSupportedLinkKeyByteLength(decoded.byteLength)) {
+      return null;
+    }
+    return hasSufficientLinkKeyEntropy(decoded) ? candidate : null;
   } catch {
     return null;
+  }
+}
+
+export function hasNonEmptyUrlHash(hash: string | null | undefined): boolean {
+  if (!hash) return false;
+  return hash.replace(/^#/, "").trim().length > 0;
+}
+
+/**
+ * Best-effort client helper: after a merchant unlocks or imports their E2EE key vault,
+ * backfills one-way SHA-256 key commitments on any legacy E2EE products missing one.
+ */
+export async function backfillProductKeyCommitments(
+  keys: Record<string, string>
+): Promise<number> {
+  if (typeof window === "undefined") return 0;
+  const slugs = Object.keys(keys);
+  if (slugs.length === 0) return 0;
+  try {
+    const res = await fetch("/api/products");
+    if (!res.ok) return 0;
+    const data = (await res.json()) as {
+      products?: Array<{
+        id: string;
+        slug: string;
+        e2eeClientEncrypted?: boolean;
+        hasKeyCommitment?: boolean;
+      }>;
+    };
+    const targets = (data.products ?? []).filter(
+      (p) => p.e2eeClientEncrypted && !p.hasKeyCommitment && Boolean(keys[p.slug])
+    );
+    let updated = 0;
+    await Promise.all(
+      targets.map(async (prod) => {
+        const commitment = await computeLinkKeyCommitment(keys[prod.slug]);
+        const patchRes = await fetch(`/api/products/${prod.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ e2eeKeyCommitment: commitment }),
+        });
+        if (patchRes.ok) updated += 1;
+      })
+    );
+    return updated;
+  } catch {
+    return 0;
   }
 }
 

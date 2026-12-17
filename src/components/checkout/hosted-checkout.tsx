@@ -22,6 +22,7 @@ import {
 } from "@/lib/checkout/state";
 import {
   computeLinkKeyCommitment,
+  hasNonEmptyUrlHash,
   parseLinkKeyFromHash,
   saveCheckoutSessionHash,
   unlockDigitalDelivery,
@@ -121,6 +122,7 @@ export function HostedCheckout({
   }, [cccSigner]);
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [e2eeLinkKey, setE2eeLinkKey] = useState<string | null>(null);
+  const [rawHashPresent, setRawHashPresent] = useState(false);
   const [hashChecked, setHashChecked] = useState(false);
   const [keyCommitmentStatus, setKeyCommitmentStatus] = useState<
     "idle" | "checking" | "valid" | "invalid"
@@ -425,6 +427,11 @@ export function HostedCheckout({
     if (initAttempted.current) return;
     initAttempted.current = true;
 
+    const hasHash =
+      typeof window !== "undefined"
+        ? hasNonEmptyUrlHash(window.location.hash)
+        : false;
+    setRawHashPresent(hasHash);
     const hashKey =
       typeof window !== "undefined"
         ? parseLinkKeyFromHash(window.location.hash)
@@ -473,6 +480,7 @@ export function HostedCheckout({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handleHashChange = () => {
+      setRawHashPresent(hasNonEmptyUrlHash(window.location.hash));
       const nextKey = parseLinkKeyFromHash(window.location.hash);
       e2eeLinkKeyRef.current = nextKey;
       setE2eeLinkKey(nextKey);
@@ -938,20 +946,26 @@ export function HostedCheckout({
 
   const msRemaining = session ? Date.parse(session.expiresAt) - nowMs : 0;
   const isOutOfStock = false;
-  const missingE2eeKey = Boolean(
-    product.type === "DIGITAL" &&
-      product.e2eeClientEncrypted &&
-      hashChecked &&
-      !e2eeLinkKey
-  );
   const invalidE2eeKey = Boolean(
     product.type === "DIGITAL" &&
       product.e2eeClientEncrypted &&
       hashChecked &&
-      Boolean(e2eeLinkKey) &&
-      keyCommitmentStatus === "invalid"
+      ((!e2eeLinkKey && rawHashPresent) ||
+        (Boolean(e2eeLinkKey) && keyCommitmentStatus === "invalid"))
   );
-  const blockedByE2eeKey = missingE2eeKey || invalidE2eeKey;
+  const missingE2eeKey = Boolean(
+    product.type === "DIGITAL" &&
+      product.e2eeClientEncrypted &&
+      hashChecked &&
+      !e2eeLinkKey &&
+      !rawHashPresent
+  );
+  const checkingE2eeKey = Boolean(
+    product.type === "DIGITAL" &&
+      product.e2eeClientEncrypted &&
+      (!hashChecked || (Boolean(e2eeLinkKey) && keyCommitmentStatus === "checking"))
+  );
+  const blockedByE2eeKey = missingE2eeKey || invalidE2eeKey || checkingE2eeKey;
 
   const isPaymentStage =
     stage === "awaiting_payment" ||
@@ -1139,6 +1153,13 @@ export function HostedCheckout({
                 <strong className="font-semibold">{product.merchantName}</strong>{" "}
                 restocks.
               </div>
+            </div>
+          ) : checkingE2eeKey ? (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <DotMatrixLoader label="Verifying zero-knowledge link key…" />
+              <p className="text-[13px] text-muted">
+                Verifying zero-knowledge link key…
+              </p>
             </div>
           ) : missingE2eeKey ? (
             <div className="flex flex-col items-center gap-4 py-4 text-center">

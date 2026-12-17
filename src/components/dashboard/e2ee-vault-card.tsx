@@ -8,6 +8,7 @@ import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input
 import { Icon } from "@/components/ui/icons";
 import { Card, CardHeading, Chip } from "@/components/ui/primitives";
 import {
+  backfillProductKeyCommitments,
   buildWalletVaultDerivationMessage,
   decryptMerchantKeyVault,
   deriveWalletVaultSecret,
@@ -402,6 +403,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
             );
             mergedKeys = { ...existing.keys, ...localKeys };
             refreshLocalCount();
+            void backfillProductKeyCommitments(mergedKeys);
           } catch {
             // Different passphrase/wallet rotation: only proceed if this browser has local keys.
             if (Object.keys(localKeys).length === 0) {
@@ -461,6 +463,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         );
         if (attemptId !== attemptIdRef.current) return;
         refreshLocalCount();
+        void backfillProductKeyCommitments(result.keys);
         showToast({
           status: "success",
           title: "Cloud vault restored",
@@ -501,6 +504,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
         );
         if (attemptId !== attemptIdRef.current) return;
         refreshLocalCount();
+        void backfillProductKeyCommitments(result.keys);
         setPendingFile(null);
         showToast({
           status: "success",
