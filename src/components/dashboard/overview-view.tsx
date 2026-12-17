@@ -118,10 +118,10 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
           aria-hidden="true"
           className="relative ml-9 h-3.5 text-[11px] leading-none text-muted"
         >
-          {heatmap.months.map((month) => (
+          {heatmap.months.map((month, idx) => (
             <span
               key={`${month.column}-${month.label}`}
-              className="absolute top-0"
+              className={`absolute top-0 ${idx % 2 === 1 ? "hidden sm:inline" : ""}`}
               style={{ left: `${((month.column * pitch) / width) * 100}%` }}
             >
               {month.label}

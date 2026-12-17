@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLinkKeyCommitment } from "@/lib/crypto/browser";
+import { computeLinkKeyCommitment, hasNonEmptyUrlHash, parseLinkKeyFromHash } from "@/lib/crypto/browser";
 import {
   computeDemoLinkKeyCommitment,
   DEMO_DIGITAL_E2EE_LINK_KEY,
@@ -17,6 +17,11 @@ describe("Review 2 regression fixes", () => {
 
     const fakeCommit = await computeLinkKeyCommitment("AAAAAAAAAAAAAAAAAAAAAA");
     expect(fakeCommit).not.toBe(nodeCommit);
+
+    // Degenerate dummy fragment #AAAAAAAAAAAAAAAAAAAAAA is rejected even before commitment check
+    expect(hasNonEmptyUrlHash("#AAAAAAAAAAAAAAAAAAAAAA")).toBe(true);
+    expect(parseLinkKeyFromHash("#AAAAAAAAAAAAAAAAAAAAAA")).toBeNull();
+    expect(parseLinkKeyFromHash(`#${DEMO_DIGITAL_E2EE_LINK_KEY}`)).toBe(DEMO_DIGITAL_E2EE_LINK_KEY);
 
     const stableCommit = await computeLinkKeyCommitment(DEMO_STABLECOIN_E2EE_LINK_KEY);
     expect(stableCommit).toBe(computeDemoLinkKeyCommitment(DEMO_STABLECOIN_E2EE_LINK_KEY));
