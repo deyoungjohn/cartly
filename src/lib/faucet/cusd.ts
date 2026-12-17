@@ -7,8 +7,8 @@ export const CUSD_DRIP_TOKENS = 250;
 export const CUSD_DRIP_BASE_UNITS = BigInt(CUSD_DRIP_TOKENS) * CUSD_DECIMALS;
 /** Permanent, immutable lifetime cap per wallet address (1 claim ever = 250 CUSD). */
 export const CUSD_WALLET_HARD_CAP_TOKENS = 250;
-/** Permanent global faucet supply cap across all claims (40 x 250 = 10,000 CUSD). */
-export const CUSD_FAUCET_LIFETIME_CAP_TOKENS = 10_000;
+/** Permanent global faucet supply cap across all claims (400 x 250 = 100,000 CUSD). */
+export const CUSD_FAUCET_LIFETIME_CAP_TOKENS = 100_000;
 export const CUSD_FAUCET_MAX_TOTAL_CLAIMS =
   CUSD_FAUCET_LIFETIME_CAP_TOKENS / CUSD_DRIP_TOKENS;
 /** Global daily ceiling across all users (10 x 250 = 2,500 CUSD per 24 hours). */
