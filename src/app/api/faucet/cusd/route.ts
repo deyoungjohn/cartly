@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
           }),
         ]);
 
-      // 1. Permanent global supply cap (10,000 CUSD = 40 claims max)
+      // 1. Permanent global supply cap (100,000 CUSD = 400 claims max)
       if (totalClaims >= CUSD_FAUCET_MAX_TOTAL_CLAIMS) {
         return NextResponse.json(
           {

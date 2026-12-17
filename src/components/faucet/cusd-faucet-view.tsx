@@ -259,7 +259,7 @@ export function CusdFaucetView() {
               {busy
                 ? "Broadcasting CUSD xUDT transaction on Pudge…"
                 : status && status.remainingTokens <= 0
-                  ? "10,000 CUSD Faucet Cap Reached"
+                  ? "100,000 CUSD Faucet Cap Reached"
                   : status && status.dailyRemainingTokens <= 0
                     ? "Daily Faucet Limit Reached — Try Tomorrow"
                     : `Send ${status?.dripAmountDisplay ?? "250 CUSD"} to My Testnet Wallet`}

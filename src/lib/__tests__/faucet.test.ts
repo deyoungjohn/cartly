@@ -16,12 +16,12 @@ import {
 } from "@/lib/faucet/cusd";
 
 describe("CUSD Testnet Faucet helpers & hard caps", () => {
-  it("enforces permanent 250 CUSD/wallet, 2,500 CUSD/day, and 10,000 CUSD lifetime caps", () => {
+  it("enforces permanent 250 CUSD/wallet, 2,500 CUSD/day, and 100,000 CUSD lifetime caps", () => {
     expect(CUSD_DRIP_TOKENS).toBe(250);
     expect(CUSD_DRIP_BASE_UNITS).toBe(25_000_000_000n);
     expect(CUSD_WALLET_HARD_CAP_TOKENS).toBe(250);
-    expect(CUSD_FAUCET_LIFETIME_CAP_TOKENS).toBe(10_000);
-    expect(CUSD_FAUCET_MAX_TOTAL_CLAIMS).toBe(40);
+    expect(CUSD_FAUCET_LIFETIME_CAP_TOKENS).toBe(100_000);
+    expect(CUSD_FAUCET_MAX_TOTAL_CLAIMS).toBe(400);
     expect(FAUCET_DAILY_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
     expect(FAUCET_DAILY_MAX_CLAIMS).toBe(10);
     expect(CUSD_FAUCET_DAILY_CAP_TOKENS).toBe(2_500);
