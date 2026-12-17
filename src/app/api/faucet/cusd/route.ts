@@ -4,8 +4,13 @@ import { PUDGE_CUSD_UDT_SCRIPT, PUDGE_SUSD_FIBER_HUB } from "@/lib/assets";
 import { db } from "@/lib/db";
 import {
   CUSD_DRIP_TOKENS,
+  CUSD_FAUCET_DAILY_CAP_TOKENS,
+  CUSD_FAUCET_LIFETIME_CAP_TOKENS,
+  CUSD_FAUCET_MAX_TOTAL_CLAIMS,
   CUSD_UDT_WHITELIST_YAML,
-  FAUCET_ADDRESS_COOLDOWN_MS,
+  CUSD_WALLET_HARD_CAP_TOKENS,
+  FAUCET_DAILY_MAX_CLAIMS,
+  FAUCET_DAILY_WINDOW_MS,
   FAUCET_IP_MAX_CLAIMS,
   FAUCET_IP_WINDOW_MS,
   PUDGE_EXPLORER_BASE,
@@ -14,6 +19,7 @@ import {
   hashClientIp,
   isValidPudgeTestnetAddress,
   maskTestnetAddress,
+  normalizePudgeAddress,
 } from "@/lib/faucet/cusd";
 
 export const runtime = "nodejs";
@@ -22,6 +28,24 @@ export const dynamic = "force-dynamic";
 const claimSchema = z.object({
   address: z.string().trim().min(20, "Enter a valid Pudge testnet ckt1... address"),
 });
+
+/** In-process mutex to serialize faucet claims and prevent concurrent cap races. */
+let faucetClaimQueue: Promise<void> = Promise.resolve();
+
+async function withFaucetLock<T>(fn: () => Promise<T>): Promise<T> {
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prev = faucetClaimQueue;
+  faucetClaimQueue = prev.then(() => next);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 function getClientIp(req: NextRequest): string {
   const fwd = req.headers.get("x-forwarded-for");
@@ -33,9 +57,13 @@ function getClientIp(req: NextRequest): string {
 
 export async function GET() {
   try {
-    const [treasury, totalClaims, recentClaims] = await Promise.all([
+    const dailySince = new Date(Date.now() - FAUCET_DAILY_WINDOW_MS);
+    const [treasury, totalClaims, dailyClaims, recentClaims] = await Promise.all([
       getCusdFaucetTreasuryInfo(),
       db.faucetClaim.count({ where: { asset: "CUSD" } }),
+      db.faucetClaim.count({
+        where: { asset: "CUSD", createdAt: { gte: dailySince } },
+      }),
       db.faucetClaim.findMany({
         where: { asset: "CUSD" },
         orderBy: { createdAt: "desc" },
@@ -50,6 +78,19 @@ export async function GET() {
       }),
     ]);
 
+    const distributedTokens = Math.min(
+      CUSD_FAUCET_LIFETIME_CAP_TOKENS,
+      totalClaims * CUSD_DRIP_TOKENS
+    );
+    const remainingTokens = Math.max(
+      0,
+      CUSD_FAUCET_LIFETIME_CAP_TOKENS - distributedTokens
+    );
+    const dailyRemainingTokens = Math.max(
+      0,
+      CUSD_FAUCET_DAILY_CAP_TOKENS - dailyClaims * CUSD_DRIP_TOKENS
+    );
+
     return NextResponse.json({
       symbol: "CUSD",
       name: "CartlyUSD",
@@ -60,7 +101,12 @@ export async function GET() {
       ckbBalanceDisplay: treasury.ckbBalanceDisplay,
       dripTokens: CUSD_DRIP_TOKENS,
       dripAmountDisplay: `${CUSD_DRIP_TOKENS} CUSD`,
-      cooldownHours: Math.round(FAUCET_ADDRESS_COOLDOWN_MS / (60 * 60 * 1000)),
+      walletHardCapTokens: CUSD_WALLET_HARD_CAP_TOKENS,
+      lifetimeCapTokens: CUSD_FAUCET_LIFETIME_CAP_TOKENS,
+      distributedTokens,
+      remainingTokens,
+      dailyCapTokens: CUSD_FAUCET_DAILY_CAP_TOKENS,
+      dailyRemainingTokens,
       udtTypeScript: PUDGE_CUSD_UDT_SCRIPT,
       udtWhitelistYaml: CUSD_UDT_WHITELIST_YAML,
       explorerBaseUrl: PUDGE_EXPLORER_BASE,
@@ -95,7 +141,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const address = parsed.data.address;
+    const address = normalizePudgeAddress(parsed.data.address);
     if (!isValidPudgeTestnetAddress(address)) {
       return NextResponse.json(
         {
@@ -106,82 +152,102 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const now = Date.now();
-    const addrSince = new Date(now - FAUCET_ADDRESS_COOLDOWN_MS);
     const ipHash = hashClientIp(getClientIp(req));
-    const ipSince = new Date(now - FAUCET_IP_WINDOW_MS);
 
-    const [recentAddrClaim, recentIpCount] = await Promise.all([
-      db.faucetClaim.findFirst({
-        where: {
+    return await withFaucetLock(async () => {
+      const now = Date.now();
+      const dailySince = new Date(now - FAUCET_DAILY_WINDOW_MS);
+      const ipSince = new Date(now - FAUCET_IP_WINDOW_MS);
+
+      const [totalClaims, dailyClaims, priorWalletClaim, recentIpCount] =
+        await Promise.all([
+          db.faucetClaim.count({ where: { asset: "CUSD" } }),
+          db.faucetClaim.count({
+            where: { asset: "CUSD", createdAt: { gte: dailySince } },
+          }),
+          db.faucetClaim.findFirst({
+            where: {
+              asset: "CUSD",
+              address: { equals: address, mode: "insensitive" },
+            },
+            orderBy: { createdAt: "asc" },
+          }),
+          db.faucetClaim.count({
+            where: {
+              asset: "CUSD",
+              ipHash,
+              createdAt: { gte: ipSince },
+            },
+          }),
+        ]);
+
+      // 1. Permanent global supply cap (10,000 CUSD = 40 claims max)
+      if (totalClaims >= CUSD_FAUCET_MAX_TOTAL_CLAIMS) {
+        return NextResponse.json(
+          {
+            error: `The permanent ${CUSD_FAUCET_LIFETIME_CAP_TOKENS.toLocaleString("en-US")} CUSD testnet faucet supply cap has been reached.`,
+          },
+          { status: 429 }
+        );
+      }
+
+      // 2. Permanent, immutable per-wallet lifetime hard cap (250 CUSD = 1 claim ever)
+      if (priorWalletClaim) {
+        return NextResponse.json(
+          {
+            error: `This wallet address has already claimed its permanent ${CUSD_WALLET_HARD_CAP_TOKENS} CUSD lifetime cap.`,
+            lastTxHash: priorWalletClaim.txHash,
+            explorerUrl: `${PUDGE_EXPLORER_BASE}/transaction/${priorWalletClaim.txHash}`,
+          },
+          { status: 429 }
+        );
+      }
+
+      // 3. Global daily ceiling (2,500 CUSD / 24h)
+      if (dailyClaims >= FAUCET_DAILY_MAX_CLAIMS) {
+        return NextResponse.json(
+          {
+            error: `Global daily faucet ceiling reached (${CUSD_FAUCET_DAILY_CAP_TOKENS.toLocaleString("en-US")} CUSD per 24 hours). Please try again tomorrow.`,
+          },
+          { status: 429 }
+        );
+      }
+
+      // 4. Per-IP burst protection (5 claims per 12h per network)
+      if (recentIpCount >= FAUCET_IP_MAX_CLAIMS) {
+        return NextResponse.json(
+          {
+            error: `Rate limit reached (${FAUCET_IP_MAX_CLAIMS} claims per 12 hours per network). Please try again later.`,
+          },
+          { status: 429 }
+        );
+      }
+
+      const result = await dripCusdToAddress(address);
+
+      await db.faucetClaim.create({
+        data: {
           asset: "CUSD",
           address,
-          createdAt: { gte: addrSince },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      db.faucetClaim.count({
-        where: {
-          asset: "CUSD",
           ipHash,
-          createdAt: { gte: ipSince },
+          amountDisplay: result.amountDisplay,
+          txHash: result.txHash,
         },
-      }),
-    ]);
+      });
 
-    if (recentAddrClaim) {
-      const nextAt = new Date(
-        recentAddrClaim.createdAt.getTime() + FAUCET_ADDRESS_COOLDOWN_MS
-      );
-      const minsLeft = Math.max(
-        1,
-        Math.ceil((nextAt.getTime() - now) / (60 * 1000))
-      );
-      const hrsLeft = Math.floor(minsLeft / 60);
-      const remMins = minsLeft % 60;
       return NextResponse.json(
         {
-          error: `This address already claimed CUSD recently. Try again in ${hrsLeft > 0 ? `${hrsLeft}h ${remMins}m` : `${remMins}m`}.`,
-          lastTxHash: recentAddrClaim.txHash,
-          explorerUrl: `${PUDGE_EXPLORER_BASE}/transaction/${recentAddrClaim.txHash}`,
+          ok: true,
+          symbol: "CUSD",
+          amountDisplay: result.amountDisplay,
+          address,
+          txHash: result.txHash,
+          explorerUrl: result.explorerUrl,
+          udtTypeScript: PUDGE_CUSD_UDT_SCRIPT,
         },
-        { status: 429 }
+        { status: 201 }
       );
-    }
-
-    if (recentIpCount >= FAUCET_IP_MAX_CLAIMS) {
-      return NextResponse.json(
-        {
-          error: `Rate limit reached (${FAUCET_IP_MAX_CLAIMS} claims per 12 hours per network). Please try again later.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    const result = await dripCusdToAddress(address);
-
-    await db.faucetClaim.create({
-      data: {
-        asset: "CUSD",
-        address,
-        ipHash,
-        amountDisplay: result.amountDisplay,
-        txHash: result.txHash,
-      },
     });
-
-    return NextResponse.json(
-      {
-        ok: true,
-        symbol: "CUSD",
-        amountDisplay: result.amountDisplay,
-        address,
-        txHash: result.txHash,
-        explorerUrl: result.explorerUrl,
-        udtTypeScript: PUDGE_CUSD_UDT_SCRIPT,
-      },
-      { status: 201 }
-    );
   } catch (err) {
     console.error("POST /api/faucet/cusd failed:", err);
     const message =

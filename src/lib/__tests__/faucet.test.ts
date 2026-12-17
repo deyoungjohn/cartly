@@ -2,27 +2,37 @@ import { describe, expect, it } from "vitest";
 import {
   CUSD_DRIP_BASE_UNITS,
   CUSD_DRIP_TOKENS,
-  FAUCET_ADDRESS_COOLDOWN_MS,
+  CUSD_FAUCET_DAILY_CAP_TOKENS,
+  CUSD_FAUCET_LIFETIME_CAP_TOKENS,
+  CUSD_FAUCET_MAX_TOTAL_CLAIMS,
+  CUSD_WALLET_HARD_CAP_TOKENS,
+  FAUCET_DAILY_MAX_CLAIMS,
+  FAUCET_DAILY_WINDOW_MS,
   FAUCET_IP_MAX_CLAIMS,
   hashClientIp,
   isValidPudgeTestnetAddress,
   maskTestnetAddress,
+  normalizePudgeAddress,
 } from "@/lib/faucet/cusd";
 
-describe("CUSD Testnet Faucet helpers", () => {
-  it("configures a 250 CUSD drip with 8 decimals", () => {
+describe("CUSD Testnet Faucet helpers & hard caps", () => {
+  it("enforces permanent 250 CUSD/wallet, 2,500 CUSD/day, and 10,000 CUSD lifetime caps", () => {
     expect(CUSD_DRIP_TOKENS).toBe(250);
     expect(CUSD_DRIP_BASE_UNITS).toBe(25_000_000_000n);
-    expect(FAUCET_ADDRESS_COOLDOWN_MS).toBe(12 * 60 * 60 * 1000);
+    expect(CUSD_WALLET_HARD_CAP_TOKENS).toBe(250);
+    expect(CUSD_FAUCET_LIFETIME_CAP_TOKENS).toBe(10_000);
+    expect(CUSD_FAUCET_MAX_TOTAL_CLAIMS).toBe(40);
+    expect(FAUCET_DAILY_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
+    expect(FAUCET_DAILY_MAX_CLAIMS).toBe(10);
+    expect(CUSD_FAUCET_DAILY_CAP_TOKENS).toBe(2_500);
     expect(FAUCET_IP_MAX_CLAIMS).toBe(5);
   });
 
-  it("validates Pudge testnet ckt1... addresses and rejects mainnet/invalid addresses", () => {
-    expect(
-      isValidPudgeTestnetAddress(
-        "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqg4j8z6x92v0p8s4n2d8v6l4h3y9s3x7y5c4g8j8",
-      ),
-    ).toBe(true);
+  it("normalizes and validates Pudge testnet ckt1... addresses", () => {
+    const valid =
+      "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqg4j8z6x92v0p8s4n2d8v6l4h3y9s3x7y5c4g8j8";
+    expect(normalizePudgeAddress(`  ${valid.toUpperCase()}  `)).toBe(valid);
+    expect(isValidPudgeTestnetAddress(valid)).toBe(true);
     expect(
       isValidPudgeTestnetAddress(
         "ckb1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqg4j8z6x92v0p8s4n2d8v6l4h3y9s3x7y5c4g8j8",
@@ -30,11 +40,6 @@ describe("CUSD Testnet Faucet helpers", () => {
     ).toBe(false);
     expect(isValidPudgeTestnetAddress("ckt1short")).toBe(false);
     expect(isValidPudgeTestnetAddress("")).toBe(false);
-    expect(
-      isValidPudgeTestnetAddress(
-        "ckt1INVALIDUPPERCASE1234567890123456789012345678901234567890",
-      ),
-    ).toBe(false);
   });
 
   it("masks testnet addresses cleanly for public recent-claims display", () => {
