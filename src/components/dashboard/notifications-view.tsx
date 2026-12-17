@@ -111,8 +111,8 @@ export function NotificationsView() {
               No notifications yet
             </p>
             <p className="mt-1 max-w-md text-[13px] text-muted">
-              Sales, shipping reminders, stock alerts, and account notices will
-              appear here based on your web notification preferences in Settings.
+              Sales and account notices will appear here based on your web
+              notification preferences in Settings.
             </p>
           </div>
         ) : (

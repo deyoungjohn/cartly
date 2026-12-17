@@ -27,6 +27,7 @@ const patchProductSchema = z.object({
     .refine((v) => Number(v) > 0, "Price must be greater than 0")
     .optional(),
   asset: z.enum(["CKB", "SUSD", "CUSD", "RUSD"]).optional(),
+  e2eeKeyCommitment: z.string().trim().regex(/^[a-f0-9]{64}$/i, "Invalid key commitment").optional(),
 });
 
 export async function PATCH(
@@ -177,6 +178,9 @@ export async function PATCH(
         priceDisplay: parsed.data.priceDisplay,
         priceAmount: nextPriceAmount,
         asset: parsed.data.asset,
+        ...(parsed.data.e2eeKeyCommitment && existing.e2eeClientEncrypted && !existing.e2eeKeyCommitment
+          ? { e2eeKeyCommitment: parsed.data.e2eeKeyCommitment.toLowerCase() }
+          : {}),
         ...(nextImageKeysJson !== undefined
           ? { imageKeys: nextImageKeysJson, imageUrl: nextImageUrl }
           : {}),

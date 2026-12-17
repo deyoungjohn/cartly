@@ -71,8 +71,8 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5 overflow-x-auto">
-        <div className="flex min-w-[460px] gap-2">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex w-full gap-2">
           <div
             aria-hidden="true"
             className="relative w-7 shrink-0 text-[11px] leading-none text-muted"
@@ -116,7 +116,7 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
         </div>
         <div
           aria-hidden="true"
-          className="relative ml-9 h-3.5 min-w-[430px] text-[11px] leading-none text-muted"
+          className="relative ml-9 h-3.5 text-[11px] leading-none text-muted"
         >
           {heatmap.months.map((month) => (
             <span
@@ -136,6 +136,7 @@ function DailyRhythm({ heatmap }: { heatmap: HeatmapData }) {
 export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
   const [healthPeriod, setHealthPeriod] = useState<Period>("30d");
   const [revenuePeriod, setRevenuePeriod] = useState<Period>("30d");
+  const [revenueAsset, setRevenueAsset] = useState<"SUSD" | "CUSD" | "CKB" | "RUSD" | null>(null);
   const [checkoutPeriod, setCheckoutPeriod] = useState<Period>("30d");
 
   const healthStats = snapshot.periods[healthPeriod];
@@ -158,28 +159,39 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
     { label: "Expired or failed", value: healthStats.expiredOrFailed },
   ];
 
-  // Dynamic Y-axis scaling for Revenue chart (never hardcodes USD "$" for CKB)
-  const revenueValues = revenueStats.series.map(
-    (pt) => pt.ckb + pt.rusd + (pt.susd ?? 0) + (pt.cusd ?? 0)
+  // Per-asset Y-axis scaling for Revenue chart (never sums mixed denominations)
+  const activeRevenueAssets = (
+    [
+      (revenueStats.revenueByAsset.SUSD ?? 0) > 0 ? "SUSD" : null,
+      (revenueStats.revenueByAsset.CUSD ?? 0) > 0 ? "CUSD" : null,
+      revenueStats.revenueByAsset.CKB > 0 ? "CKB" : null,
+      revenueStats.revenueByAsset.RUSD > 0 ? "RUSD" : null,
+    ].filter(Boolean) as Array<"SUSD" | "CUSD" | "CKB" | "RUSD">
+  );
+  const selectedRevenueAsset: "SUSD" | "CUSD" | "CKB" | "RUSD" =
+    revenueAsset && activeRevenueAssets.includes(revenueAsset)
+      ? revenueAsset
+      : activeRevenueAssets[0] ?? "CKB";
+  const getSeriesAssetValue = (
+    pt: (typeof revenueStats.series)[number],
+    assetKey: "SUSD" | "CUSD" | "CKB" | "RUSD"
+  ) => {
+    if (assetKey === "SUSD") return pt.susd ?? 0;
+    if (assetKey === "CUSD") return pt.cusd ?? 0;
+    if (assetKey === "RUSD") return pt.rusd;
+    return pt.ckb;
+  };
+  const revenueValues = revenueStats.series.map((pt) =>
+    getSeriesAssetValue(pt, selectedRevenueAsset)
   );
   const maxRevenue = Math.max(...revenueValues, 0);
   const revenueAxisMax = maxRevenue > 0 ? Math.ceil(maxRevenue) : 1;
-  const activeRevenueAssets = (
-    [
-      revenueStats.revenueByAsset.CKB > 0 ? "CKB" : null,
-      revenueStats.revenueByAsset.RUSD > 0 ? "RUSD" : null,
-      (revenueStats.revenueByAsset.SUSD ?? 0) > 0 ? "SUSD" : null,
-      (revenueStats.revenueByAsset.CUSD ?? 0) > 0 ? "CUSD" : null,
-    ].filter(Boolean) as string[]
-  );
-  const primaryRevenueAsset =
-    activeRevenueAssets.length === 1 ? activeRevenueAssets[0] : null;
   const revenueAssetRows = revenueStats.assets ?? [];
   const revenueTicks = [1, 0.75, 0.5, 0.25, 0].map((frac) => {
     const val = revenueAxisMax * frac;
     const formatted = formatAssetNumber(val);
-    return primaryRevenueAsset && val > 0
-      ? `${formatted} ${primaryRevenueAsset}`
+    return maxRevenue > 0 && val > 0
+      ? `${formatted} ${selectedRevenueAsset}`
       : formatted;
   });
 
@@ -243,8 +255,24 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                   <span className="font-heading text-4xl font-semibold tracking-tight tabular-nums text-fg">
                     {healthStats.finished > 0 ? `${healthPct}%` : "—"}
                   </span>
-                  <Chip tone={healthStats.finished > 0 ? "success" : "muted"}>
-                    {healthStats.finished > 0 ? "healthy" : "no data"}
+                  <Chip
+                    tone={
+                      healthStats.finished === 0
+                        ? "muted"
+                        : healthPct >= 60
+                          ? "success"
+                          : healthPct >= 30
+                            ? "muted"
+                            : "warn"
+                    }
+                  >
+                    {healthStats.finished === 0
+                      ? "no data"
+                      : healthPct >= 60
+                        ? "healthy"
+                        : healthPct >= 30
+                          ? "moderate"
+                          : "low"}
                   </Chip>
                 </p>
                 <p className="mt-1 text-[13px] text-muted">
@@ -351,6 +379,34 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
               </div>
             ) : null}
 
+            {activeRevenueAssets.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label="Revenue chart asset"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {activeRevenueAssets.map((assetKey) => {
+                  const isSelected = assetKey === selectedRevenueAsset;
+                  return (
+                    <button
+                      key={assetKey}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setRevenueAsset(assetKey)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                        isSelected
+                          ? "border-accent bg-accent text-accent-ink"
+                          : "border-line bg-surface-2 text-muted hover:text-fg"
+                      }`}
+                    >
+                      {assetKey}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             <div className="relative flex flex-1 flex-col justify-end pt-1">
               <div
                 className={`relative flex flex-col justify-between ${
@@ -376,25 +432,12 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                 {maxRevenue > 0 ? (
                   <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-stretch justify-between gap-2 px-1">
                     {revenueStats.series.map((pt) => {
-                      const val =
-                        pt.ckb + pt.rusd + (pt.susd ?? 0) + (pt.cusd ?? 0);
+                      const val = getSeriesAssetValue(pt, selectedRevenueAsset);
                       const maxBarPx = revenueAssetRows.length > 0 ? 126 : 180;
                       const barHeightPx =
                         val > 0
                           ? Math.max(10, Math.round((val / revenueAxisMax) * maxBarPx))
                           : 0;
-                      const tooltip = [
-                        (pt.susd ?? 0) > 0
-                          ? `${formatAssetNumber(pt.susd ?? 0)} SUSD`
-                          : null,
-                        (pt.cusd ?? 0) > 0
-                          ? `${formatAssetNumber(pt.cusd ?? 0)} CUSD`
-                          : null,
-                        pt.rusd > 0 ? `${formatAssetNumber(pt.rusd)} RUSD` : null,
-                        pt.ckb > 0 ? `${formatAssetNumber(pt.ckb)} CKB` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" | ");
                       return (
                         <div
                           key={pt.label}
@@ -402,7 +445,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                         >
                           {val > 0 ? (
                             <div
-                              title={`${pt.label}: ${tooltip}`}
+                              title={`${pt.label}: ${formatAssetNumber(val)} ${selectedRevenueAsset}`}
                               className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-crypto-accent opacity-90 transition-opacity hover:opacity-100"
                               style={{ height: `${barHeightPx}px` }}
                             />

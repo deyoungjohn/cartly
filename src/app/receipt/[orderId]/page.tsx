@@ -8,6 +8,7 @@ import { getActiveMerchant } from "@/lib/merchant-session";
 import { CopyableHash } from "@/components/receipt/copyable-hash";
 import { DownloadPdfButton } from "@/components/receipt/download-pdf-button";
 import { MintSporeCard } from "@/components/receipt/mint-spore-card";
+import { ReceiptBackLink } from "@/components/receipt/receipt-back-link";
 import { Card, CartlyLogo, Chip } from "@/components/ui/primitives";
 
 export const dynamic = "force-dynamic";
@@ -119,12 +120,11 @@ export default async function PublicReceiptPage({
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href={`/pay/${order.product.slug}`}
-                className="inline-flex h-10 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-accent-ink hover:bg-accent-hover"
-              >
-                Back to checkout
-              </Link>
+              <ReceiptBackLink
+                slug={order.product.slug}
+                e2eeClientEncrypted={order.product.e2eeClientEncrypted}
+                variant="primary"
+              />
               {isProductOwner ? (
                 <Link
                   href="/app/sales"
@@ -188,6 +188,7 @@ export default async function PublicReceiptPage({
                   href={explorerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  title="View on-chain Fiber channel funding transaction on Nervos Pudge Explorer (off-chain Fiber payments routed over the same channel share this funding tx)"
                   className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline"
                 >
                   View on Nervos Explorer
@@ -218,12 +219,11 @@ export default async function PublicReceiptPage({
           />
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-6">
-            <Link
-              href={`/pay/${order.product.slug}`}
-              className="inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-fg hover:bg-surface-2"
-            >
-              Back to checkout
-            </Link>
+            <ReceiptBackLink
+              slug={order.product.slug}
+              e2eeClientEncrypted={order.product.e2eeClientEncrypted}
+              variant="secondary"
+            />
             <DownloadPdfButton
               data={{
                 orderId: order.id,

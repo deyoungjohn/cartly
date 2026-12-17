@@ -181,7 +181,7 @@ export function NotificationBell() {
                   You&apos;re all caught up
                 </p>
                 <p className="mt-1 text-[12px] text-muted">
-                  New sales, shipping reminders, and stock alerts appear here.
+                  New sales and wallet alerts appear here.
                 </p>
               </div>
             ) : (

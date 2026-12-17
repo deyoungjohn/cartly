@@ -4,10 +4,23 @@ import Link from "next/link";
 import { Chip } from "@/components/ui/primitives";
 import type { PaymentRow } from "@/lib/dashboard/mock-data";
 
+function formatOrderTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "UTC",
+  }).format(date)} UTC`;
+}
+
 export function OrdersTable({
   initialRows,
   emptyTitle = "No sales yet",
-  emptyDescription = "Create an encrypted digital product link; settled Fiber sales appear here as soon as a customer completes payment.",
+  emptyDescription = "Create an encrypted digital product link; Fiber checkouts and settled sales appear here automatically.",
 }: {
   initialRows: PaymentRow[];
   emptyTitle?: string;
@@ -30,7 +43,8 @@ export function OrdersTable({
         <thead className="border-b border-line text-[12px] text-muted">
           <tr>
             <th className="py-2.5 pr-4 font-medium">Product</th>
-            <th className="py-2.5 pr-4 font-medium">Delivery</th>
+            <th className="py-2.5 pr-4 font-medium">Date (UTC)</th>
+            <th className="py-2.5 pr-4 font-medium">Buyer</th>
             <th className="py-2.5 pr-4 font-medium">Amount</th>
             <th className="py-2.5 pr-4 font-medium">Status</th>
             <th className="py-2.5 pr-4 font-medium">Explorer</th>
@@ -43,10 +57,28 @@ export function OrdersTable({
               <td className="py-3 pr-4">
                 <p className="font-semibold text-fg">{row.productTitle}</p>
               </td>
-              <td className="py-3 pr-4">
-                <Chip tone="teal">E2EE Unlock</Chip>
+              <td className="whitespace-nowrap py-3 pr-4 text-[12px] tabular-nums text-muted">
+                {formatOrderTimestamp(row.createdAt)}
               </td>
-              <td className="py-3 pr-4 font-semibold tabular-nums text-fg">
+              <td className="py-3 pr-4">
+                {row.buyerName || row.buyerEmail ? (
+                  <div className="min-w-0">
+                    {row.buyerName ? (
+                      <p className="truncate font-medium text-fg">
+                        {row.buyerName}
+                      </p>
+                    ) : null}
+                    {row.buyerEmail ? (
+                      <p className="truncate text-[11.5px] text-muted">
+                        {row.buyerEmail}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className="text-[12px] text-muted">—</span>
+                )}
+              </td>
+              <td className="whitespace-nowrap py-3 pr-4 font-semibold tabular-nums text-fg">
                 {row.amountDisplay} {row.asset}
               </td>
               <td className="py-3 pr-4">
@@ -68,6 +100,7 @@ export function OrdersTable({
                     href={row.explorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    title="View on-chain Fiber channel funding transaction on Nervos Pudge Explorer (off-chain Fiber payments routed over the same channel share this funding tx)"
                     className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
                   >
                     Explorer

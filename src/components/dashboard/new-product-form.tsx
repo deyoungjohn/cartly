@@ -16,6 +16,7 @@ import {
   appendLinkKeyToUrl,
   buildSingleProductKeyBackupText,
   downloadTextFile,
+  computeLinkKeyCommitment,
   encryptFileZeroKnowledgeInBrowser,
   saveMerchantLinkKey,
 } from "@/lib/crypto/browser";
@@ -354,6 +355,7 @@ export function NewProductForm() {
       setSubmitPhase("Encrypting locally in your browser…");
       const encrypted = await encryptFileZeroKnowledgeInBrowser(file);
       linkKeyForCreated = encrypted.linkKeyBase64Url;
+      const keyCommitment = await computeLinkKeyCommitment(encrypted.linkKeyBase64Url);
 
       setSubmitPhase("Uploading encrypted ciphertext…");
       const blobCopy = new Uint8Array(encrypted.encryptedBlob.byteLength);
@@ -372,6 +374,7 @@ export function NewProductForm() {
       form.append("asset", asset);
       if (slugSuffix.trim()) form.append("slugSuffix", slugSuffix.trim());
       form.append("e2eeClientEncrypted", "true");
+      form.append("e2eeKeyCommitment", keyCommitment);
       form.append("encryptedBlob", encryptedFile);
       form.append("serverShare", encrypted.serverShareBase64);
       form.append("fileName", file.name);

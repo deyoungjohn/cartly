@@ -203,6 +203,48 @@ function validateLinkKeyCandidate(candidate: string | null): string | null {
  * - v2 short bare format: `#<22-char base64url>` (16 bytes / 128-bit)
  * - v1 legacy format: `#k=<43-char base64url>` (32 bytes / 256-bit) or `#k=<22-char>`
  */
+const E2EE_KEY_COMMIT_PREFIX = "cartly:e2ee-key-commit:v1:";
+const CHECKOUT_SESSION_HASH_PREFIX = "cartly:checkout:hash:";
+
+/**
+ * Computes a one-way SHA-256 commitment for a zero-knowledge #fragment link key.
+ * Stored on the Product record so hosted checkout can reject tampered or wrong
+ * #fragment keys client-side before the buyer ever creates or pays a Fiber invoice.
+ * Because linkKey has 128+ bits of entropy, this commitment reveals zero bits of
+ * linkKey or the File Encryption Key (FEK).
+ */
+export async function computeLinkKeyCommitment(
+  linkKeyBase64Url: string
+): Promise<string> {
+  const clean = linkKeyBase64Url.trim();
+  const payload = new TextEncoder().encode(`${E2EE_KEY_COMMIT_PREFIX}${clean}`);
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    toArrayBuffer(payload)
+  );
+  return bytesToHex(new Uint8Array(digest));
+}
+
+export function saveCheckoutSessionHash(slug: string, linkKey: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(`${CHECKOUT_SESSION_HASH_PREFIX}${slug}`, linkKey);
+  } catch {
+    // ignore sessionStorage restrictions
+  }
+}
+
+export function getCheckoutSessionHash(slug: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return validateLinkKeyCandidate(
+      window.sessionStorage.getItem(`${CHECKOUT_SESSION_HASH_PREFIX}${slug}`)
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function parseLinkKeyFromHash(hash: string | null | undefined): string | null {
   if (!hash) return null;
   const trimmed = hash.startsWith("#") ? hash.slice(1).trim() : hash.trim();

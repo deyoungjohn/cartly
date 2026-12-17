@@ -10,6 +10,48 @@ import {
   type ReactNode,
 } from "react";
 
+const sharedDefaultTestnetClient = new ccc.ClientPublicTestnet();
+
+// Guard against @ckb-ccc/connector upgrading an SSR <ccc-connector> element
+// before @lit/react assigns `.client`, which otherwise throws
+// "Cannot read properties of undefined (reading 'addressPrefix')".
+if (typeof window !== "undefined") {
+  const ConnectorCtor = customElements.get("ccc-connector") as
+    | (CustomElementConstructor & {
+        prototype: {
+          client?: unknown;
+          __cartlyClientGuarded?: boolean;
+          connectedCallback?: () => void;
+          willUpdate?: (changed: Map<PropertyKey, unknown>) => void;
+        };
+      })
+    | undefined;
+  if (ConnectorCtor?.prototype && !ConnectorCtor.prototype.__cartlyClientGuarded) {
+    const proto = ConnectorCtor.prototype;
+    proto.__cartlyClientGuarded = true;
+    const origConnected = proto.connectedCallback;
+    proto.connectedCallback = function (...args: unknown[]) {
+      if (!this.client) {
+        this.client = sharedDefaultTestnetClient;
+      }
+      return origConnected?.apply(this, args as []);
+    };
+    const origWillUpdate = proto.willUpdate;
+    proto.willUpdate = function (changed: Map<PropertyKey, unknown>) {
+      if (!this.client) {
+        this.client = sharedDefaultTestnetClient;
+      }
+      return origWillUpdate?.call(this, changed);
+    };
+  }
+  document.querySelectorAll("ccc-connector").forEach((el) => {
+    const connectorEl = el as HTMLElement & { client?: unknown };
+    if (!connectorEl.client) {
+      connectorEl.client = sharedDefaultTestnetClient;
+    }
+  });
+}
+
 type WalletCategoryTab = "ckb" | "other";
 
 const TABS_CONTAINER_ID = "cartly-ccc-wallet-tabs";
@@ -201,7 +243,7 @@ function CccBakedWalletTabs({
 
 export function CccProvider({ children }: { children: ReactNode }) {
   const [walletTab, setWalletTab] = useState<WalletCategoryTab>("ckb");
-  const defaultClient = useMemo(() => new ccc.ClientPublicTestnet(), []);
+  const defaultClient = sharedDefaultTestnetClient;
   const clientOptions = useMemo(
     () => [
       {
