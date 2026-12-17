@@ -101,6 +101,7 @@ model Product {
   encryptedBlobKey    String?
   encryptedFek        String?
   e2eeClientEncrypted Boolean @default(false)
+  e2eeKeyCommitment   String?
   fileName            String?
   fileSizeBytes       Int?
   fileMimeType        String?

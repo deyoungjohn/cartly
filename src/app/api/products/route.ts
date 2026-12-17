@@ -62,6 +62,7 @@ export async function GET() {
       asset: p.asset,
       active: p.active,
       e2eeClientEncrypted: p.e2eeClientEncrypted,
+      hasKeyCommitment: Boolean(p.e2eeKeyCommitment),
       fileName: p.fileName,
       fileSizeBytes: p.fileSizeBytes,
       fileSha256: p.fileSha256,
@@ -108,6 +109,7 @@ export async function POST(req: NextRequest) {
     let e2eeFileSizeBytes = 0;
     let e2eeFileMimeType = "application/octet-stream";
     let e2eeFileSha256 = "";
+    let e2eeKeyCommitment: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -129,6 +131,10 @@ export async function POST(req: NextRequest) {
         e2eeFileMimeType =
           String(form.get("fileMimeType") ?? "").trim() || "application/octet-stream";
         e2eeFileSha256 = String(form.get("fileSha256") ?? "").trim();
+        const rawCommit = String(form.get("e2eeKeyCommitment") ?? "").trim().toLowerCase();
+        if (/^[a-f0-9]{64}$/.test(rawCommit)) {
+          e2eeKeyCommitment = rawCommit;
+        }
       } else {
         const fileField = form.get("file");
         uploadedFile = fileField instanceof File && fileField.size > 0 ? fileField : null;
@@ -308,6 +314,7 @@ export async function POST(req: NextRequest) {
           encryptedBlobKey: blobKey,
           encryptedFek,
           e2eeClientEncrypted,
+          e2eeKeyCommitment,
           fileName: parsed.data.fileName,
           fileSizeBytes: parsed.data.fileSizeBytes,
           fileMimeType: parsed.data.fileMimeType,

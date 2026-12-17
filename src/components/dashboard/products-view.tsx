@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/icons";
 import { Card, Chip } from "@/components/ui/primitives";
 import {
   appendLinkKeyToUrl,
+  computeLinkKeyCommitment,
   buildSingleProductKeyBackupText,
   downloadTextFile,
   exportMerchantKeyBackupJson,
@@ -35,6 +36,7 @@ export interface ProductListItem {
   asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   active: boolean;
   e2eeClientEncrypted?: boolean;
+  hasKeyCommitment?: boolean;
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
@@ -363,6 +365,38 @@ export function ProductsView() {
     }
   };
 
+  const commitmentBackfilledRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (loading || products.length === 0) return;
+    for (const item of products) {
+      if (
+        !item.e2eeClientEncrypted ||
+        item.hasKeyCommitment ||
+        commitmentBackfilledRef.current.has(item.id)
+      ) {
+        continue;
+      }
+      const localKey = getMerchantLinkKey(item.slug);
+      if (!localKey) continue;
+      commitmentBackfilledRef.current.add(item.id);
+      void computeLinkKeyCommitment(localKey)
+        .then((commitment) =>
+          fetch(`/api/products/${item.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ e2eeKeyCommitment: commitment }),
+          })
+        )
+        .catch(() => {
+          // non-fatal best-effort backfill
+        });
+    }
+  }, [loading, products, vaultVersion]);
+
+  const missingKeyProducts = !loading
+    ? products.filter((item) => item.e2eeClientEncrypted && !resolveLinkKey(item))
+    : [];
+
   const totalColumns = 5;
 
   return (
@@ -417,6 +451,33 @@ export function ProductsView() {
           ) : null}
         </div>
 
+        {missingKeyProducts.length > 0 ? (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-warn/40 bg-warn-bg/75 px-4 py-3 text-[13px]"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-fg">
+                {missingKeyProducts.length}{" "}
+                {missingKeyProducts.length === 1
+                  ? "encrypted product is"
+                  : "encrypted products are"}{" "}
+                missing local #fragment keys in this browser
+              </p>
+              <p className="mt-0.5 text-[12px] text-muted">
+                Unlock your Zero-Knowledge E2EE Key Vault to restore full shareable checkout links with one click.
+              </p>
+            </div>
+            <Link
+              href="/app/settings?tab=e2ee-key-vault"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-accent px-3.5 text-[12.5px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+            >
+              <Icon name="digital" className="size-3.5" />
+              Unlock E2EE vault
+            </Link>
+          </div>
+        ) : null}
+
         {vaultNotice ? (
           <div
             role="status"
@@ -452,8 +513,8 @@ export function ProductsView() {
           <div className="flex min-h-[200px] flex-col items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/25 px-6 py-12 text-center">
             <p className="text-[14px] font-semibold text-fg">No products yet</p>
             <p className="mt-1 max-w-md text-[13px] text-muted">
-              Create your first Digital or Physical product to generate an
-              instant Fiber payment link.
+              Create your first encrypted digital product to generate an
+              instant zero-knowledge Fiber payment link.
             </p>
             <Link
               href="/app/products/new"

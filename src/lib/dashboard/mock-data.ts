@@ -65,6 +65,8 @@ export interface PaymentRow {
   fulfillmentStatus: "AWAITING_PAYMENT" | "DELIVERED_CRYPTOGRAPHICALLY";
   paymentHash: string;
   explorerUrl: string;
+  buyerName?: string | null;
+  buyerEmail?: string | null;
   createdAt: string;
 }
 
@@ -95,6 +97,7 @@ export interface OverviewSnapshot {
   };
   assets: AssetRevenueRow[];
   latestPayments: PaymentRow[];
+  allOrders?: PaymentRow[];
 }
 
 export interface PayoutsSnapshot {
@@ -114,7 +117,7 @@ export interface PayoutsSnapshot {
       sentByAsset: AssetTotals;
       count: number;
       labels: string[];
-      series: { label: string; ckb: number; rusd: number; count: number }[];
+      series: { label: string; ckb: number; rusd: number; susd?: number; cusd?: number; count: number }[];
     }
   >;
   rows: PayoutRow[];
@@ -189,7 +192,14 @@ export function buildEmptyHeatmap(nowDate = new Date()): HeatmapData {
     const colStart = new Date(startUtc + w * 7 * dayMs);
     const colMonth = colStart.getUTCMonth();
     if (colMonth !== lastMonth) {
-      months.push({ column: w, label: SHORT_MONTHS[colMonth] });
+      const prev = months[months.length - 1];
+      if (prev && w - prev.column < 3) {
+        if (prev.column === 0) {
+          months[months.length - 1] = { column: w, label: SHORT_MONTHS[colMonth] };
+        }
+      } else {
+        months.push({ column: w, label: SHORT_MONTHS[colMonth] });
+      }
       lastMonth = colMonth;
     }
 
@@ -252,6 +262,7 @@ export function getInitialOverviewSnapshot(
     },
     assets: [],
     latestPayments: [],
+    allOrders: [],
   };
 }
 

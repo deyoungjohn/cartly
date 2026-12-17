@@ -20,6 +20,13 @@ import {
 
 export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
   const [period, setPeriod] = useState<Period>("30d");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PAID" | "PENDING" | "EXPIRED">("ALL");
+  const allRows = snapshot.allOrders ?? snapshot.latestPayments;
+  const filteredRows = allRows.filter((row) => {
+    if (statusFilter === "ALL") return true;
+    if (statusFilter === "EXPIRED") return row.status === "EXPIRED" || row.status === "FAILED";
+    return row.status === statusFilter;
+  });
   const stats = snapshot.periods[period];
   const span = PERIOD_LABELS[period];
 
@@ -152,27 +159,27 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
             <KpiCard
               icon="payments"
               tint="accent"
-              label={`Sales created · ${span}`}
+              label={`Sales created | ${span}`}
               value={stats.checkouts}
             />
             <KpiCard
               icon="trendUp"
               tint="teal"
-              label={`Revenue · ${span}`}
+              label={`Revenue | ${span}`}
               value={<StackedAssetTotals totals={stats.revenueByAsset} size="kpi" />}
               chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />
             <KpiCard
               icon="check"
               tint="success"
-              label={`Paid · ${span}`}
+              label={`Paid | ${span}`}
               value={stats.checkoutsPaid}
               chip={<Chip tone="muted">{stats.checkoutsPaid > 0 ? "live" : "steady"}</Chip>}
             />
             <KpiCard
               icon="payouts"
               tint="accent"
-              label={`Returned · ${span}`}
+              label={`Returned | ${span}`}
               value={stats.refunds}
             />
           </div>
@@ -180,14 +187,61 @@ export function PaymentsView({ snapshot }: { snapshot: OverviewSnapshot }) {
 
         {/* All Sales Table Card */}
         <Card className="p-5 sm:p-6">
-          <div className="mb-4">
-            <h2 className="text-[15px] font-semibold text-fg">All sales</h2>
-            <p className="text-[13px] text-muted">
-              {snapshot.latestPayments.length}{" "}
-              {snapshot.latestPayments.length === 1 ? "sale" : "sales"}
-            </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold text-fg">All checkouts &amp; sales</h2>
+              <p className="text-[13px] text-muted">
+                {filteredRows.length}{" "}
+                {filteredRows.length === 1 ? "checkout" : "checkouts"}
+                {statusFilter !== "ALL" ? ` (${statusFilter.toLowerCase()})` : ""}
+              </p>
+            </div>
+            <div
+              role="tablist"
+              aria-label="Filter checkouts by status"
+              className="inline-flex rounded-full border border-line bg-bg p-0.5 text-[12px]"
+            >
+              {(
+                [
+                  { id: "ALL", label: "All" },
+                  { id: "PAID", label: "Paid" },
+                  { id: "PENDING", label: "Open" },
+                  { id: "EXPIRED", label: "Expired" },
+                ] as const
+              ).map((tab) => {
+                const active = statusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
+                      active
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <OrdersTable initialRows={snapshot.latestPayments} />
+          <OrdersTable
+            initialRows={filteredRows}
+            emptyTitle={
+              statusFilter === "ALL"
+                ? "No checkouts yet"
+                : `No ${statusFilter.toLowerCase()} checkouts`
+            }
+            emptyDescription={
+              statusFilter === "ALL"
+                ? "Create an encrypted digital product link; checkouts and settled Fiber sales appear here automatically."
+                : "Try switching the status filter above to view other checkouts."
+            }
+          />
         </Card>
 
         {/* Statements Card */}

@@ -25,7 +25,7 @@ const DEFAULT_FAQS: FaqItem[] = [
   {
     question: "How does Cartly work on Nervos Fiber Network?",
     answer:
-      "Cartly turns any digital or physical product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in RUSD or CKB—giving you sub-second finality and fractions-of-a-cent fees with zero platform custody.",
+      "Cartly turns any encrypted digital product into an instant hosted checkout link (/pay/[slug]) settled off-chain on Nervos Fiber Network in CKB, CUSD, or SUSD—giving you sub-second finality and fractions-of-a-cent fees with zero platform custody.",
   },
   {
     question: "How does Zero-Knowledge Pay-to-Decrypt work for buyers?",
@@ -33,9 +33,9 @@ const DEFAULT_FAQS: FaqItem[] = [
       "Having the payment link (#...) alone cannot decrypt the file until payment settles. The moment the buyer's Fiber payment completes, the HTLC payment preimage unwraps the second key share in the buyer's browser, combines it with your link key in memory, decrypts the AES-256-GCM file locally, and verifies its SHA-256 digest.",
   },
   {
-    question: "What happens when a merchant creates a Physical product?",
+    question: "How do I back up and restore my zero-knowledge product links across browsers?",
     answer:
-      "Merchants explicitly select Physical before creating the item. Cartly collects buyer shipping details at checkout, decrements stock atomically on sub-second Fiber settlement, and shows the order in the real-time sales dashboard with a one-click Mark Shipped workflow.",
+      "Because Cartly never sees your #fragment keys, you can sync them across devices using the encrypted Zero-Knowledge E2EE Key Vault in Settings (locked with your wallet signature or passphrase) or export a local JSON backup at any time.",
   },
   {
     question: "What if a buyer closes their browser or retries during checkout?",

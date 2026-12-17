@@ -51,6 +51,12 @@ export const DEMO_STABLECOIN_SPEC = {
  * Derives the 32-byte v2 XOR mask on Node.js identically to `deriveLinkKeyMask`
  * in `src/lib/crypto/browser.ts`.
  */
+export function computeDemoLinkKeyCommitment(linkKeyBase64Url: string): string {
+  return createHash("sha256")
+    .update(`cartly:e2ee-key-commit:v1:${linkKeyBase64Url.trim()}`, "utf8")
+    .digest("hex");
+}
+
 export function deriveDemoV2LinkKeyMask(linkKeyBase64Url: string): Buffer {
   const keyBytes = Buffer.from(linkKeyBase64Url, "base64url");
   if (keyBytes.byteLength !== 16) {
@@ -143,6 +149,7 @@ async function upsertZeroKnowledgeDemoProduct(
         priceAmount: decimalPriceToMinorUnits(spec.priceDisplay, spec.asset),
         asset: spec.asset,
         e2eeClientEncrypted: true,
+        e2eeKeyCommitment: computeDemoLinkKeyCommitment(spec.demoLinkKey),
         encryptedBlobKey: blobKey,
         encryptedFek,
         fileName: spec.fileName,
@@ -156,6 +163,7 @@ async function upsertZeroKnowledgeDemoProduct(
     });
   } else if (
     !product.e2eeClientEncrypted ||
+    !product.e2eeKeyCommitment ||
     product.asset !== spec.asset ||
     product.priceDisplay !== spec.priceDisplay
   ) {
@@ -194,6 +202,7 @@ async function upsertZeroKnowledgeDemoProduct(
         priceDisplay: spec.priceDisplay,
         priceAmount: decimalPriceToMinorUnits(spec.priceDisplay, spec.asset),
         asset: spec.asset,
+        e2eeKeyCommitment: computeDemoLinkKeyCommitment(spec.demoLinkKey),
         ...e2eePatch,
       },
     });

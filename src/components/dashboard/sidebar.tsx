@@ -73,8 +73,8 @@ const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
     id: "page-products",
     category: "Pages",
     label: "Products",
-    subtitle: "Manage digital & physical products, links & inventory",
-    keywords: "products catalog inventory stock links digital physical",
+    subtitle: "Manage encrypted digital products & Fiber payment links",
+    keywords: "products catalog links digital e2ee encrypted",
     icon: "links",
     href: "/app/products",
   },
@@ -82,8 +82,8 @@ const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
     id: "page-new-product",
     category: "Pages",
     label: "Create New Product",
-    subtitle: "Publish a zero-knowledge digital file or physical item",
-    keywords: "new product create publish upload digital physical link",
+    subtitle: "Publish a zero-knowledge encrypted digital product",
+    keywords: "new product create publish upload digital e2ee link",
     icon: "plus",
     href: "/app/products/new",
   },
@@ -91,8 +91,8 @@ const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
     id: "page-sales",
     category: "Pages",
     label: "Sales",
-    subtitle: "Settled orders, receipts, shipping & CSV/PDF statements",
-    keywords: "sales orders payments receipts shipping explorer statements",
+    subtitle: "Checkouts, settled orders, receipts & CSV/PDF statements",
+    keywords: "sales orders payments receipts explorer statements",
     icon: "payments",
     href: "/app/sales",
   },
@@ -118,7 +118,7 @@ const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
     id: "page-notifications",
     category: "Pages",
     label: "Notifications",
-    subtitle: "Full feed of sales, shipments, stock & wallet alerts",
+    subtitle: "Full feed of sales & wallet alerts",
     keywords: "notifications alerts bell feed inbox",
     icon: "bell",
     href: "/app/notifications",
@@ -183,8 +183,8 @@ const STATIC_SEARCH_ENTRIES: SearchEntry[] = [
     id: "card-web-notifications",
     category: "Settings & Cards",
     label: "Web Notification Preferences",
-    subtitle: "Settings | Toggle sales, shipping, stock & account alerts",
-    keywords: "web notifications preferences toggles bell sales shipping stock",
+    subtitle: "Settings | Toggle sales & account alerts",
+    keywords: "web notifications preferences toggles bell sales account",
     icon: "bell",
     href: "/app/settings#web-notifications",
   },
@@ -605,7 +605,7 @@ function FloatingMobileDock() {
   return (
     <nav
       aria-label="Primary mobile navigation"
-      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-[460px] lg:hidden"
+      className="cartly-mobile-nav fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-[460px] lg:hidden"
     >
       <div className="grid grid-cols-5 items-center gap-1 rounded-[24px] border border-line/90 bg-surface/90 p-1.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.65)] backdrop-blur-xl">
         {MOBILE_DOCK_NAV.map((item) => {
@@ -647,7 +647,7 @@ export function DashboardShell({
   return (
     <DashboardSessionContext.Provider value={{ session, openWalletModal }}>
     <div className="flex min-h-dvh bg-bg text-fg">
-      <aside className="sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 lg:block">
+      <aside className="cartly-desktop-sidebar sticky top-0 hidden h-dvh shrink-0 py-3 pl-3 sm:py-4 sm:pl-4 lg:block">
         <div
           className={`h-full rounded-card border border-line bg-surface p-3 shadow-card transition-[width] duration-200 ${
             collapsed ? "w-[72px]" : "w-60"
@@ -663,7 +663,7 @@ export function DashboardShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-3 pb-28 sm:p-4 sm:pb-28 lg:pb-4">
-        <div className="sticky top-2 z-30 lg:hidden">
+        <div className="cartly-mobile-nav sticky top-2 z-30 lg:hidden">
           <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface/95 px-3 py-2.5 shadow-card backdrop-blur-md">
             <Link href="/app/overview" className="flex min-w-0 items-center gap-2.5">
               <CartlyLogo className="size-8 shrink-0" />

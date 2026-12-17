@@ -53,7 +53,7 @@ const FloatingLabelInput = React.forwardRef<
 
   return (
     <div className={cn("relative w-full", containerClassName)}>
-      <FloatingInput ref={ref} id={inputId} required={required} {...props} />
+      <FloatingInput ref={ref} id={inputId} required={required} aria-label={props["aria-label"] ?? label} {...props} />
       <FloatingLabel htmlFor={inputId} className={labelClassName}>
         <span>{label}</span>
         {required ? <span className="text-accent">*</span> : null}

@@ -208,3 +208,19 @@
     transform: none;
   }
 }
+
+/* Explicit desktop/mobile navigation lock to prevent intermittent mobile dock rendering at >= 1024px */
+.cartly-desktop-sidebar {
+  display: none;
+}
+.cartly-mobile-nav {
+  display: block;
+}
+@media (min-width: 1024px) {
+  .cartly-desktop-sidebar {
+    display: block !important;
+  }
+  .cartly-mobile-nav {
+    display: none !important;
+  }
+}

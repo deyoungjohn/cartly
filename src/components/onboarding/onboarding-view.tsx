@@ -216,7 +216,7 @@ export function OnboardingView({
                     Next step before publishing products
                   </p>
                   <p className="mt-1 leading-relaxed text-amber-100/80">
-                    You can explore your dashboard right away. Creating your first Digital or Physical product stays locked until you add a CKB, JoyID, Fiber, or EVM payout wallet address in Settings.
+                    You can explore your dashboard right away. Creating your first encrypted digital product stays locked until you add a CKB, JoyID, Fiber, or EVM payout wallet address in Settings.
                   </p>
                 </div>
               ) : null}

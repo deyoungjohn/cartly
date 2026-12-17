@@ -197,6 +197,8 @@ function buildPayoutPeriodSeries(
   return buckets.map((b) => {
     let ckb = 0;
     let rusd = 0;
+    let susd = 0;
+    let cusd = 0;
     let count = 0;
     for (const p of completed) {
       const ts = (p.executedAt ?? p.createdAt).getTime();
@@ -204,10 +206,12 @@ function buildPayoutPeriodSeries(
         count += 1;
         const amt = Number(p.amountDisplay) || 0;
         if (p.asset === "CKB") ckb += amt;
+        else if (p.asset === "SUSD") susd += amt;
+        else if (p.asset === "CUSD") cusd += amt;
         else rusd += amt;
       }
     }
-    return { label: b.label, ckb, rusd, count };
+    return { label: b.label, ckb, rusd, susd, cusd, count };
   });
 }
 

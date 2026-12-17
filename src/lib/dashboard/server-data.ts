@@ -35,6 +35,8 @@ export interface DashboardOrderRecord {
     | "SHIPPED";
   paymentHash: string;
   channelFundingTxHash?: string | null;
+  buyerName?: string | null;
+  buyerEmail?: string | null;
   createdAt: Date;
   paidAt: Date | null;
 }
@@ -102,7 +104,14 @@ function buildHeatmapFromOrders(
     const colStart = new Date(startUtc + w * 7 * DAY_MS);
     const colMonth = colStart.getUTCMonth();
     if (colMonth !== lastMonth) {
-      months.push({ column: w, label: SHORT_MONTHS[colMonth] });
+      const prev = months[months.length - 1];
+      if (prev && w - prev.column < 3) {
+        if (prev.column === 0) {
+          months[months.length - 1] = { column: w, label: SHORT_MONTHS[colMonth] };
+        }
+      } else {
+        months.push({ column: w, label: SHORT_MONTHS[colMonth] });
+      }
       lastMonth = colMonth;
     }
 
@@ -331,7 +340,7 @@ export function buildOverviewSnapshotFromOrders(
       o.productType === "DIGITAL"
   ).length;
 
-  const latestPayments: PaymentRow[] = paidOrders.slice(0, 50).map((o) => ({
+  const toPaymentRow = (o: DashboardOrderRecord): PaymentRow => ({
     id: o.id,
     productTitle: o.product.title,
     productType: "DIGITAL",
@@ -346,8 +355,13 @@ export function buildOverviewSnapshotFromOrders(
       channelFundingTxHash: o.channelFundingTxHash,
       txMap: channelTxMap,
     }),
+    buyerName: o.buyerName ?? null,
+    buyerEmail: o.buyerEmail ?? null,
     createdAt: (o.paidAt ?? o.createdAt).toISOString(),
-  }));
+  });
+
+  const latestPayments: PaymentRow[] = paidOrders.slice(0, 50).map(toPaymentRow);
+  const allOrders: PaymentRow[] = orders.slice(0, 100).map(toPaymentRow);
 
   return {
     periods: {
@@ -365,6 +379,7 @@ export function buildOverviewSnapshotFromOrders(
     },
     assets: buildAssetBreakdown(paidOrders30d),
     latestPayments,
+    allOrders,
   };
 }
 

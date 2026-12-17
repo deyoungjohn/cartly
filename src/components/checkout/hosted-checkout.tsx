@@ -21,7 +21,9 @@ import {
   type PersistedCheckoutSession,
 } from "@/lib/checkout/state";
 import {
+  computeLinkKeyCommitment,
   parseLinkKeyFromHash,
+  saveCheckoutSessionHash,
   unlockDigitalDelivery,
 } from "@/lib/crypto/browser";
 
@@ -35,6 +37,7 @@ export interface CheckoutProductData {
   priceDisplay: string;
   asset: "CKB" | "SUSD" | "CUSD" | "RUSD";
   e2eeClientEncrypted?: boolean;
+  e2eeKeyCommitment?: string | null;
   fileName: string | null;
   fileSizeBytes: number | null;
   fileSha256: string | null;
@@ -119,6 +122,9 @@ export function HostedCheckout({
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [e2eeLinkKey, setE2eeLinkKey] = useState<string | null>(null);
   const [hashChecked, setHashChecked] = useState(false);
+  const [keyCommitmentStatus, setKeyCommitmentStatus] = useState<
+    "idle" | "checking" | "valid" | "invalid"
+  >("idle");
 
   const e2eeLinkKeyRef = useRef<string | null>(null);
 
@@ -457,8 +463,62 @@ export function HostedCheckout({
       // ignore malformed local storage
     }
 
+    if (hashKey) {
+      saveCheckoutSessionHash(product.slug, hashKey);
+    }
     setHashChecked(true);
   }, [createOrder, pollOrderStatus, product.slug, product.type, storageKey]);
+
+  // Listen for live URL #fragment updates so pasting or appending #<key> unlocks checkout without reload
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleHashChange = () => {
+      const nextKey = parseLinkKeyFromHash(window.location.hash);
+      e2eeLinkKeyRef.current = nextKey;
+      setE2eeLinkKey(nextKey);
+      setHashChecked(true);
+      if (nextKey) {
+        saveCheckoutSessionHash(product.slug, nextKey);
+      }
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, [product.slug]);
+
+  // Verify the #fragment key against the product's one-way SHA-256 commitment before enabling checkout
+  useEffect(() => {
+    if (!product.e2eeClientEncrypted || !e2eeLinkKey) {
+      setKeyCommitmentStatus("idle");
+      return;
+    }
+    if (!product.e2eeKeyCommitment) {
+      setKeyCommitmentStatus("valid");
+      return;
+    }
+    let cancelled = false;
+    setKeyCommitmentStatus("checking");
+    void computeLinkKeyCommitment(e2eeLinkKey)
+      .then((computed) => {
+        if (cancelled) return;
+        const matches =
+          computed.toLowerCase() === product.e2eeKeyCommitment!.toLowerCase();
+        setKeyCommitmentStatus(matches ? "valid" : "invalid");
+        if (matches) {
+          saveCheckoutSessionHash(product.slug, e2eeLinkKey);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setKeyCommitmentStatus("invalid");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    e2eeLinkKey,
+    product.e2eeClientEncrypted,
+    product.e2eeKeyCommitment,
+    product.slug,
+  ]);
 
   // Periodic server status reconciliation while checkout is active
   useEffect(() => {
@@ -884,6 +944,14 @@ export function HostedCheckout({
       hashChecked &&
       !e2eeLinkKey
   );
+  const invalidE2eeKey = Boolean(
+    product.type === "DIGITAL" &&
+      product.e2eeClientEncrypted &&
+      hashChecked &&
+      Boolean(e2eeLinkKey) &&
+      keyCommitmentStatus === "invalid"
+  );
+  const blockedByE2eeKey = missingE2eeKey || invalidE2eeKey;
 
   const isPaymentStage =
     stage === "awaiting_payment" ||
@@ -893,7 +961,7 @@ export function HostedCheckout({
   const isTwoColDesktop =
     product.active !== false &&
     !isOutOfStock &&
-    !missingE2eeKey &&
+    !blockedByE2eeKey &&
     isPaymentStage;
 
   const productGalleryBlock =
@@ -984,32 +1052,32 @@ export function HostedCheckout({
               <span>{theme === "dark" ? "Light" : "Dark"}</span>
             </button>
           </div>
-          {/* Two-tone High-Contrast Product + Amount Card */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-line shadow-[0_20px_44px_-22px_rgba(0,0,0,0.28)]">
-            <div className="flex min-w-0 items-center gap-3.5 bg-[#ffffff] px-4 py-4 text-[#1c1917] sm:px-5">
+          {/* Two-tone Theme-Aware Product + Amount Card */}
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_20px_44px_-22px_rgba(0,0,0,0.28)]">
+            <div className="flex min-w-0 items-center gap-3.5 bg-surface px-4 py-4 text-fg sm:px-5">
               <CartlyLogo className="size-10 shrink-0 rounded-[11px] shadow-sm" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate font-heading text-[18px] font-bold tracking-tight text-[#1c1917] sm:text-[21px]">
+                  <h1 className="truncate font-heading text-[18px] font-bold tracking-tight text-fg sm:text-[21px]">
                     {product.title}
                   </h1>
-                  <span className="rounded-full bg-[#fff7e6] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#b85d08]">
+                  <span className="rounded-full bg-accent-container px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-text">
                     {product.type}
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-[13px] font-medium text-[#57534e]">
+                <p className="mt-0.5 truncate text-[13px] font-medium text-muted">
                   {product.merchantName}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col items-end justify-center bg-[#181615] px-4 py-3.5 text-[#faf8f5] sm:px-6">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#b8b0a6]">
+            <div className="flex flex-col items-end justify-center border-l border-line bg-surface-2 px-4 py-3.5 text-fg sm:px-6">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
                 Amount due
               </span>
-              <p className="mt-0.5 font-heading text-2xl font-bold leading-none tracking-tight tabular-nums text-[#faf8f5] sm:text-[30px]">
+              <p className="mt-0.5 font-heading text-2xl font-bold leading-none tracking-tight tabular-nums text-fg sm:text-[30px]">
                 {product.priceDisplay}
-                <span className="ml-1 text-[0.45em] font-semibold text-[#ff9900]">
+                <span className="ml-1 text-[0.45em] font-semibold text-accent-text">
                   {product.asset}
                 </span>
               </p>
@@ -1017,7 +1085,7 @@ export function HostedCheckout({
           </div>
 
           {/* 4-Step Animated Fiber Status Track */}
-          {product.active !== false && !isOutOfStock && !missingE2eeKey ? (
+          {product.active !== false && !isOutOfStock && !blockedByE2eeKey ? (
             <div className="mt-6 flex w-full justify-center">
               <CheckoutStatusTrack
                 steps={track.steps}
@@ -1094,6 +1162,29 @@ export function HostedCheckout({
                 <strong className="text-fg">{product.merchantName}</strong> for
                 the complete payment link so your browser can decrypt the file
                 after payment.
+              </div>
+            </div>
+          ) : invalidE2eeKey ? (
+            <div className="flex flex-col items-center gap-4 py-4 text-center">
+              {productGalleryBlock}
+              <Chip tone="danger">Invalid Zero-Knowledge Key</Chip>
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-fg">
+                  This link key does not match the encrypted file
+                </h2>
+                <p className="mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+                  The{" "}
+                  <code className="font-mono font-semibold text-fg">#…</code>{" "}
+                  fragment in this URL failed cryptographic verification for{" "}
+                  <strong className="text-fg">{product.title}</strong>. Checkout
+                  is blocked so you cannot pay for a file your browser would be
+                  unable to decrypt.
+                </p>
+              </div>
+              <div className="w-full rounded-[14px] border border-danger/30 bg-danger-bg/60 p-4 text-[13px] text-fg">
+                Ask{" "}
+                <strong className="font-semibold">{product.merchantName}</strong>{" "}
+                to copy and send the full unmodified payment link again.
               </div>
             </div>
           ) : (

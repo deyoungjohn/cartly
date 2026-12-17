@@ -37,6 +37,7 @@ export default async function PayProductPage({
         priceDisplay: product.priceDisplay,
         asset: product.asset,
         e2eeClientEncrypted: product.e2eeClientEncrypted,
+        e2eeKeyCommitment: product.e2eeKeyCommitment,
         fileName: product.fileName,
         fileSizeBytes: product.fileSizeBytes,
         fileSha256: product.fileSha256,

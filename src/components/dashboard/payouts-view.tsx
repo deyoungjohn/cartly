@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/primitives";
 import {
   formatAssetNumber,
-  formatAssetTotals,
   type PayoutsSnapshot,
 } from "@/lib/dashboard/mock-data";
 
@@ -49,22 +48,40 @@ export function PayoutsView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [chartAsset, setChartAsset] = useState<"SUSD" | "CUSD" | "CKB" | "RUSD" | null>(null);
   const periodData = snapshot.periods[period];
   const rows = snapshot.rows;
 
-  const seriesValues = periodData.series.map((pt) => pt.ckb + pt.rusd);
+  const activeSentAssets = (
+    [
+      (periodData.sentByAsset.SUSD ?? 0) > 0 ? "SUSD" : null,
+      (periodData.sentByAsset.CUSD ?? 0) > 0 ? "CUSD" : null,
+      periodData.sentByAsset.CKB > 0 ? "CKB" : null,
+      periodData.sentByAsset.RUSD > 0 ? "RUSD" : null,
+    ].filter(Boolean) as Array<"SUSD" | "CUSD" | "CKB" | "RUSD">
+  );
+  const selectedChartAsset: "SUSD" | "CUSD" | "CKB" | "RUSD" =
+    chartAsset && activeSentAssets.includes(chartAsset)
+      ? chartAsset
+      : activeSentAssets[0] ?? "CKB";
+  const getPayoutSeriesValue = (
+    pt: (typeof periodData.series)[number],
+    assetKey: "SUSD" | "CUSD" | "CKB" | "RUSD"
+  ) => {
+    if (assetKey === "SUSD") return pt.susd ?? 0;
+    if (assetKey === "CUSD") return pt.cusd ?? 0;
+    if (assetKey === "RUSD") return pt.rusd;
+    return pt.ckb;
+  };
+  const seriesValues = periodData.series.map((pt) =>
+    getPayoutSeriesValue(pt, selectedChartAsset)
+  );
   const maxSent = Math.max(...seriesValues, 0);
   const axisMax = maxSent > 0 ? Math.ceil(maxSent) : 1;
-  const primaryAsset =
-    periodData.sentByAsset.RUSD > 0 && periodData.sentByAsset.CKB === 0
-      ? "RUSD"
-      : periodData.sentByAsset.CKB > 0 && periodData.sentByAsset.RUSD === 0
-        ? "CKB"
-        : null;
   const yTicks = [1, 0.75, 0.5, 0.25, 0].map((frac) => {
     const val = axisMax * frac;
     const formatted = formatAssetNumber(val);
-    return primaryAsset && val > 0 ? `${formatted} ${primaryAsset}` : formatted;
+    return maxSent > 0 && val > 0 ? `${formatted} ${selectedChartAsset}` : formatted;
   });
 
   const availableAssets: Array<{
@@ -347,6 +364,34 @@ export function PayoutsView({
               </p>
             </div>
 
+            {activeSentAssets.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label="Sent transfers chart asset"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {activeSentAssets.map((assetKey) => {
+                  const isSelected = assetKey === selectedChartAsset;
+                  return (
+                    <button
+                      key={assetKey}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setChartAsset(assetKey)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                        isSelected
+                          ? "border-accent bg-accent text-accent-ink"
+                          : "border-line bg-surface-2 text-muted hover:text-fg"
+                      }`}
+                    >
+                      {assetKey}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             <div className="relative flex flex-1 flex-col justify-between pt-2">
               <div className="relative flex min-h-[160px] flex-1 flex-col justify-between">
                 {yTicks.map((tick, idx) => (
@@ -362,7 +407,7 @@ export function PayoutsView({
                 {maxSent > 0 ? (
                   <div className="pointer-events-none absolute inset-y-2 left-[68px] right-0 flex items-end justify-between gap-2 px-1">
                     {periodData.series.map((pt) => {
-                      const val = pt.ckb + pt.rusd;
+                      const val = getPayoutSeriesValue(pt, selectedChartAsset);
                       const heightPct =
                         val > 0
                           ? Math.max(8, Math.round((val / axisMax) * 100))
@@ -374,10 +419,7 @@ export function PayoutsView({
                         >
                           {val > 0 ? (
                             <div
-                              title={`${pt.label}: ${formatAssetTotals({
-                                CKB: pt.ckb,
-                                RUSD: pt.rusd,
-                              })}`}
+                              title={`${pt.label}: ${formatAssetNumber(val)} ${selectedChartAsset}`}
                               className="pointer-events-auto w-full max-w-[34px] rounded-t-[6px] bg-accent opacity-90 transition-opacity hover:opacity-100"
                               style={{ height: `${heightPct}%` }}
                             />

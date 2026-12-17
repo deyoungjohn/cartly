@@ -93,17 +93,24 @@ export function SettingsView() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync active tab with URL hash so sidebar search deep-links jump directly to the right tab
+  // Sync active tab with URL ?tab= query param or #hash so deep-links jump directly to the right tab
   useEffect(() => {
-    const syncFromHash = () => {
+    const syncFromLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      const queryTab = params.get("tab") ?? "";
       const hash = window.location.hash.replace(/^#/, "");
-      if (VALID_TABS.has(hash)) {
-        setActiveTab(hash as SettingsTabId);
+      const target = VALID_TABS.has(queryTab)
+        ? queryTab
+        : VALID_TABS.has(hash)
+          ? hash
+          : "";
+      if (target) {
+        setActiveTab(target as SettingsTabId);
       }
     };
-    syncFromHash();
-    window.addEventListener("hashchange", syncFromHash);
-    return () => window.removeEventListener("hashchange", syncFromHash);
+    syncFromLocation();
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => window.removeEventListener("hashchange", syncFromLocation);
   }, []);
 
   const handleTabChange = useCallback((next: SettingsTabId) => {
@@ -343,13 +350,14 @@ export function SettingsView() {
                   </p>
                   <p className="text-[12px] text-muted">
                     {hasValidEmail
-                      ? "Buyers always receive payment receipts and shipping updates."
+                      ? "Buyers always receive cryptographic payment receipts automatically."
                       : "Add a notification email above to enable merchant sale alerts."}
                   </p>
                 </div>
                 <button
                   type="button"
                   role="switch"
+                  aria-label="Email me on every sale"
                   disabled={!hasValidEmail}
                   aria-checked={hasValidEmail && notifyOnSale}
                   onClick={() => {
@@ -439,6 +447,7 @@ export function SettingsView() {
                   <button
                     type="button"
                     role="switch"
+                    aria-label={item.label}
                     aria-checked={item.checked}
                     onClick={item.toggle}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
@@ -599,8 +608,7 @@ export function SettingsView() {
 
             {emailLogs.length === 0 ? (
               <div className="mt-4 flex min-h-[110px] items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-2/25 text-[13px] text-muted">
-                Buyer receipts, merchant sale alerts, and shipping notifications
-                appear here automatically.
+                Buyer receipts and merchant sale alerts appear here automatically.
               </div>
             ) : (
               <div className="mt-4 overflow-x-auto">
