@@ -5,7 +5,17 @@ import { PUDGE_CUSD_UDT_SCRIPT } from "@/lib/assets";
 export const CUSD_DECIMALS = BigInt(100_000_000); // 8 decimals
 export const CUSD_DRIP_TOKENS = 250;
 export const CUSD_DRIP_BASE_UNITS = BigInt(CUSD_DRIP_TOKENS) * CUSD_DECIMALS;
-export const FAUCET_ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
+/** Permanent, immutable lifetime cap per wallet address (1 claim ever = 250 CUSD). */
+export const CUSD_WALLET_HARD_CAP_TOKENS = 250;
+/** Permanent global faucet supply cap across all claims (40 x 250 = 10,000 CUSD). */
+export const CUSD_FAUCET_LIFETIME_CAP_TOKENS = 10_000;
+export const CUSD_FAUCET_MAX_TOTAL_CLAIMS =
+  CUSD_FAUCET_LIFETIME_CAP_TOKENS / CUSD_DRIP_TOKENS;
+/** Global daily ceiling across all users (10 x 250 = 2,500 CUSD per 24 hours). */
+export const FAUCET_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const FAUCET_DAILY_MAX_CLAIMS = 10;
+export const CUSD_FAUCET_DAILY_CAP_TOKENS =
+  FAUCET_DAILY_MAX_CLAIMS * CUSD_DRIP_TOKENS;
 export const FAUCET_IP_WINDOW_MS = 12 * 60 * 60 * 1000; // 12 hours
 export const FAUCET_IP_MAX_CLAIMS = 5;
 export const PUDGE_EXPLORER_BASE = "https://pudge.explorer.nervos.org";
@@ -23,6 +33,10 @@ export const CUSD_UDT_WHITELIST_YAML = `ckb:
             hash_type: type
             args: "0x44ec8b96663e06cc94c8c468a4d46d7d9af69eaf418f6390c9f11bb763dda0ae"
       auto_accept_amount: 0`;
+
+export function normalizePudgeAddress(address: string): string {
+  return address.trim().toLowerCase();
+}
 
 export function isValidPudgeTestnetAddress(address: string): boolean {
   const trimmed = address.trim();

@@ -27,7 +27,12 @@ interface FaucetStatusPayload {
   ckbBalanceDisplay: string | null;
   dripTokens: number;
   dripAmountDisplay: string;
-  cooldownHours: number;
+  walletHardCapTokens: number;
+  lifetimeCapTokens: number;
+  distributedTokens: number;
+  remainingTokens: number;
+  dailyCapTokens: number;
+  dailyRemainingTokens: number;
   udtTypeScript: {
     code_hash: string;
     hash_type: string;
@@ -179,14 +184,33 @@ export function CusdFaucetView() {
                 Claim {status?.dripAmountDisplay ?? "250 CUSD"}
               </h2>
               <p className="mt-0.5 text-[13px] text-muted">
-                Testnet tokens only (zero mainnet value) ·{" "}
-                {status?.cooldownHours ?? 12}h cooldown per address
+                Testnet tokens only (zero mainnet value) | Permanent{" "}
+                {status?.walletHardCapTokens ?? 250} CUSD cap per wallet |{" "}
+                {(status?.dailyCapTokens ?? 2500).toLocaleString("en-US")} CUSD/day global limit
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={status?.configured ? "success" : "warn"}>
-                {status?.configured ? "Faucet Online" : "Awaiting Signer Key"}
+              <Chip
+                tone={
+                  status && status.remainingTokens <= 0
+                    ? "warn"
+                    : status?.configured
+                      ? "success"
+                      : "warn"
+                }
+              >
+                {status && status.remainingTokens <= 0
+                  ? "Cap Reached"
+                  : status?.configured
+                    ? "Faucet Online"
+                    : "Awaiting Signer Key"}
               </Chip>
+              {status ? (
+                <Chip tone="muted">
+                  Remaining: {status.remainingTokens.toLocaleString("en-US")} /{" "}
+                  {status.lifetimeCapTokens.toLocaleString("en-US")} CUSD
+                </Chip>
+              ) : null}
               {status?.ckbBalanceDisplay ? (
                 <Chip tone="muted">Treasury: {status.ckbBalanceDisplay}</Chip>
               ) : null}
@@ -224,12 +248,21 @@ export function CusdFaucetView() {
 
             <button
               type="submit"
-              disabled={busy || !address.trim()}
+              disabled={
+                busy ||
+                !address.trim() ||
+                (status !== null &&
+                  (status.remainingTokens <= 0 || status.dailyRemainingTokens <= 0))
+              }
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
             >
               {busy
                 ? "Broadcasting CUSD xUDT transaction on Pudge…"
-                : `Send ${status?.dripAmountDisplay ?? "250 CUSD"} to My Testnet Wallet`}
+                : status && status.remainingTokens <= 0
+                  ? "10,000 CUSD Faucet Cap Reached"
+                  : status && status.dailyRemainingTokens <= 0
+                    ? "Daily Faucet Limit Reached — Try Tomorrow"
+                    : `Send ${status?.dripAmountDisplay ?? "250 CUSD"} to My Testnet Wallet`}
             </button>
           </form>
 
