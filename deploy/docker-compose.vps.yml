@@ -25,7 +25,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${CARTLY_WEB_PORT:-34180}:3000"
+      - "127.0.0.1:${CARTLY_WEB_PORT:-34180}:3000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-cartly}
       CARTLY_MASTER_KEY: ${CARTLY_MASTER_KEY}

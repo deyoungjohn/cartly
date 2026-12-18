@@ -9,6 +9,7 @@ import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
 import {
   getAppBaseUrl,
   getOrCreateDefaultMerchant,
+  isAuthError,
   requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
 import { createProductSchema } from "@/lib/product-rules";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/slug";
 import {
   buildProductImageUrl,
+  detectImageExtensionFromBytes,
   getExtensionForImageMime,
   MAX_PRODUCT_IMAGE_BYTES,
   MAX_PRODUCT_IMAGES,
@@ -160,7 +162,17 @@ export async function POST(req: NextRequest) {
       );
     }
     type = "DIGITAL";
-    const priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
+
+    let priceAmount: string;
+    try {
+      priceAmount = decimalPriceToMinorUnits(priceDisplay, asset);
+    } catch {
+      return NextResponse.json(
+        { error: "Enter a valid positive price." },
+        { status: 400 }
+      );
+    }
+
     if (uploadedImages.length > MAX_PRODUCT_IMAGES) {
       return NextResponse.json(
         { error: `You can upload at most ${MAX_PRODUCT_IMAGES} product images.` },
@@ -168,10 +180,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Validate all images (MIME, size, AND magic bytes) in memory BEFORE writing to disk
     const validatedImages: Array<{ bytes: Buffer; ext: string }> = [];
     for (const img of uploadedImages) {
-      const ext = getExtensionForImageMime(img.type);
-      if (!ext) {
+      const declaredExt = getExtensionForImageMime(img.type);
+      if (!declaredExt) {
         return NextResponse.json(
           { error: `Unsupported image format for "${img.name}". Use JPG, PNG, WebP, or GIF.` },
           { status: 400 }
@@ -183,9 +196,17 @@ export async function POST(req: NextRequest) {
           { status: 413 }
         );
       }
+      const bytes = Buffer.from(await img.arrayBuffer());
+      const detectedExt = detectImageExtensionFromBytes(bytes);
+      if (!detectedExt) {
+        return NextResponse.json(
+          { error: `Image "${img.name}" is not a valid JPG, PNG, WebP, or GIF file.` },
+          { status: 400 }
+        );
+      }
       validatedImages.push({
-        bytes: Buffer.from(await img.arrayBuffer()),
-        ext,
+        bytes,
+        ext: detectedExt,
       });
     }
 
@@ -196,6 +217,98 @@ export async function POST(req: NextRequest) {
       customSuffix
     );
 
+    // Validate digital payload and schema BEFORE persisting any image or blob to disk
+    const masterKey = getMasterKeyBuffer();
+
+    let encryptedBlob: Buffer;
+    let keyMaterialToWrap: Buffer;
+    let fileName: string;
+    let fileSizeBytes: number;
+    let fileMimeType: string;
+    let fileSha256: string;
+
+    if (e2eeClientEncrypted) {
+      if (!e2eeEncryptedBlob) {
+        return NextResponse.json(
+          { error: "Encrypted file data is missing. Please re-select your file and try again." },
+          { status: 400 }
+        );
+      }
+      const serverShare = Buffer.from(e2eeServerShareB64, "base64");
+      if (serverShare.byteLength !== 32) {
+        return NextResponse.json(
+          { error: "Encryption key data is incomplete. Please refresh and try uploading again." },
+          { status: 400 }
+        );
+      }
+      if (e2eeEncryptedBlob.size > MAX_DIGITAL_UPLOAD_BYTES + 1024) {
+        return NextResponse.json(
+          { error: "Encrypted file exceeds the 25 MB upload limit" },
+          { status: 413 }
+        );
+      }
+      encryptedBlob = Buffer.from(await e2eeEncryptedBlob.arrayBuffer());
+      // Minimum valid AES-256-GCM blob: 12-byte IV + 16-byte authTag + >=1 byte ciphertext
+      if (encryptedBlob.byteLength <= 28) {
+        return NextResponse.json(
+          { error: "Encrypted file is invalid or truncated" },
+          { status: 400 }
+        );
+      }
+      keyMaterialToWrap = serverShare;
+      fileName = e2eeFileName;
+      fileSizeBytes = e2eeFileSizeBytes;
+      fileMimeType = e2eeFileMimeType;
+      fileSha256 = e2eeFileSha256;
+    } else {
+      if (!uploadedFile) {
+        return NextResponse.json(
+          { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
+          { status: 400 }
+        );
+      }
+      if (uploadedFile.size > MAX_DIGITAL_UPLOAD_BYTES) {
+        return NextResponse.json(
+          { error: "File exceeds the 25 MB upload limit" },
+          { status: 413 }
+        );
+      }
+      const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
+      const encrypted = encryptFilePayload(rawBytes);
+      encryptedBlob = encrypted.encryptedBlob;
+      keyMaterialToWrap = encrypted.fek;
+      fileName = uploadedFile.name;
+      fileSizeBytes = rawBytes.byteLength;
+      fileMimeType = uploadedFile.type || "application/octet-stream";
+      fileSha256 = encrypted.fileSha256;
+    }
+
+    const parsed = createProductSchema.safeParse({
+      type: "DIGITAL",
+      title,
+      description,
+      slug,
+      priceDisplay,
+      priceAmount,
+      asset,
+      fileName,
+      fileSizeBytes,
+      fileMimeType,
+      fileSha256,
+    });
+
+    if (!parsed.success || parsed.data.type !== "DIGITAL") {
+      return NextResponse.json(
+        {
+          error: !parsed.success
+            ? (parsed.error.issues[0]?.message ?? "Invalid product details")
+            : "Invalid product details",
+        },
+        { status: 400 }
+      );
+    }
+
+    // All validation passed — now write images and encrypted blob to disk
     const savedImageKeys: string[] = [];
     for (const img of validatedImages) {
       const key = generateProductImageKey(slug, img.ext);
@@ -206,158 +319,72 @@ export async function POST(req: NextRequest) {
     const savedImageKeysJson = JSON.stringify(savedImageKeys);
     const coverImageUrl = savedImageUrls[0] ?? null;
 
-    if (type === "DIGITAL") {
-      const masterKey = getMasterKeyBuffer();
+    // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR mask).
+    // Cartly never receives plaintext, FEK, or linkKey.
+    const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
+    const blobKey = generateBlobKey(slug);
+    await putEncryptedBlob(blobKey, encryptedBlob);
 
-      let encryptedBlob: Buffer;
-      let keyMaterialToWrap: Buffer;
-      let fileName: string;
-      let fileSizeBytes: number;
-      let fileMimeType: string;
-      let fileSha256: string;
-
-      if (e2eeClientEncrypted) {
-        if (!e2eeEncryptedBlob) {
-          return NextResponse.json(
-            { error: "Encrypted file data is missing. Please re-select your file and try again." },
-            { status: 400 }
-          );
-        }
-        const serverShare = Buffer.from(e2eeServerShareB64, "base64");
-        if (serverShare.byteLength !== 32) {
-          return NextResponse.json(
-            { error: "Encryption key data is incomplete. Please refresh and try uploading again." },
-            { status: 400 }
-          );
-        }
-        if (e2eeEncryptedBlob.size > MAX_DIGITAL_UPLOAD_BYTES + 1024) {
-          return NextResponse.json(
-            { error: "Encrypted file exceeds the 25 MB upload limit" },
-            { status: 413 }
-          );
-        }
-        encryptedBlob = Buffer.from(await e2eeEncryptedBlob.arrayBuffer());
-        // Minimum valid AES-256-GCM blob: 12-byte IV + 16-byte authTag + >=1 byte ciphertext
-        if (encryptedBlob.byteLength <= 28) {
-          return NextResponse.json(
-            { error: "Encrypted blob is invalid or truncated" },
-            { status: 400 }
-          );
-        }
-        keyMaterialToWrap = serverShare;
-        fileName = e2eeFileName;
-        fileSizeBytes = e2eeFileSizeBytes;
-        fileMimeType = e2eeFileMimeType;
-        fileSha256 = e2eeFileSha256;
-      } else {
-        if (!uploadedFile) {
-          return NextResponse.json(
-            { error: "DIGITAL products require a file upload for pay-to-decrypt delivery" },
-            { status: 400 }
-          );
-        }
-        if (uploadedFile.size > MAX_DIGITAL_UPLOAD_BYTES) {
-          return NextResponse.json(
-            { error: "File exceeds the 25 MB upload limit" },
-            { status: 413 }
-          );
-        }
-        const rawBytes = Buffer.from(await uploadedFile.arrayBuffer());
-        const encrypted = encryptFilePayload(rawBytes);
-        encryptedBlob = encrypted.encryptedBlob;
-        keyMaterialToWrap = encrypted.fek;
-        fileName = uploadedFile.name;
-        fileSizeBytes = rawBytes.byteLength;
-        fileMimeType = uploadedFile.type || "application/octet-stream";
-        fileSha256 = encrypted.fileSha256;
-      }
-
-      const parsed = createProductSchema.safeParse({
+    const created = await db.product.create({
+      data: {
+        merchantId: merchant.id,
+        slug: parsed.data.slug,
         type: "DIGITAL",
-        title,
-        description,
-        slug,
-        priceDisplay,
-        priceAmount,
-        asset,
-        fileName,
-        fileSizeBytes,
-        fileMimeType,
-        fileSha256,
-      });
-
-      if (!parsed.success || parsed.data.type !== "DIGITAL") {
-        return NextResponse.json(
-          { error: !parsed.success ? (parsed.error.issues[0]?.message ?? "Invalid DIGITAL product") : "Invalid DIGITAL product" },
-          { status: 400 }
-        );
-      }
-
-      // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR mask).
-      // Cartly never receives plaintext, FEK, or linkKey.
-      const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
-      const blobKey = generateBlobKey(slug);
-      await putEncryptedBlob(blobKey, encryptedBlob);
-
-      const created = await db.product.create({
-        data: {
-          merchantId: merchant.id,
-          slug: parsed.data.slug,
-          type: "DIGITAL",
-          title: parsed.data.title,
-          description: parsed.data.description,
-          imageUrl: coverImageUrl,
-          imageKeys: savedImageKeysJson,
-          priceDisplay: parsed.data.priceDisplay,
-          priceAmount: parsed.data.priceAmount,
-          asset: parsed.data.asset,
-          encryptedBlobKey: blobKey,
-          encryptedFek,
-          e2eeClientEncrypted,
-          e2eeKeyCommitment,
-          fileName: parsed.data.fileName,
-          fileSizeBytes: parsed.data.fileSizeBytes,
-          fileMimeType: parsed.data.fileMimeType,
-          fileSha256: parsed.data.fileSha256,
-          stockCount: null,
-          showInventory: false,
-          collectShippingAddress: false,
-        },
-      });
-
-      return NextResponse.json(
-        {
-          product: {
-            id: created.id,
-            slug: created.slug,
-            type: created.type,
-            title: created.title,
-            priceDisplay: created.priceDisplay,
-            asset: created.asset,
-            e2eeClientEncrypted: created.e2eeClientEncrypted,
-            fileName: created.fileName,
-            fileSha256: created.fileSha256,
-            images: savedImageUrls,
-            paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
-          },
-        },
-        { status: 201 }
-      );
-    }
+        title: parsed.data.title,
+        description: parsed.data.description,
+        imageUrl: coverImageUrl,
+        imageKeys: savedImageKeysJson,
+        priceDisplay: parsed.data.priceDisplay,
+        priceAmount: parsed.data.priceAmount,
+        asset: parsed.data.asset,
+        encryptedBlobKey: blobKey,
+        encryptedFek,
+        e2eeClientEncrypted,
+        e2eeKeyCommitment,
+        fileName: parsed.data.fileName,
+        fileSizeBytes: parsed.data.fileSizeBytes,
+        fileMimeType: parsed.data.fileMimeType,
+        fileSha256: parsed.data.fileSha256,
+        stockCount: null,
+        showInventory: false,
+        collectShippingAddress: false,
+      },
+    });
 
     return NextResponse.json(
-      { error: "Cartly supports encrypted DIGITAL products only." },
-      { status: 400 }
+      {
+        product: {
+          id: created.id,
+          slug: created.slug,
+          type: created.type,
+          title: created.title,
+          priceDisplay: created.priceDisplay,
+          asset: created.asset,
+          e2eeClientEncrypted: created.e2eeClientEncrypted,
+          fileName: created.fileName,
+          fileSha256: created.fileSha256,
+          images: savedImageUrls,
+          paymentLink: `${getAppBaseUrl()}/pay/${created.slug}`,
+        },
+      },
+      { status: 201 }
     );
   } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+    if (isAuthError(err)) {
       return NextResponse.json(
-        { error: "Sign in to your merchant workspace to create products." },
-        { status: 401 }
+        {
+          error:
+            err.status === 403
+              ? err.message
+              : "Sign in to your merchant workspace to create products.",
+        },
+        { status: err.status }
       );
     }
     console.error("POST /api/products failed:", err);
-    const message = err instanceof Error ? err.message : "Failed to create product";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: "Could not create product. Please check your details and try again." },
+      { status: 500 }
+    );
   }
 }

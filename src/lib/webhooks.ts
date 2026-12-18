@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import dns from "node:dns";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { createRequire } from "node:module";
 import { db } from "@/lib/db";
 
 export interface OrderPaidWebhookPayload {
@@ -19,14 +21,20 @@ export interface OrderPaidWebhookPayload {
 export function isPrivateOrReservedIp(ip: string): boolean {
   const trimmed = ip.trim().replace(/^\[|\]$/g, "");
   if (net.isIPv4(trimmed)) {
-    const [a, b] = trimmed.split(".").map(Number);
+    const [a, b, c] = trimmed.split(".").map(Number);
     return (
       a === 0 || // 0.0.0.0/8
       a === 10 || // 10.0.0.0/8 (RFC 1918)
       a === 127 || // 127.0.0.0/8 (loopback)
       (a === 169 && b === 254) || // 169.254.0.0/16 (link-local / cloud metadata)
       (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12 (RFC 1918)
+      (a === 192 && b === 0 && c === 0) || // 192.0.0.0/24 (IETF protocol assignments)
+      (a === 192 && b === 0 && c === 2) || // 192.0.2.0/24 (TEST-NET-1)
+      (a === 192 && b === 88 && c === 99) || // 192.88.99.0/24 (6to4 relay anycast)
       (a === 192 && b === 168) || // 192.168.0.0/16 (RFC 1918)
+      (a === 198 && (b === 18 || b === 19)) || // 198.18.0.0/15 (benchmarking)
+      (a === 198 && b === 51 && c === 100) || // 198.51.100.0/24 (TEST-NET-2)
+      (a === 203 && b === 0 && c === 113) || // 203.0.113.0/24 (TEST-NET-3)
       (a === 100 && b >= 64 && b <= 127) || // 100.64.0.0/10 (CGNAT)
       a >= 224 // multicast & reserved
     );
@@ -41,6 +49,10 @@ export function isPrivateOrReservedIp(ip: string): boolean {
       return true;
     }
     if (
+      lower.startsWith("64:ff9b:") || // 64:ff9b::/96 NAT64 well-known prefix
+      lower.startsWith("100::") || // 100::/64 discard-only
+      lower.startsWith("2001:db8:") || // 2001:db8::/32 documentation
+      lower.startsWith("2001:0db8:") ||
       lower.startsWith("fc") ||
       lower.startsWith("fd") || // fc00::/7 ULA
       lower.startsWith("fe8") ||
@@ -64,6 +76,69 @@ export type DnsLookupFn = (
 
 const defaultDnsLookup: DnsLookupFn = (hostname) =>
   lookup(hostname, { all: true });
+
+let cachedSsrfSafeAgent: unknown = null;
+
+/**
+ * Returns an undici Agent whose TCP connect lookup validates every resolved IP
+ * at connection time against `isPrivateOrReservedIp`, closing DNS-rebinding
+ * TOCTOU windows between URL validation and socket connect.
+ */
+export function getSsrfSafeDispatcher(): unknown {
+  if (!cachedSsrfSafeAgent) {
+    try {
+      const req = createRequire(import.meta.url);
+      const undici = req("undici") as {
+        Agent: new (opts: {
+          connect: {
+            lookup: (
+              hostname: string,
+              options: dns.LookupOptions,
+              callback: (
+                err: NodeJS.ErrnoException | null,
+                address: string | dns.LookupAddress[],
+                family?: number
+              ) => void
+            ) => void;
+          };
+        }) => unknown;
+      };
+      cachedSsrfSafeAgent = new undici.Agent({
+        connect: {
+          lookup: (hostname, options, callback) => {
+            dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+              if (err) {
+                callback(err, []);
+                return;
+              }
+              const list = Array.isArray(addresses) ? addresses : [];
+              if (
+                list.length === 0 ||
+                list.some((entry) => isPrivateOrReservedIp(entry.address))
+              ) {
+                callback(
+                  new Error(
+                    "Blocked outbound connection to a private or reserved network address"
+                  ),
+                  []
+                );
+                return;
+              }
+              if (options && typeof options === "object" && options.all) {
+                callback(null, list);
+              } else {
+                callback(null, list[0].address, list[0].family);
+              }
+            });
+          },
+        },
+      });
+    } catch {
+      return undefined;
+    }
+  }
+  return cachedSsrfSafeAgent;
+}
 
 /**
  * Validates an outbound webhook URL against SSRF:
@@ -205,6 +280,8 @@ export async function dispatchOrderPaidWebhook(params: {
       body: rawBody,
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
+      // @ts-expect-error Node fetch supports undici dispatcher
+      dispatcher: getSsrfSafeDispatcher(),
     });
     statusCode = res.status;
     if (res.ok) {

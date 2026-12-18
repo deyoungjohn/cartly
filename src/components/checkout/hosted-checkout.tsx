@@ -258,7 +258,7 @@ export function HostedCheckout({
         const copy = new Uint8Array(plaintext.byteLength);
         copy.set(plaintext);
         const blob = new Blob([copy.buffer], {
-          type: unlock.fileMimeType || "application/octet-stream",
+          type: "application/octet-stream",
         });
         const url = URL.createObjectURL(blob);
         setDecryptedUrl(url);
@@ -384,7 +384,7 @@ export function HostedCheckout({
                 paymentHash: activeSession.paymentHash,
                 receiptUrl: data.receiptUrl,
               },
-              "*"
+              window.location.origin
             );
           }
 

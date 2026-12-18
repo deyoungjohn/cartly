@@ -74,7 +74,7 @@ export function decryptFiberKeyBytes(
         p: 1,
         maxmem: 256 * 1024 * 1024,
       });
-      const decipher = createDecipheriv("aes-256-gcm", derivedKey, nonce);
+      const decipher = createDecipheriv("aes-256-gcm", derivedKey, nonce, { authTagLength: 16 });
       decipher.setAuthTag(authTag);
       const plain = Buffer.concat([
         decipher.update(ciphertext),

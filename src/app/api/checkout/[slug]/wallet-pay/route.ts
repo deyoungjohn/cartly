@@ -12,8 +12,12 @@ import {
   FiberRpcError,
 } from "@/lib/fiber/client";
 import { isValidWalletAddress, normalizeWalletAddress } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+
+/** Maximum single-order relay value in minor units (1,000 tokens at 8 decimals). */
+const MAX_RELAY_MINOR_UNITS = BigInt("100000000000");
 
 const WalletPaySchema = z
   .object({
@@ -47,6 +51,20 @@ export async function POST(
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
+    const clientIp = getTrustedClientIp(req);
+    const rl = checkRateLimit({
+      namespace: "checkout:wallet-pay",
+      key: clientIp,
+      limit: 20,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many payment attempts. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const { slug } = await context.params;
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -144,21 +162,31 @@ export async function POST(
       );
     }
 
-    // Allow hosted Pudge testnet/devnet Fiber relay for all stores unless explicitly disabled.
-    // On mainnet (Fibb), never relay platform funds for non-demo merchants unless explicitly opted in.
+    // Strictly restrict platform-funded relay to the official demo store on testnet/devnet
+    // with explicit operator opt-in (`CARTLY_ALLOW_TESTNET_RELAY=true`).
     const fiberCurrency = (process.env.FIBER_CURRENCY ?? "Fibt").trim();
     const isTestnetOrDevnet = fiberCurrency === "Fibt" || fiberCurrency === "Fibd";
     const isDemoOrder = order.merchant.slug === "nusantara-studio";
     const allowRelay =
-      isDemoOrder ||
-      process.env.CARTLY_ALLOW_TESTNET_RELAY === "true" ||
-      (isTestnetOrDevnet && process.env.CARTLY_ALLOW_TESTNET_RELAY !== "false");
+      isDemoOrder &&
+      isTestnetOrDevnet &&
+      process.env.CARTLY_ALLOW_TESTNET_RELAY === "true";
 
     if (!allowRelay) {
       return NextResponse.json(
         {
           error:
-            "Platform Fiber relay is restricted to demo store orders on mainnet. Scan or copy the Fiber invoice to pay directly from your Fiber wallet.",
+            "Platform Fiber relay is restricted to demo store orders on testnet. Scan or copy the Fiber invoice to pay directly from your Fiber wallet.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (BigInt(order.amount) > MAX_RELAY_MINOR_UNITS) {
+      return NextResponse.json(
+        {
+          error:
+            "This order exceeds the testnet relay limit. Pay the Fiber invoice directly from your Fiber wallet.",
         },
         { status: 403 }
       );
@@ -179,6 +207,17 @@ export async function POST(
       return NextResponse.json(
         { error: "Order is no longer payable (expired or closed)" },
         { status: 409 }
+      );
+    }
+
+    // Fail closed if the relay FNN node is not configured (never claim paymentAttemptKey)
+    if (!process.env.DEMO_BUYER_FNN_RPC_URL) {
+      return NextResponse.json(
+        {
+          error:
+            "Testnet Fiber relay node is currently unavailable. Scan or copy the Fiber invoice to pay directly from your wallet.",
+        },
+        { status: 503 }
       );
     }
 
@@ -209,54 +248,43 @@ export async function POST(
     }
 
     // 3. Dispatch real live Fiber payment over Pudge channel
-    if (process.env.DEMO_BUYER_FNN_RPC_URL) {
-      try {
-        const buyerFnn = createDemoBuyerFiberClient();
-        const customRecords =
-          order.customRecordsJson && typeof order.customRecordsJson === "object"
-            ? (order.customRecordsJson as Record<string, string>)
-            : undefined;
+    try {
+      const buyerFnn = createDemoBuyerFiberClient();
+      const customRecords =
+        order.customRecordsJson && typeof order.customRecordsJson === "object"
+          ? (order.customRecordsJson as Record<string, string>)
+          : undefined;
 
-        const payRes = await buyerFnn.sendPayment({
-          invoice: order.invoiceString,
-          custom_records: customRecords,
-        });
+      const payRes = await buyerFnn.sendPayment({
+        invoice: order.invoiceString,
+        custom_records: customRecords,
+      });
 
-        return NextResponse.json({
-          orderId: order.id,
-          paymentHash: payRes.payment_hash,
-          payerAddress: normalizedPayer,
-          fiberStatus: payRes.status,
-          idempotencyReused: false,
-          stage: payRes.status === "Success" ? "detected" : "sent",
-        });
-      } catch (err) {
-        // Release lock on transient Fiber failure so buyer can retry safely
-        await db.order.update({
-          where: { id: order.id },
-          data: { paymentAttemptKey: null },
-        });
-        if (err instanceof FiberRpcError) {
-          console.error("wallet-pay FiberRpcError:", err.message);
-          const rawMsg = err.message || "";
-          const friendly =
-            /no path found|insufficient|liquidity|balance|amount|udt/i.test(rawMsg)
-              ? "The testnet Fiber relay channel does not have enough liquidity for this asset or amount. Try a smaller test amount or pay the Fiber invoice directly from your wallet."
-              : "Fiber settlement node rejected the payment. Please try again.";
-          return NextResponse.json({ error: friendly }, { status: 502 });
-        }
-        throw err;
+      return NextResponse.json({
+        orderId: order.id,
+        paymentHash: payRes.payment_hash,
+        payerAddress: normalizedPayer,
+        fiberStatus: payRes.status,
+        idempotencyReused: false,
+        stage: payRes.status === "Success" ? "detected" : "sent",
+      });
+    } catch (err) {
+      // Release lock on transient Fiber failure so buyer can retry safely
+      await db.order.update({
+        where: { id: order.id },
+        data: { paymentAttemptKey: null },
+      });
+      if (err instanceof FiberRpcError) {
+        console.error("wallet-pay FiberRpcError:", err.message);
+        const rawMsg = err.message || "";
+        const friendly =
+          /no path found|insufficient|liquidity|balance|amount|udt/i.test(rawMsg)
+            ? "The testnet Fiber relay channel does not have enough liquidity for this asset or amount. Try a smaller test amount or pay the Fiber invoice directly from your wallet."
+            : "Fiber settlement node rejected the payment. Please try again.";
+        return NextResponse.json({ error: friendly }, { status: 502 });
       }
+      throw err;
     }
-
-    return NextResponse.json({
-      orderId: order.id,
-      paymentHash: order.paymentHash,
-      payerAddress: normalizedPayer,
-      fiberStatus: "InFlight",
-      idempotencyReused: false,
-      stage: "detected",
-    });
   } catch (err) {
     console.error("POST /api/checkout/[slug]/wallet-pay failed:", err);
     return NextResponse.json(

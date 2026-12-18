@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       : [];
 
     for (const order of recentSales) {
-      const buyer = order.buyerName || order.buyerEmail || "A customer";
+      const buyer = isDemo ? "Demo buyer" : (order.buyerName || order.buyerEmail || "A customer");
       notifications.push({
         id: `sale-${order.id}`,
         kind: "sale",

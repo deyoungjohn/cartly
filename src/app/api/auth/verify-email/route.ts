@@ -8,6 +8,7 @@ import {
   SESSION_TTL_SECONDS,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,20 @@ const VerifySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(req);
+    const rl = checkRateLimit({
+      namespace: "auth:verify-email",
+      key: clientIp,
+      limit: 15,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many verification attempts. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const body = await req.json();
     const parsed = VerifySchema.safeParse(body);
     if (!parsed.success) {
@@ -45,12 +60,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // If verifying a pending email change from Settings, check uniqueness before committing
+    let committedEmail: string | undefined;
+    if (merchant.pendingEmail) {
+      const collision = await db.merchant.findFirst({
+        where: {
+          email: merchant.pendingEmail,
+          NOT: { id: merchant.id },
+        },
+      });
+      if (collision) {
+        return NextResponse.json(
+          { error: "That email address is already linked to another merchant account." },
+          { status: 409 }
+        );
+      }
+      committedEmail = merchant.pendingEmail;
+    }
+
     const now = new Date();
     const shouldSendWelcome = !merchant.welcomeEmailSentAt;
 
     const updated = await db.merchant.update({
       where: { id: merchant.id },
       data: {
+        ...(committedEmail ? { email: committedEmail } : {}),
+        pendingEmail: null,
         emailVerified: true,
         emailVerifiedAt: now,
         emailVerificationTokenHash: null,

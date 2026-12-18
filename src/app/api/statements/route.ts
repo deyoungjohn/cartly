@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { merchant } = await getActiveMerchant();
+    const { merchant, isDemo } = await getActiveMerchant();
     const startDate = new Date(range.fromMs);
     const endDate = new Date(range.toMs);
 
@@ -83,8 +83,8 @@ export async function GET(request: NextRequest) {
           date_utc: settledAt,
           product_title: order.product.title,
           product_type: order.productType,
-          buyer_name: order.buyerName ?? "",
-          buyer_email: order.buyerEmail ?? "",
+          buyer_name: isDemo ? "Demo Buyer" : (order.buyerName ?? ""),
+          buyer_email: isDemo ? "" : (order.buyerEmail ?? ""),
           asset,
           amount_minor_units: baseUnits(order.amount),
           amount_display: formatAssetUnits(order.amount, asset),
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
     const payments: StatementPaymentRow[] = orders.map((order) => {
       const asset: StatementAsset = order.asset as StatementAsset;
       const settledAt = (order.paidAt ?? order.createdAt).toISOString();
-      const buyerLabel = order.buyerName || order.buyerEmail || "";
+      const buyerLabel = isDemo ? "Demo Buyer" : (order.buyerName || order.buyerEmail || "");
       const fromLabel = buyerLabel
         ? `${order.product.title} (${buyerLabel})`
         : order.product.title;

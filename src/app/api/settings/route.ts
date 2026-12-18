@@ -1,21 +1,24 @@
-import { assertSafeWebhookUrl } from "@/lib/webhooks";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { generateEmailVerificationToken } from "@/lib/auth/email-verification";
 import { db } from "@/lib/db";
 import {
   getEmailFromAddress,
   isEmailProviderConfigured,
-  sendNotificationEmailConfirmed,
+  sendEmailVerificationEmail,
 } from "@/lib/email";
 import {
   getActiveMerchant,
+  getAppBaseUrl,
   getRegistrationWalletAddress,
+  isAuthError,
   isValidWalletAddress,
   isWalletRegisteredMerchant,
-  requireAuthenticatedMerchant,
   normalizeWalletAddress,
+  requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
+import { assertSafeWebhookUrl } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
 
@@ -56,7 +59,7 @@ const updateSettingsSchema = z.object({
   webhookUrl: z
     .string()
     .trim()
-    .url("Webhook URL must be a valid http(s) URL")
+    .url("Webhook URL must be a valid https:// URL")
     .or(z.literal(""))
     .nullable()
     .optional(),
@@ -95,6 +98,7 @@ export async function GET() {
         name: merchant.name,
         email:
           isDemo || isPlaceholderEmail(merchant.email) ? "" : merchant.email,
+        pendingEmail: isDemo ? null : merchant.pendingEmail ?? null,
         hasRealEmail: !isDemo && !isPlaceholderEmail(merchant.email),
         notifyOnSale: merchant.notifyOnSale,
         webNotifySales: merchant.webNotifySales,
@@ -159,10 +163,16 @@ export async function PATCH(req: NextRequest) {
         ? normalizeWalletAddress(parsed.data.walletAddress)
         : null;
       if (nextWallet) {
-        const taken = await db.merchant.findUnique({
-          where: { walletAddress: nextWallet },
+        const taken = await db.merchant.findFirst({
+          where: {
+            OR: [
+              { walletAddress: nextWallet },
+              { authWalletAddress: nextWallet },
+            ],
+            NOT: { id: merchant.id },
+          },
         });
-        if (taken && taken.id !== merchant.id) {
+        if (taken) {
           return NextResponse.json(
             { error: "That wallet address is already linked to another store." },
             { status: 409 }
@@ -171,22 +181,30 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    let nextEmail: string | undefined = undefined;
-    let newlyAddedRealEmail = false;
+    // Never commit an unverified email change directly to merchant.email;
+    // store it in pendingEmail and send a verification token first.
+    let nextPendingEmail: string | undefined = undefined;
+    let verificationToken:
+      | { rawToken: string; tokenHash: string; expiresAt: Date }
+      | undefined = undefined;
+
     if (parsed.data.email !== undefined && parsed.data.email !== "") {
       const candidate = parsed.data.email;
       if (candidate !== merchant.email) {
-        const taken = await db.merchant.findUnique({
-          where: { email: candidate },
+        const taken = await db.merchant.findFirst({
+          where: {
+            OR: [{ email: candidate }, { pendingEmail: candidate }],
+            NOT: { id: merchant.id },
+          },
         });
-        if (taken && taken.id !== merchant.id) {
+        if (taken) {
           return NextResponse.json(
             { error: "That email is already registered to another merchant." },
             { status: 409 }
           );
         }
-        nextEmail = candidate;
-        newlyAddedRealEmail = true;
+        nextPendingEmail = candidate;
+        verificationToken = generateEmailVerificationToken();
       }
     }
 
@@ -235,7 +253,13 @@ export async function PATCH(req: NextRequest) {
       where: { id: merchant.id },
       data: {
         name: parsed.data.name ?? undefined,
-        email: nextEmail,
+        ...(nextPendingEmail && verificationToken
+          ? {
+              pendingEmail: nextPendingEmail,
+              emailVerificationTokenHash: verificationToken.tokenHash,
+              emailVerificationExpiresAt: verificationToken.expiresAt,
+            }
+          : {}),
         notifyOnSale: parsed.data.notifyOnSale ?? undefined,
         webNotifySales: parsed.data.webNotifySales ?? undefined,
         webNotifyShipments: parsed.data.webNotifyShipments ?? undefined,
@@ -261,21 +285,27 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
-    // Edge case: existing wallet-first merchant adds a real email later.
-    // Do NOT send a "Welcome new user!" email; send a concise confirmation instead.
-    if (newlyAddedRealEmail && nextEmail && !isPlaceholderEmail(nextEmail)) {
-      void sendNotificationEmailConfirmed({
+    if (
+      nextPendingEmail &&
+      verificationToken &&
+      !isPlaceholderEmail(nextPendingEmail)
+    ) {
+      const verifyUrl = `${getAppBaseUrl()}/onboarding?token=${verificationToken.rawToken}`;
+      void sendEmailVerificationEmail({
         merchantId: updated.id,
         storeName: updated.name,
-        toEmail: nextEmail,
+        toEmail: nextPendingEmail,
+        verifyUrl,
       });
     }
 
     return NextResponse.json({
+      pendingEmailVerification: Boolean(nextPendingEmail),
       merchant: {
         id: updated.id,
         name: updated.name,
         email: isPlaceholderEmail(updated.email) ? "" : updated.email,
+        pendingEmail: updated.pendingEmail ?? null,
         hasRealEmail: !isPlaceholderEmail(updated.email),
         notifyOnSale: updated.notifyOnSale,
         slug: updated.slug,
@@ -289,10 +319,15 @@ export async function PATCH(req: NextRequest) {
       },
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+    if (isAuthError(err)) {
       return NextResponse.json(
-        { error: "Sign in to your merchant workspace to update settings." },
-        { status: 401 }
+        {
+          error:
+            err.status === 403
+              ? err.message
+              : "Sign in to your merchant workspace to update settings.",
+        },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/settings failed:", err);

@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { parseSupportedAsset, type SupportedAsset } from "@/lib/assets";
 import { db } from "@/lib/db";
-import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
+import { isAuthError, requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import {
   buildProductImageUrl,
+  detectImageExtensionFromBytes,
   getExtensionForImageMime,
   MAX_PRODUCT_IMAGE_BYTES,
   MAX_PRODUCT_IMAGES,
@@ -139,13 +140,14 @@ export async function PATCH(
         );
       }
 
-      const addedKeys: string[] = [];
+      // Validate all uploaded images (MIME, size, magic bytes) before writing any to disk
+      const validatedImages: Array<{ bytes: Buffer; ext: string }> = [];
       for (const imgFile of uploadedImages) {
-        const ext = getExtensionForImageMime(imgFile.type);
-        if (!ext) {
+        const declaredExt = getExtensionForImageMime(imgFile.type);
+        if (!declaredExt) {
           return NextResponse.json(
             {
-              error: `Unsupported image format (${imgFile.type || "unknown"}). Use JPG, PNG, WebP, or GIF.`,
+              error: `Unsupported image format. Use JPG, PNG, WebP, or GIF.`,
             },
             { status: 400 }
           );
@@ -158,9 +160,23 @@ export async function PATCH(
             { status: 400 }
           );
         }
-        const key = generateProductImageKey(existing.slug, ext);
         const bytes = Buffer.from(await imgFile.arrayBuffer());
-        await putProductImage(key, bytes);
+        const detectedExt = detectImageExtensionFromBytes(bytes);
+        if (!detectedExt) {
+          return NextResponse.json(
+            {
+              error: `"${imgFile.name}" is not a valid JPG, PNG, WebP, or GIF image.`,
+            },
+            { status: 400 }
+          );
+        }
+        validatedImages.push({ bytes, ext: detectedExt });
+      }
+
+      const addedKeys: string[] = [];
+      for (const img of validatedImages) {
+        const key = generateProductImageKey(existing.slug, img.ext);
+        await putProductImage(key, img.bytes);
         addedKeys.push(key);
       }
 
@@ -187,17 +203,37 @@ export async function PATCH(
       },
     });
 
+    // Never return internal key material (encryptedFek, encryptedBlobKey) in API responses
     return NextResponse.json({
       product: {
-        ...updated,
+        id: updated.id,
+        slug: updated.slug,
+        type: updated.type,
+        title: updated.title,
+        description: updated.description,
+        priceDisplay: updated.priceDisplay,
+        priceAmount: updated.priceAmount,
+        asset: updated.asset,
+        active: updated.active,
+        e2eeClientEncrypted: updated.e2eeClientEncrypted,
+        hasKeyCommitment: Boolean(updated.e2eeKeyCommitment),
+        fileName: updated.fileName,
+        fileSizeBytes: updated.fileSizeBytes,
+        fileSha256: updated.fileSha256,
         images: resolveProductImageUrls(updated.imageKeys, updated.imageUrl),
+        createdAt: updated.createdAt.toISOString(),
       },
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+    if (isAuthError(err)) {
       return NextResponse.json(
-        { error: "Sign in to your merchant workspace to update products." },
-        { status: 401 }
+        {
+          error:
+            err.status === 403
+              ? err.message
+              : "Sign in to your merchant workspace to update products.",
+        },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/products/[id] failed:", err);

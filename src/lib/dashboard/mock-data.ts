@@ -76,7 +76,7 @@ export interface PayoutRow {
   asset: SupportedAsset;
   amountDisplay: string;
   kind: "Payout" | "Refund" | "Channel close";
-  status: "WAITING" | "COMPLETED" | "FAILED";
+  status: "WAITING" | "PROCESSING" | "COMPLETED" | "FAILED";
   paymentHash?: string | null;
   explorerUrl?: string | null;
   feeDisplay?: string | null;

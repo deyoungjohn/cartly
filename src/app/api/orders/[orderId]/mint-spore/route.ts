@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  extractDownloadTokenFromRequest,
+  verifyBuyerDownloadToken,
+} from "@/lib/crypto/download-token";
 import { db } from "@/lib/db";
 import { isValidPudgeTestnetAddress } from "@/lib/faucet/cusd";
 import { decodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
 import { buildExplorerTxUrl } from "@/lib/fiber/explorer";
+import { getActiveMerchant } from "@/lib/merchant-session";
 import {
   buildSporeReceiptPayload,
   isSporeMintConfigured,
@@ -21,6 +26,8 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ orderId: string }> }
 ) {
+  let claimedOrderId: string | null = null;
+
   try {
     const { orderId } = await context.params;
     const body = (await request.json().catch(() => ({}))) as Record<
@@ -58,6 +65,27 @@ export async function POST(
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
 
+    // Authorize caller: must hold valid buyer download token OR be the owning merchant
+    const buyerToken = extractDownloadTokenFromRequest(request, order.id);
+    const hasBuyerProof = verifyBuyerDownloadToken(
+      buyerToken,
+      order.downloadTokenHash
+    );
+    let isOwningMerchant = false;
+    if (!hasBuyerProof) {
+      const active = await getActiveMerchant();
+      isOwningMerchant = Boolean(!active.isDemo && active.merchant.id === order.merchantId);
+    }
+    if (!hasBuyerProof && !isOwningMerchant) {
+      return NextResponse.json(
+        {
+          error:
+            "You are not authorized to mint an on-chain receipt for this order. Open the receipt from your purchase browser or sign in as the merchant.",
+        },
+        { status: 401 }
+      );
+    }
+
     if (order.status !== "PAID") {
       return NextResponse.json(
         {
@@ -68,7 +96,7 @@ export async function POST(
       );
     }
 
-    if (order.sporeTxHash && order.sporeId) {
+    if (order.sporeTxHash && order.sporeTxHash !== "PENDING" && order.sporeId) {
       return NextResponse.json({
         alreadyMinted: true,
         sporeId: order.sporeId,
@@ -88,6 +116,26 @@ export async function POST(
         { status: 503 }
       );
     }
+
+    // Atomic claim to prevent concurrent double-minting from draining treasury CKB
+    const claim = await db.order.updateMany({
+      where: {
+        id: order.id,
+        status: "PAID",
+        sporeTxHash: null,
+      },
+      data: {
+        sporeTxHash: "PENDING",
+      },
+    });
+
+    if (claim.count === 0) {
+      return NextResponse.json(
+        { error: "An on-chain Spore receipt is already being minted for this order." },
+        { status: 409 }
+      );
+    }
+    claimedOrderId = order.id;
 
     const decodedRecords =
       order.customRecordsJson && typeof order.customRecordsJson === "object"
@@ -122,6 +170,7 @@ export async function POST(
         sporeMintedAt: mintedAt,
       },
     });
+    claimedOrderId = null;
 
     return NextResponse.json(
       {
@@ -135,13 +184,18 @@ export async function POST(
       { status: 201 }
     );
   } catch (err) {
+    if (claimedOrderId) {
+      await db.order
+        .updateMany({
+          where: { id: claimedOrderId, sporeTxHash: "PENDING" },
+          data: { sporeTxHash: null },
+        })
+        .catch(() => {});
+    }
     console.error("[POST /api/orders/[orderId]/mint-spore] failed:", err);
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Failed to mint on-chain Spore DOB receipt.",
+        error: "Failed to mint on-chain Spore DOB receipt. Please try again shortly.",
       },
       { status: 500 }
     );

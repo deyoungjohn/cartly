@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import type { SupportedAsset } from "@/lib/assets";
 import { db } from "@/lib/db";
 import {
+  getAvailableBalancesMinorUnits,
   getLivePayoutsSnapshot,
   parsePayoutCsvLines,
 } from "@/lib/payouts/server";
-import { requireAuthenticatedMerchant } from "@/lib/merchant-session";
+import { isAuthError, requireAuthenticatedMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
@@ -46,6 +48,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Aggregate requested minor units per asset and enforce available balance
+    const requestedByAsset: Partial<Record<SupportedAsset, bigint>> = {};
+    for (const item of items) {
+      requestedByAsset[item.asset] =
+        (requestedByAsset[item.asset] ?? BigInt(0)) + BigInt(item.amount);
+    }
+
+    const availableByAsset = await getAvailableBalancesMinorUnits(merchant.id);
+    for (const [asset, requested] of Object.entries(requestedByAsset) as Array<
+      [SupportedAsset, bigint]
+    >) {
+      if (requested > availableByAsset[asset]) {
+        return NextResponse.json(
+          {
+            error: `Insufficient available ${asset} balance for this payout batch.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     await db.payout.createMany({
       data: items.map((item) => ({
         merchantId: merchant.id,
@@ -61,13 +84,15 @@ export async function POST(req: NextRequest) {
     const snapshot = await getLivePayoutsSnapshot();
     return NextResponse.json({ created: items.length, snapshot }, { status: 201 });
   } catch (err) {
-    if (err instanceof Error && err.message === "UNAUTHORIZED_MERCHANT") {
+    if (isAuthError(err)) {
       return NextResponse.json(
         {
           error:
-            "Sign in to your merchant workspace to queue or execute Fiber payouts.",
+            err.status === 403
+              ? err.message
+              : "Sign in to your merchant workspace to queue or execute Fiber payouts.",
         },
-        { status: 401 }
+        { status: err.status }
       );
     }
     console.error("POST /api/payouts failed:", err);

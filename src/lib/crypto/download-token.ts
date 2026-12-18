@@ -24,8 +24,9 @@ export function verifyBuyerDownloadToken(
   token: string | null | undefined,
   expectedHash: string | null | undefined
 ): boolean {
-  if (!expectedHash) return true; // Legacy orders created before Phase 2
-  if (!token) return false;
+  // Always fail closed if the order has no download token hash or no candidate token.
+  if (!expectedHash || !token) return false;
+  if (!/^[0-9a-f]{64}$/i.test(expectedHash)) return false;
   const candidateHash = hashDownloadToken(token);
   const a = Buffer.from(candidateHash, "hex");
   const b = Buffer.from(expectedHash, "hex");

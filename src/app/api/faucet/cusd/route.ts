@@ -20,7 +20,9 @@ import {
   isValidPudgeTestnetAddress,
   maskTestnetAddress,
   normalizePudgeAddress,
+  resolvePudgeLockHash,
 } from "@/lib/faucet/cusd";
+import { getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,14 +47,6 @@ async function withFaucetLock<T>(fn: () => Promise<T>): Promise<T> {
   } finally {
     release();
   }
-}
-
-function getClientIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) {
-    return fwd.split(",")[0]?.trim() || "unknown";
-  }
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
 export async function GET() {
@@ -152,7 +146,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ipHash = hashClientIp(getClientIp(req));
+    const lockHash = await resolvePudgeLockHash(address);
+    const ipHash = hashClientIp(getTrustedClientIp(req));
 
     return await withFaucetLock(async () => {
       const now = Date.now();
@@ -168,7 +163,10 @@ export async function POST(req: NextRequest) {
           db.faucetClaim.findFirst({
             where: {
               asset: "CUSD",
-              address: { equals: address, mode: "insensitive" },
+              OR: [
+                { address: { equals: address, mode: "insensitive" } },
+                ...(lockHash ? [{ lockHash }] : []),
+              ],
             },
             orderBy: { createdAt: "asc" },
           }),
@@ -229,6 +227,7 @@ export async function POST(req: NextRequest) {
         data: {
           asset: "CUSD",
           address,
+          lockHash,
           ipHash,
           amountDisplay: result.amountDisplay,
           txHash: result.txHash,
@@ -250,11 +249,15 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("POST /api/faucet/cusd failed:", err);
-    const message =
-      err instanceof Error ? err.message : "Failed to send testnet CUSD";
+    const isUnconfigured =
+      err instanceof Error && err.message.includes("not configured");
     return NextResponse.json(
-      { error: message },
-      { status: message.includes("not configured") ? 503 : 500 }
+      {
+        error: isUnconfigured
+          ? "The testnet CUSD faucet is currently unavailable."
+          : "Failed to send testnet CUSD. Please try again shortly.",
+      },
+      { status: isUnconfigured ? 503 : 500 }
     );
   }
 }
