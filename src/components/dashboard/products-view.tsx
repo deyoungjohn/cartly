@@ -599,7 +599,7 @@ export function ProductsView() {
                                   <Icon name="asset" className="size-4 text-muted" />
                                 )}
                                 {item.images.length > 1 ? (
-                                  <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
+                                  <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[9px] font-semibold text-white">
                                     +{item.images.length - 1}
                                   </span>
                                 ) : null}
@@ -615,7 +615,7 @@ export function ProductsView() {
                             </p>
                             {isOutOfStock ? (
                               <span className="shrink-0 text-[11px] font-semibold text-danger">
-                                · Out of stock
+                                | Out of stock
                               </span>
                             ) : isLowStock ? (
                               <span className="shrink-0 text-[11px] font-semibold text-warn">
@@ -726,7 +726,7 @@ export function ProductsView() {
                                   <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
                                     {/* Hosted Payment Link */}
                                     <div className="flex flex-col gap-1.5">
-                                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                                      <span className="text-[11px] font-semibold text-muted">
                                         Hosted payment link
                                       </span>
                                       {(() => {
@@ -796,20 +796,20 @@ export function ProductsView() {
                                     {/* Inventory (PHYSICAL) or Unlimited Digital Delivery (DIGITAL) */}
                                     {(
                                       <div className="flex flex-col gap-1.5">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                                        <span className="text-[11px] font-semibold text-muted">
                                           Digital delivery
                                         </span>
                                         <p className="text-[13px] font-medium text-fg">
                                           Unlimited copies
                                           {item.e2eeClientEncrypted
-                                            ? " · Zero-Knowledge E2EE"
+                                            ? " | Zero-Knowledge E2EE"
                                             : ""}
                                         </p>
                                         {item.fileName ? (
                                           <p className="truncate font-mono text-[11px] text-muted">
                                             {item.fileName}
                                             {item.fileSha256
-                                              ? ` · SHA-256 ${item.fileSha256.slice(0, 12)}…`
+                                              ? ` | SHA-256 ${item.fileSha256.slice(0, 12)}…`
                                               : ""}
                                           </p>
                                         ) : null}

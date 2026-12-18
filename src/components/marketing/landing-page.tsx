@@ -29,14 +29,14 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
   {
     id: "overview",
     label: "Dashboard Overview",
-    subtitle: "Live PostgreSQL telemetry · Asset-native CKB & RUSD accounting",
+    subtitle: "Live PostgreSQL telemetry | Asset-native CKB, SUSD, and CUSD accounting",
     ctaHref: "/app/overview",
     ctaLabel: "Open Overview",
     cards: [
       {
         eyebrow: "Asset-Native Revenue",
-        headline: "CKB + RUSD Split",
-        body: "Tracks CKB and RUSD balances natively without mixing units or fabricating fiat conversions.",
+        headline: "Per-Asset Split",
+        body: "Tracks CKB, SUSD, and CUSD balances natively without mixing units or fabricating fiat conversions.",
         highlight: true,
       },
       {
@@ -80,7 +80,7 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
   {
     id: "digital",
     label: "Zero-Knowledge E2EE",
-    subtitle: "2-of-2 XOR key split · 0 bytes plaintext ever touch Cartly",
+    subtitle: "2-of-2 XOR key split | 0 bytes plaintext ever touch Cartly",
     ctaHref: "/demo",
     ctaLabel: "Try E2EE Demo",
     cards: [
@@ -100,14 +100,14 @@ const SHOWCASE_TABS: readonly ShowcaseTabConfig[] = [
       {
         eyebrow: "Merchant Key Vault",
         headline: ".txt & .json Backup",
-        body: "Export and restore all product #linkKeys offline so clearing browser storage never locks you out.",
+        body: "Export and restore all product #fragment keys offline so clearing browser storage never locks you out.",
       },
     ],
   },
   {
     id: "payouts",
     label: "Fiber Payouts",
-    subtitle: "Real Fiber send_payment RPC · Hosted relay or Self-Hosted BYO-FNN",
+    subtitle: "Direct Fiber payment dispatch | Hosted relay or self-hosted BYO-FNN",
     ctaHref: "/app/payouts",
     ctaLabel: "Open Payouts",
     cards: [
@@ -197,7 +197,7 @@ const ECOSYSTEM_PILLS = [
   "Nervos CKB",
   "Fiber Network",
   "Zero-Knowledge E2EE",
-  "RUSD Stablecoin",
+  "SUSD & CUSD Stablecoins",
   "HTLC Preimages",
   "AES-256-GCM",
   "JoyID Passkey (CCC)",
@@ -229,38 +229,37 @@ export function LandingPage() {
   return (
     <div className="min-h-screen bg-bg text-fg">
       {/* Top Announcement Ribbon */}
-      <div className="bg-gradient-to-r from-accent-container via-accent/15 to-accent-container px-4 py-2 text-center text-[12px] font-medium text-fg">
-        <span className="mr-2 inline-flex items-center rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-text shadow-sm">
+      <div className="border-b border-line bg-surface-2 px-4 py-2 text-center text-[12px] font-medium text-fg">
+        <span className="mr-2 inline-flex items-center rounded-md bg-accent-container px-1.5 py-0.5 text-[11px] font-medium text-accent-text">
           New
         </span>
         <span>
-          Zero-Knowledge E2EE Digital Delivery on Nervos Fiber — We never see
-          your files; we only hold encrypted ciphertext
+          Zero-knowledge encrypted digital delivery on Nervos Fiber — we only
+          hold ciphertext
         </span>
       </div>
 
       {/* Floating Liquid Glass Navbar (external pages only) */}
       <ExternalNav />
 
-      {/* Hero Atmospheric Wrapper */}
-      <section className="relative -mt-20 overflow-hidden bg-[radial-gradient(80%_60%_at_15%_15%,color-mix(in_srgb,var(--accent)_14%,transparent),transparent_65%),radial-gradient(70%_60%_at_85%_20%,color-mix(in_srgb,var(--crypto-accent)_12%,transparent),transparent_60%)] pb-16 pt-28 sm:pb-24 sm:pt-32">
+      {/* Hero Wrapper */}
+      <section className="relative -mt-20 overflow-hidden bg-bg pb-16 pt-28 sm:pb-24 sm:pt-32">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           {/* Hero 2-Column Split (exact hero.jpg layout) */}
           <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
             {/* Left Copy + CTAs + 3 Stats */}
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted shadow-sm">
+              <p className="inline-flex items-center gap-2 text-[13px] font-medium text-muted">
                 <span className="size-1.5 rounded-full bg-accent" />
-                Zero-Knowledge Commerce on Fiber
-                <span className="text-accent">✦</span>
-              </span>
+                Zero-knowledge commerce on Fiber
+              </p>
 
-              <h1 className="mt-5 font-heading text-4xl font-semibold leading-[1.07] tracking-[-0.03em] text-fg sm:text-5xl lg:text-[54px]">
-                Sell Digital Goods.
+              <h1 className="mt-4 font-heading text-4xl font-semibold leading-[1.07] tracking-[-0.03em] text-fg sm:text-5xl lg:text-[54px]">
+                Sell digital goods,
                 <br />
-                Settle on Fiber
+                settle on Fiber
                 <br />
-                in One Place.
+                in one place
               </h1>
 
               <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-muted">
@@ -313,8 +312,8 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Right Bento Preview Frame (exact hero.jpg 3-card widget) */}
-            <div className="rounded-[26px] border border-line bg-surface/90 p-4 shadow-[0_24px_60px_-28px_rgba(28,25,23,0.22)] backdrop-blur sm:p-5">
+            {/* Right Preview Frame */}
+            <div className="rounded-[24px] border border-line bg-surface p-4 shadow-card sm:p-5">
               <div className="grid grid-cols-2 gap-3.5">
                 {/* Revenue Card */}
                 <div className="rounded-[18px] border border-line bg-surface p-4">
@@ -323,8 +322,8 @@ export function LandingPage() {
                       Revenue
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted">Last 30 days · RUSD</p>
-                  <p className="mt-2 font-heading text-2xl font-bold tracking-tight tabular-nums text-fg">
+                  <p className="text-[11px] text-muted">Last 30 days | CUSD</p>
+                  <p className="mt-2 font-heading text-2xl font-semibold tracking-tight tabular-nums text-fg">
                     $42,000<span className="text-muted/60">.00</span>
                   </p>
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
@@ -352,7 +351,7 @@ export function LandingPage() {
                   <p className="text-[11px] text-muted">
                     Digital &amp; Physical
                   </p>
-                  <p className="mt-2 font-heading text-2xl font-bold tracking-tight tabular-nums text-fg">
+                  <p className="mt-2 font-heading text-2xl font-semibold tracking-tight tabular-nums text-fg">
                     4,210
                   </p>
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
@@ -386,7 +385,7 @@ export function LandingPage() {
                       Settlement by Fulfillment Rail
                     </p>
                     <p className="text-[11px] text-muted">
-                      RUSD &amp; CKB channels on Nervos Fiber
+                      CKB, SUSD, and CUSD channels on Nervos Fiber
                     </p>
                   </div>
                   <span className="rounded-lg border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] font-medium text-muted">
@@ -396,12 +395,12 @@ export function LandingPage() {
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="grid size-8 place-items-center rounded-full bg-accent text-white">
+                    <span className="grid size-8 place-items-center rounded-full bg-accent text-accent-ink">
                       <Icon name="digital" className="size-4" />
                     </span>
                     <div>
                       <p className="text-[11px] text-muted">E2EE Digital Unlocks</p>
-                      <p className="font-heading text-lg font-bold tabular-nums text-fg">
+                      <p className="font-heading text-lg font-semibold tabular-nums text-fg">
                         $37,201<span className="text-muted/60">.00</span>
                       </p>
                     </div>
@@ -412,7 +411,7 @@ export function LandingPage() {
                     </span>
                     <div>
                       <p className="text-[11px] text-muted">Physical Orders</p>
-                      <p className="font-heading text-lg font-bold tabular-nums text-fg">
+                      <p className="font-heading text-lg font-semibold tabular-nums text-fg">
                         $4,799<span className="text-muted/60">.00</span>
                       </p>
                     </div>
@@ -427,7 +426,7 @@ export function LandingPage() {
                     >
                       <div className="flex h-[84px] w-full items-end">
                         <div
-                          className={`w-full rounded-t-md transition-all ${
+                          className={`w-full rounded-t-md transition-[height,background-color] ${
                             bar.active ? "bg-accent" : "bg-surface-2"
                           }`}
                           style={{ height: `${Math.round((bar.height / 100) * 80)}px` }}
@@ -468,8 +467,8 @@ export function LandingPage() {
       <section id="features" className="py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-              • Merchant Suite
+            <span className="text-[11px] font-semibold text-accent-text">
+              Merchant suite
             </span>
             <h2 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
               Powering modern merchants on Fiber
@@ -496,7 +495,7 @@ export function LandingPage() {
           </div>
 
           {/* Framed Dashboard Preview */}
-          <div className="mt-8 rounded-[28px] border border-line bg-gradient-to-br from-accent/15 via-surface-2 to-crypto-accent/15 p-4 sm:p-8">
+          <div className="mt-8 rounded-[24px] border border-line bg-surface-2 p-4 sm:p-6">
             <div className="rounded-[20px] border border-line bg-surface p-5 shadow-card sm:p-6">
               {(() => {
                 const current =
@@ -509,7 +508,7 @@ export function LandingPage() {
                         <CartlyLogo className="size-8" />
                         <div>
                           <p className="font-heading text-[15px] font-semibold text-fg">
-                            Nusantara Studio · {current.label}
+                            Nusantara Studio | {current.label}
                           </p>
                           <p className="text-[12px] text-muted">
                             {current.subtitle}
@@ -611,8 +610,8 @@ export function LandingPage() {
           {/* Row 1 */}
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-                • Zero-Knowledge Digital Delivery
+              <span className="text-[11px] font-semibold text-accent-text">
+                Zero-knowledge digital delivery
               </span>
               <h2 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg">
                 End-to-end encrypted digital products. We never see it; we only
@@ -631,16 +630,16 @@ export function LandingPage() {
                 <PrimaryPillCta href="/demo">Try Digital Unlock</PrimaryPillCta>
               </div>
             </div>
-            <div className="rounded-[24px] border border-line bg-gradient-to-br from-accent/15 to-crypto-accent/15 p-6 sm:p-8">
+            <div className="rounded-[24px] border border-line bg-surface-2 p-6 sm:p-8">
               <div className="rounded-[18px] border border-line bg-surface p-6 text-center shadow-card">
                 <p className="text-[13px] font-semibold text-fg">
                   Cartly Server File Visibility
                 </p>
-                <p className="mt-3 font-heading text-4xl font-bold tabular-nums text-accent">
+                <p className="mt-3 font-heading text-4xl font-semibold tabular-nums text-accent">
                   0 bytes
                 </p>
                 <p className="mt-1 text-[12px] text-muted">
-                  Encrypted client-side before upload · Browser-verified SHA-256
+                  Encrypted client-side before upload | Browser-verified SHA-256
                   on unlock
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-3 border-t border-line pt-4">
@@ -663,7 +662,7 @@ export function LandingPage() {
 
           {/* Row 2 (Reversed) */}
           <div className="grid items-center gap-10 lg:grid-cols-2">
-            <div className="order-2 rounded-[24px] border border-line bg-gradient-to-br from-crypto-accent/15 to-accent/15 p-6 sm:p-8 lg:order-1">
+            <div className="order-2 rounded-[24px] border border-line bg-surface-2 p-6 sm:p-8 lg:order-1">
               <div className="space-y-3 rounded-[18px] border border-line bg-surface p-5 shadow-card">
                 <p className="text-[13px] font-semibold text-fg">
                   Live Fiber Activity
@@ -672,7 +671,7 @@ export function LandingPage() {
                   {
                     title: "SEA Fintech UI Kit",
                     badge: "E2EE Unlocked",
-                    meta: "2.00 RUSD · Preimage + E2EE key verified in 0.4s",
+                    meta: "5.00 SUSD | Preimage + E2EE key verified in 0.4s",
                     tone: "bg-success-bg text-success",
                   },
                   {
@@ -710,8 +709,8 @@ export function LandingPage() {
               </div>
             </div>
             <div className="order-1 lg:order-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-                • Crash-Safe Commerce
+              <span className="text-[11px] font-semibold text-accent-text">
+                Crash-safe commerce
               </span>
               <h2 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg">
                 State-aware checkout that never double-charges
@@ -817,8 +816,8 @@ export function LandingPage() {
       {/* FAQ Section */}
       <FaqAccordion
         id="faq"
-        heading="Got Questions? We've Got Answers"
-        subheading="Everything you need to know about selling with Cartly on Nervos Fiber Network."
+        heading="Questions and answers"
+        subheading="Everything you need to know about selling with Cartly on Nervos Fiber Network"
         items={FAQS.map((item) => ({ question: item.q, answer: item.a }))}
         defaultOpenIndex={null}
       />
@@ -826,16 +825,16 @@ export function LandingPage() {
       {/* Final Callout Banner (last section before footer) */}
       <section className="pb-16 pt-4">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-white shadow-card sm:flex-row sm:items-center sm:px-8">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-[22px] bg-accent px-6 py-6 text-accent-ink shadow-card sm:flex-row sm:items-center sm:px-8">
             <p className="font-heading text-lg font-semibold tracking-tight sm:text-xl">
               Zero-knowledge digital delivery, instant Fiber sales, and
-              verifiable receipts in one place.
+              verifiable receipts in one place
             </p>
             <Link
               href="/demo"
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-[14px] font-semibold text-accent transition-opacity hover:opacity-95"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface px-4 text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
             >
-              Try Live Demo
+              Try live demo
             </Link>
           </div>
         </div>
@@ -847,9 +846,9 @@ export function LandingPage() {
           <div className="flex items-center gap-3">
             <CartlyLogo className="size-9" />
             <div>
-              <p className="font-heading text-base font-bold text-fg">Cartly</p>
+              <p className="font-heading text-base font-semibold text-fg">Cartly</p>
               <p className="text-[12px] text-muted">
-                Zero-knowledge hosted merchant checkout on Nervos Fiber Network.
+                Zero-knowledge hosted merchant checkout on Nervos Fiber Network
               </p>
             </div>
           </div>

@@ -45,7 +45,7 @@ export function CodeBlock({
         <div className="flex items-center gap-2 text-[12px] text-muted">
           {title ? <span className="font-semibold text-fg">{title}</span> : null}
           {title ? <span className="text-line">|</span> : null}
-          <span className="font-mono text-[11px] uppercase tracking-wider">
+          <span className="font-mono text-[11px]">
             {language}
           </span>
         </div>
@@ -507,7 +507,7 @@ bash scripts/local-setup.sh --reset-env        # Regenerate all OpenSSL secrets 
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-line text-[11.5px] uppercase tracking-wider text-muted">
+              <thead className="border-b border-line text-[11.5px] text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">Variable</th>
                   <th className="py-2 pr-4 font-semibold">Generation</th>
@@ -565,7 +565,7 @@ bash scripts/local-setup.sh --reset-env        # Regenerate all OpenSSL secrets 
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-line text-[11.5px] uppercase tracking-wider text-muted">
+              <thead className="border-b border-line text-[11.5px] text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">Service</th>
                   <th className="py-2 pr-4 font-semibold">Network / Binding</th>
@@ -782,7 +782,7 @@ assert SHA-256(plaintext) === fileSha256`}
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-line text-[11.5px] uppercase tracking-wider text-muted">
+              <thead className="border-b border-line text-[11.5px] text-muted">
                 <tr>
                   <th className="py-2 pr-4 font-semibold">Method</th>
                   <th className="py-2 pr-4 font-semibold">Cartly Route</th>
@@ -871,7 +871,7 @@ assert SHA-256(plaintext) === fileSha256`}
         </h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-line text-[11.5px] uppercase tracking-wider text-muted">
+            <thead className="border-b border-line text-[11.5px] text-muted">
               <tr>
                 <th className="py-2 pr-4 font-semibold">Hex Key</th>
                 <th className="py-2 pr-4 font-semibold">Name</th>

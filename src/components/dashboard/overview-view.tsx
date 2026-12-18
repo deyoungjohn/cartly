@@ -476,7 +476,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
           <KpiCard
             icon="trendUp"
             tint="teal"
-            label="Revenue · 7 days"
+            label="Revenue | 7 days"
             value={<StackedAssetTotals totals={snapshot.kpis.revenueByAsset} size="kpi" />}
             chip={
               <Chip tone={snapshot.kpis.paidPayments > 0 ? "success" : "muted"}>
@@ -498,7 +498,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
           <KpiCard
             icon="digital"
             tint="teal"
-            label="Digital unlocks · 7 days"
+            label="Digital unlocks | 7 days"
             value={snapshot.kpis.digitalUnlocks}
             chip={<Chip tone="muted">steady</Chip>}
           />
@@ -558,7 +558,7 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                           </p>
                           <p className="text-[11.5px] text-muted">
                             {row.payments}{" "}
-                            {row.payments === 1 ? "sale" : "sales"} · {pct}%
+                            {row.payments === 1 ? "sale" : "sales"} | {pct}%
                           </p>
                         </div>
                       </div>
@@ -645,14 +645,14 @@ export function OverviewView({ snapshot }: { snapshot: OverviewSnapshot }) {
                           {pt.created > 0 ? (
                             <div
                               title={`${pt.label}: ${pt.created} created`}
-                              className="pointer-events-auto w-3 rounded-t-[4px] bg-line transition-all"
+                              className="pointer-events-auto w-3 rounded-t-[4px] bg-line transition-[height,background-color]"
                               style={{ height: `${createdPx}px` }}
                             />
                           ) : null}
                           {pt.paid > 0 ? (
                             <div
                               title={`${pt.label}: ${pt.paid} paid`}
-                              className="pointer-events-auto w-3 rounded-t-[4px] bg-crypto-accent transition-all"
+                              className="pointer-events-auto w-3 rounded-t-[4px] bg-crypto-accent transition-[height,background-color]"
                               style={{ height: `${paidPx}px` }}
                             />
                           ) : null}

@@ -692,7 +692,7 @@ export function SettingsView() {
       {dashboardSession ? (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-card lg:hidden">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-accent-container font-heading text-xs font-bold text-accent-text">
+            <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-accent-container font-heading text-xs font-semibold text-accent-text">
               {dashboardSession.session.merchant.name
                 .trim()
                 .split(/\s+/)

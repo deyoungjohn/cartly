@@ -97,7 +97,7 @@ export function MintSporeCard({
       <>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[12px] font-semibold uppercase tracking-wider text-success">
+            <p className="text-[12px] font-semibold text-success">
               CKB Layer 1 Permanent Proof
             </p>
             <h2 className="mt-1 font-heading text-lg font-semibold text-fg">
@@ -146,7 +146,7 @@ export function MintSporeCard({
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[12px] font-semibold uppercase tracking-wider text-crypto-accent">
+          <p className="text-[12px] font-semibold text-crypto-accent">
             Optional CKB Layer 1 Inscription
           </p>
           <h2 className="mt-1 font-heading text-lg font-semibold text-fg">

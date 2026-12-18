@@ -157,13 +157,13 @@ export function CusdFaucetView() {
       <main className="mx-auto max-w-4xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
         {/* Hero */}
         <div className="text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted shadow-xs">
+          <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1 text-[11.5px] font-semibold text-muted shadow-xs">
             <span
               className={`size-2 rounded-full ${
                 status?.configured ? "bg-success" : "bg-warn"
               }`}
             />
-            Nervos Pudge Testnet · xUDT Stablecoin Faucet
+            Nervos Pudge Testnet | xUDT Stablecoin Faucet
           </div>
           <h1 className="mt-4 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
             CartlyUSD (CUSD) Testnet Faucet
@@ -354,7 +354,7 @@ export function CusdFaucetView() {
             <dl className="mt-4 divide-y divide-line text-[12.5px]">
               <div className="flex justify-between gap-4 py-2">
                 <dt className="text-muted">Symbol / Decimals</dt>
-                <dd className="font-mono font-semibold text-fg">CUSD · 8</dd>
+                <dd className="font-mono font-semibold text-fg">CUSD | 8</dd>
               </div>
               <div className="py-2">
                 <dt className="text-muted">code_hash</dt>
@@ -413,7 +413,7 @@ export function CusdFaucetView() {
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-left text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+                  <tr className="border-b border-line text-[11px] text-muted">
                     <th className="py-2 pr-4">Recipient</th>
                     <th className="py-2 pr-4">Amount</th>
                     <th className="py-2 pr-4">Transaction</th>

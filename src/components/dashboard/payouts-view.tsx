@@ -275,7 +275,7 @@ export function PayoutsView({
                   }`}
                 >
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    <p className="text-[11px] font-semibold text-muted">
                       {item.asset}
                     </p>
                     <p className="mt-0.5 font-heading text-xl font-semibold tabular-nums text-fg">

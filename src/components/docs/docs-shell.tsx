@@ -159,7 +159,7 @@ export function DocsShell() {
             </button>
             <Link href="/" className="flex items-center gap-2.5">
               <CartlyLogo className="size-7" />
-              <span className="font-heading text-[17px] font-bold tracking-tight text-fg">
+              <span className="font-heading text-[17px] font-semibold tracking-tight text-fg">
                 Cartly
               </span>
             </Link>
@@ -317,7 +317,7 @@ export function DocsShell() {
           <p className="text-[13px] font-semibold text-accent-text">
             {activePage.group}
           </p>
-          <h1 className="mt-1.5 font-heading text-3xl font-bold tracking-tight text-fg sm:text-[40px] sm:leading-[1.12]">
+          <h1 className="mt-1.5 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-[40px] sm:leading-[1.12]">
             {activePage.title}
           </h1>
           <p className="mt-4 text-[16px] leading-[1.7] text-muted">

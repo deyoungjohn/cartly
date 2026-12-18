@@ -136,11 +136,11 @@ export function OnboardingView({
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="font-heading text-[18px] font-bold tracking-tight text-fg"
+            className="font-heading text-[18px] font-semibold tracking-tight text-fg"
           >
             Cartly
           </Link>
-          <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+          <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-[11px] font-semibold text-muted">
             Merchant Onboarding
           </span>
         </div>
@@ -154,7 +154,7 @@ export function OnboardingView({
                 : "border-accent/50 bg-accent-container/40 text-fg"
             }`}
           >
-            <p className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
+            <p className="text-[10px] font-semibold opacity-80">
               Step 1
             </p>
             <p className="mt-0.5 font-semibold">
@@ -170,7 +170,7 @@ export function OnboardingView({
                   : "border-line bg-surface-2/60 text-muted"
             }`}
           >
-            <p className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
+            <p className="text-[10px] font-semibold opacity-80">
               Step 2
             </p>
             <p className="mt-0.5 font-semibold">

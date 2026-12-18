@@ -322,7 +322,7 @@ export function DateRangePicker({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex h-11 w-full items-center justify-between gap-2.5 rounded-control border border-line bg-surface px-3.5 text-left text-[14px] text-fg shadow-xs outline-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-muted/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full items-center justify-between gap-2.5 rounded-control border border-line bg-surface px-3.5 text-left text-[14px] text-fg shadow-xs outline-none transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-muted/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent ring-2 ring-accent/20",
         )}
       >
@@ -373,7 +373,7 @@ export function DateRangePicker({
         aria-label={label ?? "Choose a date range"}
         aria-hidden={!open}
         className={cn(
-          "absolute z-50 w-[316px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-line bg-surface p-3.5 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.32)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "absolute z-50 w-[316px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-line bg-surface p-3.5 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.32)] transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           placement.side === "top"
             ? "bottom-[calc(100%+8px)]"
             : "top-[calc(100%+8px)]",
@@ -500,7 +500,7 @@ export function DateRangePicker({
                   type="button"
                   onClick={() => handlePresetClick(preset)}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all duration-150",
+                    "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-[transform,opacity,background-color,border-color] duration-150",
                     active
                       ? "border-accent bg-accent text-accent-ink shadow-xs"
                       : "border-line bg-surface-2/60 text-muted hover:border-accent/50 hover:text-fg",

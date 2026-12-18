@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     default: "Cartly — Instant Hosted Checkout on Fiber Network",
   },
   description:
-    "Accept sub-second RUSD and CKB payments on Nervos Fiber Network with instant payment links, cryptographic pay-to-decrypt digital delivery, and storefront checkout.",
+    "Accept sub-second CKB, SUSD, and CUSD payments on Nervos Fiber Network with instant payment links, cryptographic pay-to-decrypt digital delivery, and storefront checkout.",
 };
 
 const THEME_INIT_SCRIPT = `

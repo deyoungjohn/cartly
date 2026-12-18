@@ -66,14 +66,14 @@ function ResetPasswordForm() {
               Set a new password
             </h1>
             <p className="text-[13px] text-muted">
-              Choose a strong password for your Cartly merchant account.
+              Choose a strong password for your Cartly merchant account
             </p>
           </div>
         </div>
 
         {success ? (
           <div className="mt-6 rounded-xl bg-success-bg px-4 py-3 text-[13px] font-medium text-success">
-            Password updated! Signing you into your merchant workspace…
+            Password updated. Signing you into your merchant workspace…
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">

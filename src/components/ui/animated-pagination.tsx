@@ -64,7 +64,7 @@ export function AnimatedPagination({
           disabled={currentPage <= 1}
           onClick={() => onPageChange(currentPage - 1)}
           aria-label="Previous page"
-          className="grid size-8 place-items-center rounded-lg text-muted transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid size-8 place-items-center rounded-lg text-muted transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
             <path d="m15 18-6-6 6-6" />
@@ -87,7 +87,7 @@ export function AnimatedPagination({
               onClick={() => onPageChange(entry)}
               aria-current={entry === currentPage ? "page" : undefined}
               className={cn(
-                "grid h-8 min-w-8 place-items-center rounded-lg px-2 text-[12px] font-semibold tabular-nums transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                "grid h-8 min-w-8 place-items-center rounded-lg px-2 text-[12px] font-semibold tabular-nums transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
                 entry === currentPage
                   ? "scale-[1.03] bg-accent text-accent-ink shadow-xs"
                   : "text-muted hover:bg-surface hover:text-fg",
@@ -103,7 +103,7 @@ export function AnimatedPagination({
           disabled={currentPage >= totalPages}
           onClick={() => onPageChange(currentPage + 1)}
           aria-label="Next page"
-          className="grid size-8 place-items-center rounded-lg text-muted transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid size-8 place-items-center rounded-lg text-muted transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
             <path d="m9 18 6-6-6-6" />

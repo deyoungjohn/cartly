@@ -248,7 +248,7 @@ export function StatementsCard() {
               ) : (
                 <table className="w-full border-collapse text-left text-[12px]">
                   <thead>
-                    <tr className="border-b border-line bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    <tr className="border-b border-line bg-surface-2/60 text-[11px] font-semibold text-muted">
                       {csvTable.header.map((col) => (
                         <th key={col} className="whitespace-nowrap px-3 py-2">
                           {col}

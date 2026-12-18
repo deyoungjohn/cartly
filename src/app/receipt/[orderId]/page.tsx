@@ -106,7 +106,7 @@ export default async function PublicReceiptPage({
           </div>
 
           <Card className="p-6 text-center sm:p-8">
-            <p className="text-[12px] font-semibold uppercase tracking-wider text-muted">
+            <p className="text-[12px] font-semibold text-muted">
               No Receipt Available
             </p>
             <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight text-fg">
@@ -156,7 +156,7 @@ export default async function PublicReceiptPage({
         </div>
 
         <Card className="p-6 sm:p-8">
-          <p className="text-[12px] font-semibold uppercase tracking-wider text-accent-text">
+          <p className="text-[12px] font-semibold text-accent-text">
             Verifiable Fiber Receipt
           </p>
           <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight text-fg">

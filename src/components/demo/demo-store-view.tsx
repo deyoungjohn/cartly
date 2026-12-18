@@ -154,10 +154,10 @@ export function DemoStoreView({
 
                 <div className="flex items-center justify-between gap-4 border-t border-line pt-5">
                   <div>
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    <p className="text-[11px] font-medium text-muted">
                       Price
                     </p>
-                    <p className="font-heading text-2xl font-bold tabular-nums text-fg">
+                    <p className="font-heading text-2xl font-semibold tabular-nums text-fg">
                       {item.priceDisplay}{" "}
                       <span className="text-[15px] font-semibold text-muted">
                         {item.asset}

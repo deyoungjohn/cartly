@@ -143,7 +143,7 @@ export function MorphSelect<T extends string = string>({
           setOpen((v) => !v);
         }}
         className={cn(
-          "flex h-11 w-full items-center justify-between gap-2 rounded-control border border-line bg-surface px-3.5 text-left text-[14px] text-fg shadow-xs outline-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-muted/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full items-center justify-between gap-2 rounded-control border border-line bg-surface px-3.5 text-left text-[14px] text-fg shadow-xs outline-none transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-muted/60 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-50",
           open && "border-accent ring-2 ring-accent/20"
         )}
       >
@@ -152,7 +152,7 @@ export function MorphSelect<T extends string = string>({
             {selected?.label ?? "Select..."}
           </span>
           {selected?.badge ? (
-            <span className="rounded-full bg-accent-container px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-text">
+            <span className="rounded-full bg-accent-container px-2 py-0.5 text-[10px] font-semibold text-accent-text">
               {selected.badge}
             </span>
           ) : null}
@@ -180,7 +180,7 @@ export function MorphSelect<T extends string = string>({
         role="listbox"
         aria-labelledby={controlId}
         className={cn(
-          "absolute left-0 right-0 z-40 max-h-[min(320px,calc(100vh-120px))] overflow-y-auto rounded-[16px] border border-line bg-surface p-1.5 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.45)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "absolute left-0 right-0 z-40 max-h-[min(320px,calc(100vh-120px))] overflow-y-auto rounded-[16px] border border-line bg-surface p-1.5 shadow-[0_20px_48px_-16px_rgba(0,0,0,0.45)] transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           openUpward
             ? "bottom-[calc(100%+6px)] origin-bottom"
             : "top-[calc(100%+6px)] origin-top",
@@ -225,7 +225,7 @@ export function MorphSelect<T extends string = string>({
                 <span className="flex items-center gap-2 text-[13px] font-semibold text-fg">
                   <span className="truncate">{opt.label}</span>
                   {opt.badge ? (
-                    <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted">
                       {opt.badge}
                     </span>
                   ) : null}
@@ -238,7 +238,7 @@ export function MorphSelect<T extends string = string>({
               </span>
               <span
                 className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full transition-all duration-150",
+                  "grid size-5 shrink-0 place-items-center rounded-full transition-[transform,opacity,background-color,border-color] duration-150",
                   isSelected
                     ? "scale-100 bg-accent text-accent-ink opacity-100"
                     : "scale-75 opacity-0"
