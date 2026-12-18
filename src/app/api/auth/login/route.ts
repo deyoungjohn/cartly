@@ -1,22 +1,40 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { verifyPassword } from "@/lib/auth/password";
+import {
+  runDummyPasswordCheck,
+  verifyPasswordAsync,
+} from "@/lib/auth/password";
 import { db } from "@/lib/db";
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const LoginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").toLowerCase(),
-  password: z.string().min(1, "Password is required"),
+  password: z.string().min(1, "Password is required").max(256),
 });
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const ipRl = checkRateLimit({
+      namespace: "auth:login:ip",
+      key: clientIp,
+      limit: 12,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts. Please wait a few minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const body = await request.json();
     const parsed = LoginSchema.safeParse(body);
     if (!parsed.success) {
@@ -26,11 +44,36 @@ export async function POST(request: Request) {
       );
     }
 
+    const emailRl = checkRateLimit({
+      namespace: "auth:login:email",
+      key: parsed.data.email,
+      limit: 8,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!emailRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts for this account. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(emailRl.retryAfterSec) } }
+      );
+    }
+
     const merchant = await db.merchant.findUnique({
       where: { email: parsed.data.email },
     });
 
-    if (!merchant || !verifyPassword(parsed.data.password, merchant.passwordHash)) {
+    if (!merchant) {
+      await runDummyPasswordCheck(parsed.data.password);
+      return NextResponse.json(
+        { error: "Invalid email or password" },
+        { status: 401 }
+      );
+    }
+
+    const passwordValid = await verifyPasswordAsync(
+      parsed.data.password,
+      merchant.passwordHash
+    );
+    if (!passwordValid) {
       return NextResponse.json(
         { error: "Invalid email or password" },
         { status: 401 }

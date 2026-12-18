@@ -143,10 +143,49 @@ export async function getActiveMerchant(): Promise<{
 /**
  * Enforces an authenticated non-demo merchant session for all state-changing endpoints.
  */
-export async function requireAuthenticatedMerchant(): Promise<Merchant> {
+export class AuthError extends Error {
+  readonly status: 401 | 403;
+  readonly code: "AUTH_REQUIRED" | "EMAIL_VERIFICATION_REQUIRED";
+
+  constructor(
+    code: "AUTH_REQUIRED" | "EMAIL_VERIFICATION_REQUIRED",
+    status: 401 | 403,
+    message?: string
+  ) {
+    super(message ?? code);
+    this.name = "AuthError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function isAuthError(err: unknown): err is AuthError {
+  return err instanceof AuthError;
+}
+
+export function isAuthRequiredError(err: unknown): boolean {
+  return (
+    (err instanceof AuthError && err.code === "AUTH_REQUIRED") ||
+    (err instanceof Error &&
+      (err.message === "AUTH_REQUIRED" ||
+        err.message === "UNAUTHORIZED_MERCHANT"))
+  );
+}
+
+export async function requireAuthenticatedMerchant(options?: {
+  allowUnverified?: boolean;
+}): Promise<Merchant> {
   const { merchant, isDemo } = await getActiveMerchant();
   if (isDemo) {
-    throw new Error("AUTH_REQUIRED");
+    throw new AuthError("AUTH_REQUIRED", 401, "AUTH_REQUIRED");
+  }
+  const isWalletAccount = merchant.passwordHash === "wallet-authenticated";
+  if (!options?.allowUnverified && !isWalletAccount && !merchant.emailVerified) {
+    throw new AuthError(
+      "EMAIL_VERIFICATION_REQUIRED",
+      403,
+      "Verify your email address before performing this action."
+    );
   }
   return merchant;
 }
@@ -195,8 +234,14 @@ export async function findMerchantByWallet(
   });
   if (byAuth) return byAuth;
 
-  return db.merchant.findUnique({
-    where: { walletAddress: normalized },
+  // Only fall back to legacy payout walletAddress for wallet-registered accounts
+  // created before authWalletAddress existed — never for email-registered merchants.
+  return db.merchant.findFirst({
+    where: {
+      walletAddress: normalized,
+      authWalletAddress: null,
+      passwordHash: "wallet-authenticated",
+    },
   });
 }
 

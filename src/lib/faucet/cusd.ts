@@ -1,4 +1,5 @@
-import { createDecipheriv, createHash, scryptSync } from "node:crypto";
+import { createDecipheriv, scryptSync } from "node:crypto";
+import { hashTrustedIp } from "@/lib/rate-limit";
 import { ccc } from "@ckb-ccc/core";
 import { PUDGE_CUSD_UDT_SCRIPT } from "@/lib/assets";
 
@@ -44,8 +45,17 @@ export function isValidPudgeTestnetAddress(address: string): boolean {
 }
 
 export function hashClientIp(ip: string): string {
-  const salt = process.env.CARTLY_SESSION_SECRET ?? "cartly-faucet-v1";
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+  return hashTrustedIp(ip).slice(0, 32);
+}
+
+export async function resolvePudgeLockHash(address: string): Promise<string | null> {
+  try {
+    const client = new ccc.ClientPublicTestnet();
+    const parsed = await ccc.Address.fromString(address.trim(), client);
+    return parsed.script.hash().toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 export function maskTestnetAddress(address: string): string {
@@ -86,7 +96,7 @@ function decryptFiberKeyBytes(fileBytes: Buffer, password: string): `0x${string}
         p: 1,
         maxmem: 256 * 1024 * 1024,
       });
-      const decipher = createDecipheriv("aes-256-gcm", derivedKey, nonce);
+      const decipher = createDecipheriv("aes-256-gcm", derivedKey, nonce, { authTagLength: 16 });
       decipher.setAuthTag(authTag);
       const plain = Buffer.concat([
         decipher.update(ciphertext),

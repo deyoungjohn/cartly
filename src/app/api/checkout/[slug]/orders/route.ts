@@ -21,6 +21,7 @@ import {
   getConfiguredUdtScript,
 } from "@/lib/fiber/client";
 import { encodeCartlyCustomRecords } from "@/lib/fiber/custom-records";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -47,6 +48,20 @@ export async function POST(
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
+    const clientIp = getTrustedClientIp(req);
+    const rl = checkRateLimit({
+      namespace: "checkout:orders",
+      key: clientIp,
+      limit: 25,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many checkout requests. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const { slug } = await context.params;
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateEmailVerificationToken } from "@/lib/auth/email-verification";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPasswordAsync } from "@/lib/auth/password";
 import { db } from "@/lib/db";
 import { sendEmailVerificationEmail } from "@/lib/email";
 import {
@@ -11,6 +11,7 @@ import {
   SESSION_TTL_SECONDS,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 import { slugifyProductName } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,20 @@ const SignupSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const rl = checkRateLimit({
+      namespace: "auth:signup",
+      key: clientIp,
+      limit: 8,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-up attempts. Please wait a few minutes and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const body = await request.json();
     const parsed = SignupSchema.safeParse(body);
     if (!parsed.success) {
@@ -47,12 +62,13 @@ export async function POST(request: Request) {
     const baseSlug = slugifyProductName(parsed.data.name) || "merchant";
     const slug = `${baseSlug}-${randomBytes(2).toString("hex")}`;
     const { rawToken, tokenHash, expiresAt } = generateEmailVerificationToken();
+    const passwordHash = await hashPasswordAsync(parsed.data.password);
 
     const merchant = await db.merchant.create({
       data: {
         name: parsed.data.name,
         email: parsed.data.email,
-        passwordHash: hashPassword(parsed.data.password),
+        passwordHash,
         slug,
         walletAddress: null,
         webhookSecret: randomBytes(32).toString("hex"),

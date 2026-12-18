@@ -3,9 +3,11 @@ import {
   PUDGE_SUSD_UDT_SCRIPT,
   type SupportedAsset,
 } from "@/lib/assets";
+import { assertSafeWebhookUrl, getSsrfSafeDispatcher } from "@/lib/webhooks";
 import type {
   FiberCurrency,
   GetInvoiceResult,
+  InvoiceObject,
   JsonRpcResponse,
   ListChannelsResult,
   NewInvoiceParams,
@@ -32,6 +34,12 @@ export interface FiberRpcClientOptions {
   rpcUrl: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /**
+   * When true (for merchant-supplied customFnnRpcUrl), enforce HTTPS +
+   * public-IP SSRF validation and DNS-rebinding-safe socket connect on every
+   * outbound JSON-RPC call.
+   */
+  enforcePublicHttps?: boolean;
 }
 
 export function decimalToHexUint(amount: string | bigint | number): string {
@@ -91,6 +99,7 @@ export class FiberRpcClient {
   private readonly rpcUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  private readonly enforcePublicHttps: boolean;
   private nextId = 1;
 
   constructor(options: FiberRpcClientOptions) {
@@ -100,18 +109,23 @@ export class FiberRpcClient {
     this.rpcUrl = options.rpcUrl;
     this.timeoutMs = options.timeoutMs ?? 15_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.enforcePublicHttps = options.enforcePublicHttps ?? false;
   }
 
   private async call<TResult>(
     method: string,
     params: unknown[] = []
   ): Promise<TResult> {
+    if (this.enforcePublicHttps) {
+      await assertSafeWebhookUrl(this.rpcUrl);
+    }
+
     const id = this.nextId++;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const response = await this.fetchImpl(this.rpcUrl, {
+      const init: RequestInit & { dispatcher?: unknown } = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -120,8 +134,14 @@ export class FiberRpcClient {
           method,
           params,
         }),
+        redirect: "error",
         signal: controller.signal,
-      });
+      };
+      if (this.enforcePublicHttps && this.fetchImpl === fetch) {
+        init.dispatcher = getSsrfSafeDispatcher();
+      }
+
+      const response = await this.fetchImpl(this.rpcUrl, init);
 
       if (!response.ok) {
         throw new Error(
@@ -167,6 +187,12 @@ export class FiberRpcClient {
     ]);
   }
 
+  async parseInvoice(invoice: string): Promise<{ invoice: InvoiceObject }> {
+    return this.call<{ invoice: InvoiceObject }>("parse_invoice", [
+      { invoice },
+    ]);
+  }
+
   async sendPayment(params: SendPaymentParams): Promise<SendPaymentResult> {
     return this.call<SendPaymentResult>("send_payment", [params]);
   }
@@ -183,14 +209,14 @@ export function createMerchantFiberClient(): FiberRpcClient {
 /**
  * Returns a FiberRpcClient targeting the merchant's own self-hosted HTTPS FNN
  * RPC endpoint when configured (Bring-Your-Own-FNN), falling back to Cartly's
- * managed Pudge testnet settlement node.
+ * managed Pudge testnet node.
  */
 export function createFiberClientForMerchant(
   customFnnRpcUrl?: string | null
 ): FiberRpcClient {
   const trimmed = customFnnRpcUrl?.trim();
   if (trimmed) {
-    return new FiberRpcClient({ rpcUrl: trimmed });
+    return new FiberRpcClient({ rpcUrl: trimmed, enforcePublicHttps: true });
   }
   return createMerchantFiberClient();
 }

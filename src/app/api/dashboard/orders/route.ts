@@ -4,13 +4,13 @@ import {
   resolveChannelFundingTxMap,
   resolvePaymentExplorerUrl,
 } from "@/lib/fiber/explorer";
-import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { getActiveMerchant } from "@/lib/merchant-session";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    const merchant = await getOrCreateDefaultMerchant();
+    const { merchant, isDemo } = await getActiveMerchant();
     const includeUnpaid =
       new URL(request.url).searchParams.get("includeUnpaid") === "1";
 
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         channelFundingTxHash: o.channelFundingTxHash,
         txMap: channelTxMap,
       }),
-      buyerName: o.buyerName,
+      buyerName: isDemo ? "Demo Buyer" : o.buyerName,
       trackingNumber: o.trackingNumber,
       webhookStatus: o.webhookDeliveries[0]?.statusCode ?? null,
       createdAt: o.createdAt.toISOString(),

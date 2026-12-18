@@ -5,9 +5,9 @@ import { db } from "@/lib/db";
 import {
   CccSignatureSchema,
   WALLET_NONCE_COOKIE_NAME,
+  consumeSignedWalletNonce,
   verifyCccWalletSignature,
   verifyEvmWalletSignature,
-  verifySignedWalletNonce,
 } from "@/lib/auth/wallet-challenge";
 import {
   SESSION_COOKIE_NAME,
@@ -19,6 +19,7 @@ import {
   normalizeWalletAddress,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,20 @@ const ConnectWalletSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const rl = checkRateLimit({
+      namespace: "auth:wallet",
+      key: clientIp,
+      limit: 20,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many wallet authentication attempts. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const body = await request.json();
     const parsed = ConnectWalletSchema.safeParse(body);
     if (!parsed.success) {
@@ -64,7 +79,6 @@ export async function POST(request: Request) {
 
     const cookieStore = await cookies();
     const nonceCookie = cookieStore.get(WALLET_NONCE_COOKIE_NAME)?.value;
-    let consumedNonce = false;
 
     const hasCccProof = Boolean(parsed.data.cccSignature && parsed.data.message);
     const hasEvmProof = Boolean(
@@ -73,69 +87,45 @@ export async function POST(request: Request) {
         /^0x[0-9a-fA-F]{40}$/.test(normalized)
     );
 
-    // Require cryptographic ownership verification for direct wallet sign-in
-    // (supports JoyID Passkey / CKB wallets via CCC AND MetaMask/EVM EIP-191).
-    if (!isBindingToAuthenticatedAccount) {
-      const expectedNonce = verifySignedWalletNonce(nonceCookie);
-      if (!expectedNonce || (!hasCccProof && !hasEvmProof)) {
-        return NextResponse.json(
-          {
-            error:
-              "Direct wallet sign-in requires a cryptographic signature from JoyID / CKB (CCC) or an EVM wallet.",
-          },
-          { status: 401 }
-        );
-      }
+    // Always require cryptographic ownership proof AND server-side single-use
+    // nonce consumption for both direct wallet sign-in and account binding.
+    if (!hasCccProof && !hasEvmProof) {
+      return NextResponse.json(
+        {
+          error:
+            "Wallet sign-in and linking require a cryptographic signature from JoyID / CKB (CCC) or an EVM wallet.",
+        },
+        { status: 401 }
+      );
+    }
 
-      const valid = hasCccProof
-        ? await verifyCccWalletSignature({
-            address: normalized,
-            message: parsed.data.message!,
-            cccSignature: parsed.data.cccSignature!,
-            expectedNonce,
-          })
-        : await verifyEvmWalletSignature({
-            address: normalized,
-            message: parsed.data.message!,
-            signature: parsed.data.signature!,
-            expectedNonce,
-          });
+    const expectedNonce = await consumeSignedWalletNonce(nonceCookie);
+    if (!expectedNonce) {
+      return NextResponse.json(
+        { error: "Expired or already-used wallet challenge nonce. Please retry." },
+        { status: 401 }
+      );
+    }
 
-      if (!valid) {
-        return NextResponse.json(
-          { error: "Wallet ownership signature verification failed." },
-          { status: 401 }
-        );
-      }
-      consumedNonce = true;
-    } else if (hasCccProof || hasEvmProof) {
-      const expectedNonce = verifySignedWalletNonce(nonceCookie);
-      if (!expectedNonce) {
-        return NextResponse.json(
-          { error: "Expired wallet challenge nonce. Please retry." },
-          { status: 401 }
-        );
-      }
-      const valid = hasCccProof
-        ? await verifyCccWalletSignature({
-            address: normalized,
-            message: parsed.data.message!,
-            cccSignature: parsed.data.cccSignature!,
-            expectedNonce,
-          })
-        : await verifyEvmWalletSignature({
-            address: normalized,
-            message: parsed.data.message!,
-            signature: parsed.data.signature!,
-            expectedNonce,
-          });
-      if (!valid) {
-        return NextResponse.json(
-          { error: "Wallet ownership signature verification failed." },
-          { status: 401 }
-        );
-      }
-      consumedNonce = true;
+    const valid = hasCccProof
+      ? await verifyCccWalletSignature({
+          address: normalized,
+          message: parsed.data.message!,
+          cccSignature: parsed.data.cccSignature!,
+          expectedNonce,
+        })
+      : await verifyEvmWalletSignature({
+          address: normalized,
+          message: parsed.data.message!,
+          signature: parsed.data.signature!,
+          expectedNonce,
+        });
+
+    if (!valid) {
+      return NextResponse.json(
+        { error: "Wallet ownership signature verification failed." },
+        { status: 401 }
+      );
     }
 
     let merchant;
@@ -222,15 +212,13 @@ export async function POST(request: Request) {
     });
 
     // Clear single-use challenge nonce cookie after verification
-    if (consumedNonce) {
-      res.cookies.set(WALLET_NONCE_COOKIE_NAME, "", {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 0,
-      });
-    }
+    res.cookies.set(WALLET_NONCE_COOKIE_NAME, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
+    });
 
     return res;
   } catch (err) {

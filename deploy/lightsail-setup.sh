@@ -154,10 +154,12 @@ cmd_install() {
   echo "=== [4/5] Writing/updating .env (${PUBLIC_URL} on internal port ${CARTLY_WEB_PORT}) ==="
   if [ ! -f .env ]; then
     MASTER_KEY="$(openssl rand -hex 32)"
+    PG_PASS="$(openssl rand -hex 24)"
+    umask 077
     cat > .env <<EOF
 CARTLY_WEB_PORT=${CARTLY_WEB_PORT}
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
+POSTGRES_PASSWORD=${PG_PASS}
 POSTGRES_DB=cartly
 CARTLY_MASTER_KEY=${MASTER_KEY}
 NEXT_PUBLIC_APP_URL=${PUBLIC_URL}
@@ -168,6 +170,7 @@ FIBER_RUSD_UDT_TYPE_SCRIPT_JSON=
 RESEND_API_KEY=
 EMAIL_FROM="Cartly <receipts@cartly.incepture.dev>"
 EOF
+    chmod 600 .env
     echo "Created .env (Domain: ${PUBLIC_URL}, Web port: ${CARTLY_WEB_PORT}, Merchant FNN: 18227, Demo Buyer FNN: 18237)"
   else
     if grep -q '^NEXT_PUBLIC_APP_URL=' .env; then

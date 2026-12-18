@@ -241,7 +241,7 @@ cmd_addresses() {
 cmd_open_channel() {
   local ckb_amount="${1:-500}"
   local shannons_hex
-  shannons_hex="$(python3 -c "print(hex(int(${ckb_amount}) * 100_000_000))")"
+  shannons_hex="$(python3 -c 'import sys; print(hex(int(sys.argv[1]) * 100_000_000))' "$ckb_amount")"
 
   echo "=== Reading Merchant FNN pubkey & peer_id ==="
   local m_info m_pubkey m_peer_id
@@ -307,7 +307,7 @@ cmd_open_udt_channel() {
   fi
 
   local base_units_hex
-  base_units_hex="$(python3 -c "print(hex(int(${udt_amount}) * 100_000_000))")"
+  base_units_hex="$(python3 -c 'import sys; print(hex(int(sys.argv[1]) * 100_000_000))' "$udt_amount")"
 
   echo "=== Reading Merchant FNN pubkey & peer_id ==="
   local m_info m_pubkey m_peer_id
@@ -561,13 +561,13 @@ cmd_setup_cusd_faucet() {
   key_b64="$(base64 -w 0 "$key_file" 2>/dev/null || base64 "$key_file" | tr -d '\n')"
 
   echo "=== [1/3] Writing CUSD_FAUCET_KEY_B64 & FIBER_SECRET_KEY_PASSWORD to ${app_env} ==="
-  python3 - "$app_env" "$key_b64" "$FIBER_SECRET_KEY_PASSWORD" << 'PYEOF'
-import sys
+  FNN_KEY_B64="$key_b64" FNN_SECRET_PASS="$FIBER_SECRET_KEY_PASSWORD" python3 - "$app_env" << 'PYEOF'
+import os, sys
 from pathlib import Path
 
 env_path = Path(sys.argv[1])
-key_b64 = sys.argv[2]
-password = sys.argv[3]
+key_b64 = os.environ["FNN_KEY_B64"]
+password = os.environ["FNN_SECRET_PASS"]
 
 lines = env_path.read_text().splitlines()
 updates = {

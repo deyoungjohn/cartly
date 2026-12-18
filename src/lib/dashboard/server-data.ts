@@ -19,7 +19,7 @@ import {
   type PeriodStats,
 } from "@/lib/dashboard/mock-data";
 import type { Period } from "@/components/ui/primitives";
-import { getOrCreateDefaultMerchant } from "@/lib/merchant-session";
+import { getActiveMerchant } from "@/lib/merchant-session";
 
 export interface DashboardOrderRecord {
   id: string;
@@ -394,7 +394,7 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
   if (!process.env.DATABASE_URL) return fallback;
 
   try {
-    const merchant = await getOrCreateDefaultMerchant();
+    const { merchant, isDemo } = await getActiveMerchant();
 
     // Auto-expire abandoned checkouts whose invoice window has passed
     await db.order.updateMany({
@@ -419,7 +419,14 @@ export async function getLiveOverviewSnapshot(): Promise<OverviewSnapshot> {
     ]);
 
     const channelTxMap = await resolveChannelFundingTxMap();
-    return buildOverviewSnapshotFromOrders(orders, nowDate, channelTxMap, activeProducts);
+    const sanitizedOrders = isDemo
+      ? orders.map((o) => ({
+          ...o,
+          buyerName: o.buyerName ? "Demo Buyer" : null,
+          buyerEmail: null,
+        }))
+      : orders;
+    return buildOverviewSnapshotFromOrders(sanitizedOrders, nowDate, channelTxMap, activeProducts);
   } catch {
     return fallback;
   }

@@ -161,6 +161,9 @@ async function upsertZeroKnowledgeDemoProduct(
         collectShippingAddress: false,
       },
     });
+  } else if (product.merchantId !== merchantId) {
+    // Never overwrite a product slug owned by another merchant
+    return product;
   } else if (
     !product.e2eeClientEncrypted ||
     !product.e2eeKeyCommitment ||

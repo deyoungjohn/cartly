@@ -22,7 +22,7 @@ export interface PayoutRecord {
   asset: SupportedAsset;
   amountDisplay: string;
   kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
-  status: "WAITING" | "COMPLETED" | "FAILED";
+  status: "WAITING" | "PROCESSING" | "COMPLETED" | "FAILED";
   paymentHash: string | null;
   channelFundingTxHash?: string | null;
   feeDisplay: string | null;
@@ -38,6 +38,8 @@ export interface ParsedPayoutInput {
   amount: string;
   kind: "PAYOUT" | "REFUND" | "CHANNEL_CLOSE";
 }
+
+export type AssetMinorUnitTotals = Record<SupportedAsset, bigint>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SHORT_MONTHS = [
@@ -75,6 +77,22 @@ export function isValidPayoutRecipient(recipient: string): boolean {
   );
 }
 
+/**
+ * Pure string decimal normalization without IEEE-754 floating-point coercion.
+ * Preserves up to 8 fractional digits and pads short values to at least 2
+ * fractional digits for display (e.g. "5" -> "5.00", "0.005" -> "0.005").
+ */
+export function normalizePayoutDecimalString(raw: string): string {
+  const trimmed = raw.trim();
+  const [rawInt, rawFrac = ""] = trimmed.split(".");
+  const intPart = rawInt.replace(/^0+(?=\d)/, "") || "0";
+  const strippedFrac = rawFrac.replace(/0+$/, "");
+  if (strippedFrac.length >= 2) {
+    return `${intPart}.${strippedFrac}`;
+  }
+  return `${intPart}.${strippedFrac.padEnd(2, "0")}`;
+}
+
 export function parsePayoutCsvLines(rawCsv: string): {
   items: ParsedPayoutInput[];
   error?: string;
@@ -109,14 +127,26 @@ export function parsePayoutCsvLines(rawCsv: string): {
     }
     const asset = rawAsset.toUpperCase();
     if (!isSupportedAsset(asset)) {
-      return { items: [], error: `Line ${i + 1}: asset must be CKB, SUSD, CUSD, or RUSD` };
+      return {
+        items: [],
+        error: `Line ${i + 1}: asset must be CKB, SUSD, CUSD, or RUSD`,
+      };
     }
-    if (!/^\d+(?:\.\d{1,8})?$/.test(rawAmount) || Number(rawAmount) <= 0) {
+    if (!/^\d{1,12}(?:\.\d{1,8})?$/.test(rawAmount)) {
       return { items: [], error: `Line ${i + 1}: invalid positive amount` };
     }
 
-    const amountDisplay = Number(rawAmount).toFixed(2);
-    const amount = decimalPriceToMinorUnits(amountDisplay, asset);
+    const amountDisplay = normalizePayoutDecimalString(rawAmount);
+    let amount: string;
+    try {
+      amount = decimalPriceToMinorUnits(amountDisplay, asset);
+      if (BigInt(amount) <= BigInt(0)) {
+        return { items: [], error: `Line ${i + 1}: amount must be greater than zero` };
+      }
+    } catch {
+      return { items: [], error: `Line ${i + 1}: invalid positive amount` };
+    }
+
     items.push({
       recipient,
       asset,
@@ -127,6 +157,71 @@ export function parsePayoutCsvLines(rawCsv: string): {
   }
 
   return { items };
+}
+
+/**
+ * Computes exact merchant available balances per asset in integer minor units
+ * (`BigInt`): total PAID order minor units minus all non-FAILED payouts
+ * (WAITING, PROCESSING, COMPLETED). Optionally excludes a single payout ID
+ * when validating that payout during execution.
+ */
+export async function getAvailableBalancesMinorUnits(
+  merchantId: string,
+  excludePayoutId?: string
+): Promise<AssetMinorUnitTotals> {
+  const [paidOrders, committedPayouts] = await Promise.all([
+    db.order.findMany({
+      where: { merchantId, status: "PAID" },
+      select: { asset: true, amount: true },
+    }),
+    db.payout.findMany({
+      where: {
+        merchantId,
+        status: { in: ["WAITING", "PROCESSING", "COMPLETED"] },
+        ...(excludePayoutId ? { id: { not: excludePayoutId } } : {}),
+      },
+      select: { asset: true, amount: true },
+    }),
+  ]);
+
+  const earned: AssetMinorUnitTotals = {
+    CKB: BigInt(0),
+    RUSD: BigInt(0),
+    SUSD: BigInt(0),
+    CUSD: BigInt(0),
+  };
+  for (const order of paidOrders) {
+    if (isSupportedAsset(order.asset)) {
+      try {
+        earned[order.asset] += BigInt(order.amount);
+      } catch {
+        // Ignore malformed legacy rows
+      }
+    }
+  }
+
+  const committed: AssetMinorUnitTotals = {
+    CKB: BigInt(0),
+    RUSD: BigInt(0),
+    SUSD: BigInt(0),
+    CUSD: BigInt(0),
+  };
+  for (const payout of committedPayouts) {
+    if (isSupportedAsset(payout.asset)) {
+      try {
+        committed[payout.asset] += BigInt(payout.amount);
+      } catch {
+        // Ignore malformed legacy rows
+      }
+    }
+  }
+
+  return {
+    CKB: earned.CKB - committed.CKB,
+    RUSD: earned.RUSD - committed.RUSD,
+    SUSD: earned.SUSD - committed.SUSD,
+    CUSD: earned.CUSD - committed.CUSD,
+  };
 }
 
 function mapKind(kind: PayoutRecord["kind"]): PayoutRow["kind"] {
@@ -228,7 +323,9 @@ export function buildPayoutsSnapshotFromRecords(
 
   const now = nowDate.getTime();
   const completed = records.filter((r) => r.status === "COMPLETED");
-  const pending = records.filter((r) => r.status === "WAITING").length;
+  const pending = records.filter(
+    (r) => r.status === "WAITING" || r.status === "PROCESSING"
+  ).length;
   const failed = records.filter((r) => r.status === "FAILED").length;
 
   const sentByAsset: AssetTotals = { CKB: 0, RUSD: 0 };
@@ -254,7 +351,11 @@ export function buildPayoutsSnapshotFromRecords(
     }
     const series = buildPayoutPeriodSeries(period, completed, nowDate);
     return {
-      totalUsd: periodAssets.RUSD + periodAssets.CKB + (periodAssets.SUSD ?? 0) + (periodAssets.CUSD ?? 0),
+      totalUsd:
+        periodAssets.RUSD +
+        periodAssets.CKB +
+        (periodAssets.SUSD ?? 0) +
+        (periodAssets.CUSD ?? 0),
       sentByAsset: periodAssets,
       count: inWin.length,
       labels: series.map((s) => s.label),
@@ -288,7 +389,11 @@ export function buildPayoutsSnapshotFromRecords(
     pending,
     completed: completed.length,
     failed,
-    sentTotalUsd: sentByAsset.RUSD + sentByAsset.CKB + (sentByAsset.SUSD ?? 0) + (sentByAsset.CUSD ?? 0),
+    sentTotalUsd:
+      sentByAsset.RUSD +
+      sentByAsset.CKB +
+      (sentByAsset.SUSD ?? 0) +
+      (sentByAsset.CUSD ?? 0),
     sentByAsset,
     usingCustomFnn,
     periods: {

@@ -3,6 +3,7 @@ import { ccc } from "@ckb-ccc/core";
 import { verifyMessage } from "viem";
 import { z } from "zod";
 import { getMasterKeyBuffer } from "@/lib/crypto/master-key";
+import { db } from "@/lib/db";
 
 export const WALLET_NONCE_COOKIE_NAME = "cartly_wallet_nonce";
 const NONCE_TTL_SECONDS = 300; // 5 minutes
@@ -87,17 +88,212 @@ export function verifySignedWalletNonce(
   return nonce;
 }
 
+/**
+ * Verifies AND atomically records a signed wallet nonce in PostgreSQL so
+ * captured challenge cookies + signatures cannot be replayed within the 5m TTL.
+ */
+export async function consumeSignedWalletNonce(
+  cookieToken: string | undefined,
+  nowMs = Date.now()
+): Promise<string | null> {
+  const nonce = verifySignedWalletNonce(cookieToken, nowMs);
+  if (!nonce) return null;
+
+  const expSec = Number(cookieToken!.split(".")[1]);
+  const expiresAt = new Date(expSec * 1000);
+
+  try {
+    await db.walletNonce.create({
+      data: { nonce, expiresAt },
+    });
+  } catch {
+    // Unique constraint violation -> nonce was already consumed (replay attempt)
+    return null;
+  }
+
+  // Opportunistically clean up expired nonce rows (non-blocking)
+  void db.walletNonce
+    .deleteMany({ where: { expiresAt: { lt: new Date(nowMs) } } })
+    .catch(() => {});
+
+  return nonce;
+}
+
 export function buildWalletAuthMessage(params: {
   address: string;
   nonce: string;
   issuedAt: string;
+  origin?: string;
 }): string {
-  return [
+  const lines = [
     "Sign in to Cartly Merchant Workspace",
+    ...(params.origin ? [`Origin: ${params.origin}`] : []),
     `Address: ${params.address}`,
     `Nonce: ${params.nonce}`,
     `Issued At: ${params.issuedAt}`,
-  ].join("\n");
+  ];
+  return lines.join("\n");
+}
+
+function getCkbClientForAddress(address: string): ccc.Client {
+  return address.toLowerCase().startsWith("ckb1")
+    ? new ccc.ClientPublicMainnet()
+    : new ccc.ClientPublicTestnet();
+}
+
+function blake160Hex(hexBytes: string): string {
+  const prefixed = hexBytes.startsWith("0x") ? hexBytes : `0x${hexBytes}`;
+  return ccc.hashCkb(prefixed).slice(0, 42).toLowerCase();
+}
+
+/**
+ * Cryptographically verifies that `cccSignature.identity` derives the exact
+ * claimed `address` (or CKB lock script). Fails closed for any signType or
+ * address format whose binding cannot be deterministically proven.
+ */
+export async function verifyIdentityMatchesAddress(
+  address: string,
+  cccSignature: CccSignaturePayload
+): Promise<boolean> {
+  const trimmedAddr = address.trim();
+  const identity = cccSignature.identity.trim();
+
+  if (cccSignature.signType === "EvmPersonal") {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(identity)) return false;
+    const identityLower = identity.toLowerCase();
+    const identityNoPrefix = identityLower.slice(2);
+
+    if (/^0x[0-9a-fA-F]{40}$/.test(trimmedAddr)) {
+      return trimmedAddr.toLowerCase() === identityLower;
+    }
+
+    if (/^ck[bt]1/i.test(trimmedAddr)) {
+      try {
+        const client = getCkbClientForAddress(trimmedAddr);
+        const parsed = await ccc.Address.fromString(trimmedAddr, client);
+        const [omniStd, omniDisplay, pwLock] = await Promise.all([
+          ccc.Script.fromKnownScript(
+            client,
+            ccc.KnownScript.OmniLock,
+            `0x01${identityNoPrefix}00`
+          ),
+          ccc.Script.fromKnownScript(
+            client,
+            ccc.KnownScript.OmniLock,
+            `0x12${identityNoPrefix}00`
+          ),
+          ccc.Script.fromKnownScript(
+            client,
+            ccc.KnownScript.PWLock,
+            identityLower
+          ),
+        ]);
+        const targetHash = parsed.script.hash();
+        return (
+          targetHash === omniStd.hash() ||
+          targetHash === omniDisplay.hash() ||
+          targetHash === pwLock.hash()
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  if (cccSignature.signType === "CkbSecp256k1") {
+    const normalizedId = identity.startsWith("0x") ? identity : `0x${identity}`;
+    if (!/^0x0[23][0-9a-fA-F]{64}$/.test(normalizedId)) return false;
+
+    // Direct Fiber compressed pubkey match
+    if (/^(0x)?0[23][0-9a-fA-F]{64}$/.test(trimmedAddr)) {
+      const normalizedAddr = trimmedAddr.startsWith("0x")
+        ? trimmedAddr.toLowerCase()
+        : `0x${trimmedAddr.toLowerCase()}`;
+      return normalizedId.toLowerCase() === normalizedAddr;
+    }
+
+    if (/^ck[bt]1/i.test(trimmedAddr)) {
+      try {
+        const client = getCkbClientForAddress(trimmedAddr);
+        const parsed = await ccc.Address.fromString(trimmedAddr, client);
+        const expectedArgs = blake160Hex(normalizedId);
+        const expectedLock = await ccc.Script.fromKnownScript(
+          client,
+          ccc.KnownScript.Secp256k1Blake160,
+          expectedArgs
+        );
+        return parsed.script.hash() === expectedLock.hash();
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  if (cccSignature.signType === "JoyId") {
+    if (!/^ck[bt]1/i.test(trimmedAddr)) return false;
+    try {
+      const client = getCkbClientForAddress(trimmedAddr);
+      const parsed = await ccc.Address.fromString(trimmedAddr, client);
+      const joyIdKnown = await ccc.Script.fromKnownScript(
+        client,
+        ccc.KnownScript.JoyId,
+        "0x"
+      );
+      if (
+        parsed.script.codeHash !== joyIdKnown.codeHash ||
+        parsed.script.hashType !== joyIdKnown.hashType
+      ) {
+        return false;
+      }
+
+      let pubKeyHex: string | null = null;
+      if (identity.startsWith("{")) {
+        const meta = JSON.parse(identity) as Record<string, unknown>;
+        const rawKey =
+          typeof meta.publicKey === "string"
+            ? meta.publicKey
+            : typeof meta.pubkey === "string"
+              ? meta.pubkey
+              : null;
+        if (rawKey) pubKeyHex = rawKey.replace(/^0x/i, "");
+      } else if (/^(0x)?[0-9a-fA-F]{64,132}$/.test(identity)) {
+        pubKeyHex = identity.replace(/^0x/i, "");
+      }
+      if (!pubKeyHex || !/^[0-9a-fA-F]+$/.test(pubKeyHex)) return false;
+
+      const pubKeyHash20 = blake160Hex(`0x${pubKeyHex}`).slice(2);
+      const lockArgsHex = parsed.script.args.toLowerCase().replace(/^0x/, "");
+      // JoyID lock args format: [2-byte credential/alg prefix][20-byte blake160(pubKey)]
+      return lockArgsHex.length >= 44 && lockArgsHex.slice(4, 44) === pubKeyHash20;
+    } catch {
+      return false;
+    }
+  }
+
+  if (cccSignature.signType === "NostrEvent") {
+    if (!/^ck[bt]1/i.test(trimmedAddr)) return false;
+    try {
+      const cleanId = identity.replace(/^0x/i, "").toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(cleanId)) return false;
+      const client = getCkbClientForAddress(trimmedAddr);
+      const parsed = await ccc.Address.fromString(trimmedAddr, client);
+      const nostrLock = await ccc.Script.fromKnownScript(
+        client,
+        ccc.KnownScript.NostrLock,
+        `0x00${blake160Hex(`0x${cleanId}`).slice(2)}`
+      );
+      return parsed.script.hash() === nostrLock.hash();
+    } catch {
+      return false;
+    }
+  }
+
+  // Fail closed for any signType without deterministic identity-to-address derivation
+  return false;
 }
 
 export async function verifyEvmWalletSignature(params: {
@@ -130,8 +326,8 @@ export async function verifyEvmWalletSignature(params: {
 
 /**
  * Verifies a CCC multi-wallet signature (JoyID Passkey, CKB Secp256k1,
- * EVM Personal via CCC, BTC, Doge, or Nostr) against the signed message,
- * optional single-use nonce, and claimed wallet address.
+ * EVM Personal via CCC, or Nostr) against the signed message,
+ * optional single-use nonce, AND strict cryptographic identity-to-address binding.
  */
 export async function verifyCccWalletSignature(params: {
   address: string;
@@ -150,12 +346,12 @@ export async function verifyCccWalletSignature(params: {
     return false;
   }
 
-  // Enforce identity binding when EVM address is claimed directly
-  if (
-    params.cccSignature.signType === "EvmPersonal" &&
-    /^0x[0-9a-fA-F]{40}$/.test(params.address) &&
-    params.cccSignature.identity.toLowerCase() !== params.address.toLowerCase()
-  ) {
+  // C-1: Enforce cryptographic identity-to-address binding for EVERY signType
+  const identityBound = await verifyIdentityMatchesAddress(
+    params.address,
+    params.cccSignature
+  );
+  if (!identityBound) {
     return false;
   }
 

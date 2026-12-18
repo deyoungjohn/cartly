@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import {
   getActiveMerchant,
   getRegistrationWalletAddress,
+  isAuthError,
   isWalletRegisteredMerchant,
   normalizeWalletAddress,
   requireAuthenticatedMerchant,
@@ -81,15 +82,6 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     const merchant = await requireAuthenticatedMerchant();
-    if (!merchant) {
-      return NextResponse.json(
-        {
-          error:
-            "Sign in with your merchant account to sync an encrypted cloud vault.",
-        },
-        { status: 401 }
-      );
-    }
 
     const body = (await request.json().catch(() => ({}))) as unknown;
     const parsed = EncryptedVaultSchema.safeParse(body);
@@ -177,6 +169,17 @@ export async function PUT(request: NextRequest) {
       updatedAt: now.toISOString(),
     });
   } catch (err) {
+    if (isAuthError(err)) {
+      return NextResponse.json(
+        {
+          error:
+            err.status === 403
+              ? err.message
+              : "Sign in with your merchant account to sync an encrypted cloud vault.",
+        },
+        { status: err.status }
+      );
+    }
     console.error("[PUT /api/settings/e2ee-vault] failed:", err);
     return NextResponse.json(
       { error: "Failed to save encrypted key vault." },

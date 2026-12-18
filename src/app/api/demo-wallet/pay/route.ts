@@ -158,8 +158,16 @@ export async function POST(req: NextRequest) {
         });
       } catch (err) {
         if (err instanceof FiberRpcError) {
+          console.error("POST /api/demo-wallet/pay FiberRpcError:", err.message);
+          await db.order.update({
+            where: { id: order.id },
+            data: { paymentAttemptKey: null },
+          });
           return NextResponse.json(
-            { error: err.message, fiberError: err.message },
+            {
+              error:
+                "Demo Fiber node could not complete this payment. Please try again shortly.",
+            },
             { status: 502 }
           );
         }
@@ -168,6 +176,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT !== "true") {
+      await db.order.update({
+        where: { id: order.id },
+        data: { paymentAttemptKey: null },
+      });
       return NextResponse.json(
         { error: "Demo Fiber settlement node is currently unavailable" },
         { status: 503 }

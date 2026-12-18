@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPasswordAsync } from "@/lib/auth/password";
 import { db } from "@/lib/db";
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
   signMerchantSessionToken,
 } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,20 @@ const resetSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(req);
+    const rl = checkRateLimit({
+      namespace: "auth:reset",
+      key: clientIp,
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many reset attempts. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const body = await req.json();
     const parsed = resetSchema.safeParse(body);
     if (!parsed.success) {
@@ -48,10 +63,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const newPasswordHash = await hashPasswordAsync(parsed.data.password);
+
     const updated = await db.merchant.update({
       where: { id: merchant.id },
       data: {
-        passwordHash: hashPassword(parsed.data.password),
+        passwordHash: newPasswordHash,
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
         sessionVersion: { increment: 1 },

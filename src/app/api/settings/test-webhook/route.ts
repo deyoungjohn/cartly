@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
-import { getAppBaseUrl, requireAuthenticatedMerchant } from "@/lib/merchant-session";
-import { assertSafeWebhookUrl, signWebhookPayload } from "@/lib/webhooks";
+import {
+  getAppBaseUrl,
+  isAuthError,
+  requireAuthenticatedMerchant,
+} from "@/lib/merchant-session";
+import {
+  assertSafeWebhookUrl,
+  getSsrfSafeDispatcher,
+  signWebhookPayload,
+} from "@/lib/webhooks";
 
 export const runtime = "nodejs";
 
@@ -54,6 +62,8 @@ export async function POST() {
       body: rawBody,
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
+      // @ts-expect-error Node fetch supports undici dispatcher
+      dispatcher: getSsrfSafeDispatcher(),
     });
 
     return NextResponse.json({
@@ -62,10 +72,15 @@ export async function POST() {
       signatureHeader: header,
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REQUIRED") {
+    if (isAuthError(err)) {
       return NextResponse.json(
-        { error: "Sign in to your merchant workspace to test webhooks." },
-        { status: 401 }
+        {
+          error:
+            err.status === 403
+              ? err.message
+              : "Sign in to your merchant workspace to test webhooks.",
+        },
+        { status: err.status }
       );
     }
     return NextResponse.json(

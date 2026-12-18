@@ -35,6 +35,7 @@ enum FulfillmentStatus {
 
 enum PayoutStatus {
   WAITING
+  PROCESSING
   COMPLETED
   FAILED
 }
@@ -68,6 +69,7 @@ model Merchant {
   emailVerifiedAt              DateTime?
   emailVerificationTokenHash   String?
   emailVerificationExpiresAt   DateTime?
+  pendingEmail               String?
   passwordResetTokenHash     String?
   passwordResetExpiresAt     DateTime?
   encryptedKeyVault          String?
@@ -229,11 +231,21 @@ model FaucetClaim {
   id            String   @id @default(cuid())
   asset         String   @default("CUSD")
   address       String
+  lockHash      String?
   ipHash        String
   amountDisplay String
   txHash        String
   createdAt     DateTime @default(now())
 
   @@index([address, createdAt])
+  @@index([asset, lockHash])
   @@index([ipHash, createdAt])
+}
+
+model WalletNonce {
+  nonce     String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
