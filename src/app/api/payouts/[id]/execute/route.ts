@@ -8,7 +8,10 @@ import {
 } from "@/lib/fiber/client";
 import type { InvoiceObject, UdtTypeScript } from "@/lib/fiber/types";
 import { resolveOrderExplorerInfo } from "@/lib/fiber/explorer";
-import { executeL1PayoutTransfer } from "@/lib/payouts/l1-transfer";
+import {
+  executeL1PayoutTransfer,
+  L1PreBroadcastError,
+} from "@/lib/payouts/l1-transfer";
 import { isAuthError, requireAuthenticatedMerchant } from "@/lib/merchant-session";
 import {
   getAvailableBalancesMinorUnits,
@@ -17,6 +20,7 @@ import {
   isFiberInvoice,
   isFiberNodePubkey,
 } from "@/lib/payouts/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -58,26 +62,91 @@ export async function POST(
 ) {
   try {
     const merchant = await requireAuthenticatedMerchant();
+    const rl = checkRateLimit({
+      namespace: "payouts:execute",
+      key: merchant.id,
+      limit: 20,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many payout execution requests. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const { id } = await context.params;
 
-    // Atomically transition WAITING -> PROCESSING so concurrent requests cannot double-spend
-    const claimed = await db.payout.updateMany({
-      where: { id, merchantId: merchant.id, status: "WAITING" },
-      data: { status: "PROCESSING" },
+    // Atomically lock per-merchant ledger, verify balance, and transition WAITING -> PROCESSING
+    const txOutcome = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${merchant.id}`}))`;
+
+      const existing = await tx.payout.findFirst({
+        where: { id, merchantId: merchant.id },
+      });
+      if (!existing) {
+        return { kind: "not_found" as const };
+      }
+      if (existing.status !== "WAITING") {
+        return { kind: "conflict" as const, status: existing.status };
+      }
+
+      const availableByAsset = await getAvailableBalancesMinorUnits(
+        merchant.id,
+        existing.id,
+        tx
+      );
+      const requestedMinorUnits = BigInt(existing.amount);
+      if (
+        requestedMinorUnits <= BigInt(0) ||
+        requestedMinorUnits > availableByAsset[existing.asset]
+      ) {
+        await tx.payout.update({
+          where: { id: existing.id },
+          data: {
+            status: "FAILED",
+            errorMessage: `Insufficient available ${existing.asset} balance to execute this payout.`,
+            executedAt: new Date(),
+          },
+        });
+        return {
+          kind: "insufficient" as const,
+          asset: existing.asset,
+        };
+      }
+
+      const claimed = await tx.payout.updateMany({
+        where: { id: existing.id, merchantId: merchant.id, status: "WAITING" },
+        data: { status: "PROCESSING" },
+      });
+      if (claimed.count === 0) {
+        return { kind: "conflict" as const, status: "PROCESSING" as const };
+      }
+
+      return { kind: "claimed" as const, payout: existing, requestedMinorUnits };
     });
 
-    const payout = await db.payout.findFirst({
-      where: { id, merchantId: merchant.id },
-    });
-    if (!payout) {
+    if (txOutcome.kind === "not_found") {
       return NextResponse.json({ error: "Payout not found" }, { status: 404 });
     }
-    if (claimed.count === 0) {
+    if (txOutcome.kind === "conflict") {
       return NextResponse.json(
-        { error: `Payout is already ${payout.status.toLowerCase()}.` },
+        { error: `Payout is already ${txOutcome.status.toLowerCase()}.` },
         { status: 409 }
       );
     }
+    if (txOutcome.kind === "insufficient") {
+      const snapshot = await getLivePayoutsSnapshot();
+      return NextResponse.json(
+        {
+          error: `Insufficient available ${txOutcome.asset} balance to execute this payout.`,
+          snapshot,
+        },
+        { status: 400 }
+      );
+    }
+
+    const { payout, requestedMinorUnits } = txOutcome;
 
     const markFailed = async (reason: string) => {
       await db.payout.update({
@@ -89,29 +158,6 @@ export async function POST(
         },
       });
     };
-
-    // Re-verify available balance in BigInt (excluding this payout row itself)
-    const availableByAsset = await getAvailableBalancesMinorUnits(
-      merchant.id,
-      payout.id
-    );
-    const requestedMinorUnits = BigInt(payout.amount);
-    if (
-      requestedMinorUnits <= BigInt(0) ||
-      requestedMinorUnits > availableByAsset[payout.asset]
-    ) {
-      await markFailed(
-        `Insufficient available ${payout.asset} balance to execute this payout.`
-      );
-      const snapshot = await getLivePayoutsSnapshot();
-      return NextResponse.json(
-        {
-          error: `Insufficient available ${payout.asset} balance to execute this payout.`,
-          snapshot,
-        },
-        { status: 400 }
-      );
-    }
 
     if (isCkbAddress(payout.recipient)) {
       try {
@@ -143,14 +189,29 @@ export async function POST(
         });
       } catch (err) {
         console.error("POST /api/payouts/[id]/execute L1 transfer error:", err);
-        const safeReason =
-          "Layer 1 transfer could not be completed. Verify the recipient address and testnet liquidity.";
-        await markFailed(safeReason);
+        if (err instanceof L1PreBroadcastError) {
+          const safeReason =
+            "Layer 1 transfer could not be prepared. Verify the recipient address and testnet liquidity.";
+          await markFailed(safeReason);
+          const snapshot = await getLivePayoutsSnapshot();
+          return NextResponse.json(
+            { error: safeReason, snapshot },
+            { status: 502 }
+          );
+        }
 
+        // Ambiguous post-broadcast error/timeout: keep payout in PROCESSING so
+        // balance is NOT freed while the L1 transaction may still confirm on-chain.
+        const pendingReason =
+          "Layer 1 broadcast timed out or returned an ambiguous response. Payout remains processing until reconciled.";
+        await db.payout.update({
+          where: { id: payout.id },
+          data: { errorMessage: pendingReason.slice(0, 240) },
+        });
         const snapshot = await getLivePayoutsSnapshot();
         return NextResponse.json(
-          { error: safeReason, snapshot },
-          { status: 502 }
+          { error: pendingReason, status: "PROCESSING", snapshot },
+          { status: 504 }
         );
       }
     }
@@ -171,6 +232,7 @@ export async function POST(
 
     const fnn = createFiberClientForMerchant(merchant.customFnnRpcUrl);
 
+    let dispatched = false;
     try {
       let result;
       if (isFiberInvoice(payout.recipient)) {
@@ -211,6 +273,7 @@ export async function POST(
           return NextResponse.json({ error: reason, snapshot }, { status: 400 });
         }
 
+        dispatched = true;
         result = await fnn.sendPayment({
           invoice: payout.recipient,
         });
@@ -225,6 +288,7 @@ export async function POST(
           const snapshot = await getLivePayoutsSnapshot();
           return NextResponse.json({ error: reason, snapshot }, { status: 400 });
         }
+        dispatched = true;
         result = await fnn.sendPayment({
           target_pubkey: pubkey,
           amount: decimalToHexUint(payout.amount),
@@ -238,36 +302,68 @@ export async function POST(
         return NextResponse.json({ error: reason, snapshot }, { status: 400 });
       }
 
-      const failed = result.status === "Failed";
       const explorerInfo = await resolveOrderExplorerInfo({
         asset: payout.asset,
       });
+
+      // Only mark COMPLETED on explicit "Success" and FAILED on explicit "Failed".
+      // "Inflight" / "Created" stays PROCESSING so reserved balance is never freed early.
+      const nextStatus =
+        result.status === "Success"
+          ? "COMPLETED"
+          : result.status === "Failed"
+            ? "FAILED"
+            : "PROCESSING";
+
       await db.payout.update({
         where: { id: payout.id },
         data: {
-          status: failed ? "FAILED" : "COMPLETED",
+          status: nextStatus,
           paymentHash: result.payment_hash,
           channelFundingTxHash: explorerInfo.channelFundingTxHash ?? undefined,
           feeDisplay: result.fee ?? null,
-          errorMessage: failed ? "Fiber payment failed." : null,
-          executedAt: new Date(),
+          errorMessage: nextStatus === "FAILED" ? "Fiber payment failed." : null,
+          ...(nextStatus !== "PROCESSING" ? { executedAt: new Date() } : {}),
         },
       });
 
       const snapshot = await getLivePayoutsSnapshot();
       return NextResponse.json({
         payoutId: payout.id,
-        status: failed ? "FAILED" : "COMPLETED",
+        status: nextStatus,
+        fiberStatus: result.status,
         paymentHash: result.payment_hash,
         explorerUrl: explorerInfo.explorerUrl,
         snapshot,
       });
     } catch (err) {
       console.error("POST /api/payouts/[id]/execute Fiber RPC error:", err);
+
+      // If send_payment was already dispatched and failed with a non-RPC error
+      // (timeout, socket reset, abort), keep payout PROCESSING so funds cannot
+      // be double-spent before reconciliation.
+      if (dispatched && !(err instanceof FiberRpcError)) {
+        const pendingReason =
+          "Fiber node timed out while routing this payout. Payout remains processing until confirmed.";
+        await db.payout.update({
+          where: { id: payout.id },
+          data: { errorMessage: pendingReason.slice(0, 240) },
+        });
+        const snapshot = await getLivePayoutsSnapshot();
+        return NextResponse.json(
+          {
+            error: pendingReason,
+            status: "PROCESSING",
+            snapshot,
+          },
+          { status: 504 }
+        );
+      }
+
       const safeReason =
         err instanceof FiberRpcError
           ? "Fiber node rejected this payout. Check channel liquidity and recipient invoice."
-          : "Fiber node could not complete this payout.";
+          : "Fiber node could not prepare this payout.";
       await markFailed(safeReason);
 
       const snapshot = await getLivePayoutsSnapshot();

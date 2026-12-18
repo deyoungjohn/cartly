@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
 import { PUDGE_SUSD_FIBER_HUB } from "@/lib/assets";
 import {
   createDemoBuyerFiberClient,
@@ -8,7 +9,7 @@ import {
   getConfiguredSusdUdtScript,
 } from "@/lib/fiber/client";
 import type { UdtTypeScript } from "@/lib/fiber/types";
-import { getActiveMerchant } from "@/lib/merchant-session";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,17 @@ interface NodeHealth {
   channelCount?: number;
   udtChannelCount?: number;
   error?: string;
+}
+
+function hasValidHealthSecret(req: NextRequest): boolean {
+  const configured = process.env.CARTLY_HEALTH_SECRET?.trim();
+  if (!configured) return false;
+  const provided = req.headers.get("x-cartly-health-secret")?.trim();
+  if (!provided) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(configured, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 function matchesUdtScript(
@@ -54,7 +66,7 @@ async function probeNode(
       health: {
         configured: false,
         online: false,
-        ...(includeDetails ? { error: `${envVar} not set` } : {}),
+        ...(includeDetails ? { error: "Not configured" } : {}),
       },
       rusdReady: false,
       susdReady: false,
@@ -100,13 +112,12 @@ async function probeNode(
       cusdReady,
     };
   } catch (err) {
+    console.error(`GET /api/fiber/health probeNode(${envVar}) failed:`, err);
     return {
       health: {
         configured: true,
         online: false,
-        ...(includeDetails
-          ? { error: err instanceof Error ? err.message : "Unreachable" }
-          : {}),
+        ...(includeDetails ? { error: "Node unreachable" } : {}),
       },
       rusdReady: false,
       susdReady: false,
@@ -115,14 +126,23 @@ async function probeNode(
   }
 }
 
-export async function GET() {
-  let includeDetails = false;
-  try {
-    const { isDemo } = await getActiveMerchant();
-    includeDetails = !isDemo;
-  } catch {
-    includeDetails = false;
+export async function GET(req: NextRequest) {
+  const clientIp = getTrustedClientIp(req);
+  const rl = checkRateLimit({
+    namespace: "fiber:health",
+    key: clientIp,
+    limit: 30,
+    windowMs: 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many health check requests. Please wait a moment." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
   }
+
+  // R2-L4: Gate operator node details strictly behind CARTLY_HEALTH_SECRET
+  const includeDetails = hasValidHealthSecret(req);
 
   let rusdScript: UdtTypeScript | undefined;
   try {

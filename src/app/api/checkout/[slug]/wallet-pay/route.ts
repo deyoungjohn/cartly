@@ -90,11 +90,17 @@ export async function POST(
     const { orderId, signature, cccSignature, message } = parsed.data;
     const normalizedPayer = normalizeWalletAddress(parsed.data.payerAddress);
 
-    // 1. Idempotency check — never double-pay on retries
+    // 1. Idempotency check — never double-pay on retries (scoped to orderId)
     const existingByAttempt = await db.order.findUnique({
       where: { paymentAttemptKey: idempotencyKey },
     });
     if (existingByAttempt) {
+      if (existingByAttempt.id !== orderId) {
+        return NextResponse.json(
+          { error: "Idempotency key was already used for a different order" },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({
         orderId: existingByAttempt.id,
         paymentHash: existingByAttempt.paymentHash,

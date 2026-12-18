@@ -49,10 +49,11 @@ export async function POST(req: NextRequest) {
       .update(parsed.data.token)
       .digest("hex");
 
+    const now = new Date();
     const merchant = await db.merchant.findFirst({
       where: {
         passwordResetTokenHash: tokenHash,
-        passwordResetExpiresAt: { gt: new Date() },
+        passwordResetExpiresAt: { gt: now },
       },
     });
 
@@ -65,8 +66,14 @@ export async function POST(req: NextRequest) {
 
     const newPasswordHash = await hashPasswordAsync(parsed.data.password);
 
-    const updated = await db.merchant.update({
-      where: { id: merchant.id },
+    // R2-M5: Atomically consume the single-use reset token so concurrent
+    // requests with the same link cannot race and both mint sessions.
+    const claimed = await db.merchant.updateMany({
+      where: {
+        id: merchant.id,
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { gt: new Date() },
+      },
       data: {
         passwordHash: newPasswordHash,
         passwordResetTokenHash: null,
@@ -74,6 +81,23 @@ export async function POST(req: NextRequest) {
         sessionVersion: { increment: 1 },
       },
     });
+
+    if (claimed.count !== 1) {
+      return NextResponse.json(
+        { error: "This password reset link has already been used or expired." },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db.merchant.findUnique({
+      where: { id: merchant.id },
+    });
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Unable to reset password right now." },
+        { status: 500 }
+      );
+    }
 
     const token = signMerchantSessionToken(updated.id, updated.sessionVersion);
     const response = NextResponse.json({

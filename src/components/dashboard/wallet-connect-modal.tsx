@@ -306,6 +306,7 @@ export function WalletConnectModal({
 
       const message = [
         "Sign in to Cartly Merchant Workspace",
+        `Origin: ${window.location.origin}`,
         `Address: ${address}`,
         `Nonce: ${nonce}`,
         `Issued At: ${issuedAt}`,
@@ -404,6 +405,7 @@ export function WalletConnectModal({
 
       const message = [
         "Sign in to Cartly Merchant Workspace",
+        `Origin: ${window.location.origin}`,
         `Address: ${address}`,
         `Nonce: ${nonce}`,
         `Issued At: ${issuedAt}`,

@@ -23,6 +23,70 @@ export const CccSignatureSchema = z.object({
 
 export type CccSignaturePayload = z.infer<typeof CccSignatureSchema>;
 
+const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+function bech32Polymod(values: number[]): number {
+  const gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const b = chk >> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) {
+      if ((b >> i) & 1) chk ^= gen[i];
+    }
+  }
+  return chk;
+}
+
+function bech32HrpExpand(hrp: string): number[] {
+  const ret: number[] = [];
+  for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) >> 5);
+  ret.push(0);
+  for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) & 31);
+  return ret;
+}
+
+/**
+ * Decodes a NIP-19 `npub1...` Bech32 public key into a 64-char lowercase hex string.
+ * Returns null if the HRP, checksum, or decoded byte length is invalid.
+ */
+export function decodeNpubToHex(npub: string): string | null {
+  const lower = npub.trim().toLowerCase();
+  if (!lower.startsWith("npub1")) return null;
+  const dataPart = lower.slice(5);
+  if (dataPart.length < 7) return null;
+
+  const data5: number[] = [];
+  for (const ch of dataPart) {
+    const idx = BECH32_CHARSET.indexOf(ch);
+    if (idx === -1) return null;
+    data5.push(idx);
+  }
+
+  // Verify Bech32 checksum (constant = 1)
+  if (bech32Polymod([...bech32HrpExpand("npub"), ...data5]) !== 1) {
+    return null;
+  }
+
+  // Convert 5-bit payload (excluding 6-char checksum) to 8-bit bytes
+  const payload5 = data5.slice(0, -6);
+  let acc = 0;
+  let bits = 0;
+  const bytes: number[] = [];
+  for (const v of payload5) {
+    acc = (acc << 5) | v;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      bytes.push((acc >> bits) & 0xff);
+    }
+  }
+  if (bits >= 5 || ((acc << (8 - bits)) & 0xff) !== 0) return null;
+  if (bytes.length !== 32) return null;
+
+  return Buffer.from(bytes).toString("hex");
+}
+
 function getNonceSigningSecret(): Buffer {
   return createHmac("sha256", getMasterKeyBuffer())
     .update("cartly-wallet-nonce-v1")
@@ -133,6 +197,11 @@ export function buildWalletAuthMessage(params: {
     `Issued At: ${params.issuedAt}`,
   ];
   return lines.join("\n");
+}
+
+function hasExactLine(message: string, expectedLine: string): boolean {
+  const lines = message.split(/\r?\n/);
+  return lines.some((line) => line.trim() === expectedLine);
 }
 
 function getCkbClientForAddress(address: string): ccc.Client {
@@ -277,8 +346,10 @@ export async function verifyIdentityMatchesAddress(
   if (cccSignature.signType === "NostrEvent") {
     if (!/^ck[bt]1/i.test(trimmedAddr)) return false;
     try {
-      const cleanId = identity.replace(/^0x/i, "").toLowerCase();
-      if (!/^[0-9a-f]{64}$/.test(cleanId)) return false;
+      const cleanId = identity.toLowerCase().startsWith("npub1")
+        ? decodeNpubToHex(identity)
+        : identity.replace(/^0x/i, "").toLowerCase();
+      if (!cleanId || !/^[0-9a-f]{64}$/.test(cleanId)) return false;
       const client = getCkbClientForAddress(trimmedAddr);
       const parsed = await ccc.Address.fromString(trimmedAddr, client);
       const nostrLock = await ccc.Script.fromKnownScript(
@@ -301,12 +372,19 @@ export async function verifyEvmWalletSignature(params: {
   message: string;
   signature: string;
   expectedNonce: string;
+  expectedOrigin?: string;
 }): Promise<boolean> {
   if (!/^0x[0-9a-fA-F]{40}$/.test(params.address)) return false;
   if (!/^0x[0-9a-fA-F]{128,132}$/.test(params.signature)) return false;
 
-  // Bind the signed message to both the single-use server nonce and address
-  if (!params.message.includes(`Nonce: ${params.expectedNonce}`)) {
+  // Bind the signed message to the single-use server nonce, address, and origin
+  if (!hasExactLine(params.message, `Nonce: ${params.expectedNonce}`)) {
+    return false;
+  }
+  if (
+    params.expectedOrigin &&
+    !hasExactLine(params.message, `Origin: ${params.expectedOrigin}`)
+  ) {
     return false;
   }
   if (!params.message.toLowerCase().includes(params.address.toLowerCase())) {
@@ -327,17 +405,26 @@ export async function verifyEvmWalletSignature(params: {
 /**
  * Verifies a CCC multi-wallet signature (JoyID Passkey, CKB Secp256k1,
  * EVM Personal via CCC, or Nostr) against the signed message,
- * optional single-use nonce, AND strict cryptographic identity-to-address binding.
+ * optional single-use nonce, optional domain Origin, AND strict cryptographic
+ * identity-to-address binding.
  */
 export async function verifyCccWalletSignature(params: {
   address: string;
   message: string;
   cccSignature: CccSignaturePayload;
   expectedNonce?: string;
+  expectedOrigin?: string;
 }): Promise<boolean> {
   if (
     params.expectedNonce &&
-    !params.message.includes(`Nonce: ${params.expectedNonce}`)
+    !hasExactLine(params.message, `Nonce: ${params.expectedNonce}`)
+  ) {
+    return false;
+  }
+
+  if (
+    params.expectedOrigin &&
+    !hasExactLine(params.message, `Origin: ${params.expectedOrigin}`)
   ) {
     return false;
   }

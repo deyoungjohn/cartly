@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import dns from "node:dns";
 import { lookup } from "node:dns/promises";
+import https from "node:https";
 import net from "node:net";
-import { createRequire } from "node:module";
 import { db } from "@/lib/db";
 
 export interface OrderPaidWebhookPayload {
@@ -77,67 +77,176 @@ export type DnsLookupFn = (
 const defaultDnsLookup: DnsLookupFn = (hostname) =>
   lookup(hostname, { all: true });
 
-let cachedSsrfSafeAgent: unknown = null;
+export interface SsrfSafeResponse {
+  ok: boolean;
+  status: number;
+  text: () => Promise<string>;
+  json: <T = unknown>() => Promise<T>;
+}
+
+const MAX_SSRF_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 
 /**
- * Returns an undici Agent whose TCP connect lookup validates every resolved IP
- * at connection time against `isPrivateOrReservedIp`, closing DNS-rebinding
- * TOCTOU windows between URL validation and socket connect.
+ * Creates a Node.js `dns.lookup` callback that validates every resolved IP
+ * against `isPrivateOrReservedIp` right at TCP socket connect time, closing
+ * DNS-rebinding TOCTOU windows without any external `undici` dependency.
  */
-export function getSsrfSafeDispatcher(): unknown {
-  if (!cachedSsrfSafeAgent) {
-    try {
-      const req = createRequire(import.meta.url);
-      const undici = req("undici") as {
-        Agent: new (opts: {
-          connect: {
-            lookup: (
-              hostname: string,
-              options: dns.LookupOptions,
-              callback: (
-                err: NodeJS.ErrnoException | null,
-                address: string | dns.LookupAddress[],
-                family?: number
-              ) => void
-            ) => void;
-          };
-        }) => unknown;
-      };
-      cachedSsrfSafeAgent = new undici.Agent({
-        connect: {
-          lookup: (hostname, options, callback) => {
-            dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
-              if (err) {
-                callback(err, []);
-                return;
-              }
-              const list = Array.isArray(addresses) ? addresses : [];
-              if (
-                list.length === 0 ||
-                list.some((entry) => isPrivateOrReservedIp(entry.address))
-              ) {
-                callback(
-                  new Error(
-                    "Blocked outbound connection to a private or reserved network address"
-                  ),
-                  []
-                );
-                return;
-              }
-              if (options && typeof options === "object" && options.all) {
-                callback(null, list);
-              } else {
-                callback(null, list[0].address, list[0].family);
-              }
-            });
-          },
-        },
-      });
-    } catch {
-      return undefined;
+export function createSsrfSafeLookup(
+  dnsLookup: DnsLookupFn = defaultDnsLookup
+): NonNullable<https.RequestOptions["lookup"]> {
+  return (hostname, options, callback) => {
+    const cleanHost = hostname.replace(/^\[|\]$/g, "");
+    if (net.isIP(cleanHost)) {
+      if (isPrivateOrReservedIp(cleanHost)) {
+        callback(
+          new Error(
+            "Blocked outbound connection to a private or reserved network address"
+          ) as NodeJS.ErrnoException,
+          ""
+        );
+        return;
+      }
+      const family = net.isIP(cleanHost);
+      if (options && typeof options === "object" && options.all) {
+        callback(null, [{ address: cleanHost, family }]);
+      } else {
+        callback(null, cleanHost, family);
+      }
+      return;
     }
+
+    dnsLookup(cleanHost)
+      .then((records) => {
+        if (
+          records.length === 0 ||
+          records.some((entry) => isPrivateOrReservedIp(entry.address))
+        ) {
+          callback(
+            new Error(
+              "Blocked outbound connection to a private or reserved network address"
+            ) as NodeJS.ErrnoException,
+            ""
+          );
+          return;
+        }
+        if (options && typeof options === "object" && options.all) {
+          callback(null, records);
+        } else {
+          callback(null, records[0].address, records[0].family);
+        }
+      })
+      .catch((err) => {
+        callback(
+          (err instanceof Error
+            ? err
+            : new Error("DNS resolution failed")) as NodeJS.ErrnoException,
+          ""
+        );
+      });
+  };
+}
+
+/**
+ * Performs a fail-closed, SSRF-hardened outbound HTTPS request using Node's
+ * native `node:https` module:
+ * - Validates URL protocol, hostname, credentials, and resolved IPs up front
+ * - Re-validates every resolved IP at socket connect time (anti-DNS-rebinding)
+ * - Never follows HTTP redirects (rejects 3xx responses)
+ * - Enforces a strict timeout and response body size cap
+ */
+export async function ssrfSafeFetch(
+  rawUrl: string,
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    dnsLookup?: DnsLookupFn;
+  } = {}
+): Promise<SsrfSafeResponse> {
+  const dnsLookup = options.dnsLookup ?? defaultDnsLookup;
+  const safeUrl = await assertSafeWebhookUrl(rawUrl, dnsLookup);
+  const timeoutMs = options.timeoutMs ?? 8_000;
+  const bodyBuf =
+    options.body !== undefined ? Buffer.from(options.body, "utf8") : undefined;
+
+  const headers: Record<string, string> = { ...(options.headers ?? {}) };
+  if (bodyBuf !== undefined && !("Content-Length" in headers) && !("content-length" in headers)) {
+    headers["Content-Length"] = String(bodyBuf.byteLength);
   }
-  return cachedSsrfSafeAgent;
+
+  return new Promise<SsrfSafeResponse>((resolve, reject) => {
+    let settled = false;
+    const finish = (err: Error | null, res?: SsrfSafeResponse) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(res!);
+    };
+
+    const req = https.request(
+      {
+        protocol: "https:",
+        hostname: safeUrl.hostname.replace(/^\[|\]$/g, ""),
+        port: safeUrl.port ? Number(safeUrl.port) : 443,
+        path: `${safeUrl.pathname}${safeUrl.search}`,
+        method: options.method ?? "POST",
+        headers,
+        lookup: createSsrfSafeLookup(dnsLookup),
+        timeout: timeoutMs,
+        signal: options.signal,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          finish(new Error("Outbound HTTP redirects are disallowed"));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.byteLength;
+          if (totalBytes > MAX_SSRF_RESPONSE_BYTES) {
+            res.destroy();
+            finish(new Error("Outbound response exceeded size limit"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        res.on("end", () => {
+          const textBody = Buffer.concat(chunks).toString("utf8");
+          finish(null, {
+            ok: status >= 200 && status < 300,
+            status,
+            text: async () => textBody,
+            json: async <T = unknown>() => JSON.parse(textBody) as T,
+          });
+        });
+
+        res.on("error", (err) => {
+          finish(err instanceof Error ? err : new Error(String(err)));
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Outbound HTTPS request timed out after ${timeoutMs}ms`));
+    });
+
+    req.on("error", (err) => {
+      finish(err instanceof Error ? err : new Error(String(err)));
+    });
+
+    if (bodyBuf !== undefined) {
+      req.write(bodyBuf);
+    }
+    req.end();
+  });
 }
 
 /**
@@ -269,8 +378,7 @@ export async function dispatchOrderPaidWebhook(params: {
   let deliveredAt: Date | null = null;
 
   try {
-    const safeUrl = await assertSafeWebhookUrl(params.targetUrl);
-    const res = await fetch(safeUrl.toString(), {
+    const res = await ssrfSafeFetch(params.targetUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -278,10 +386,7 @@ export async function dispatchOrderPaidWebhook(params: {
         "X-Cartly-Event": "order.paid",
       },
       body: rawBody,
-      redirect: "error",
-      signal: AbortSignal.timeout(8_000),
-      // @ts-expect-error Node fetch supports undici dispatcher
-      dispatcher: getSsrfSafeDispatcher(),
+      timeoutMs: 8_000,
     });
     statusCode = res.status;
     if (res.ok) {

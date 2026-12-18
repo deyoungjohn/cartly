@@ -76,11 +76,26 @@ export async function POST(
       );
     }
 
-    // Return existing order if this idempotency key was already processed
+    const product = await db.product.findUnique({
+      where: { slug },
+      include: { merchant: true },
+    });
+
+    if (!product || product.type !== "DIGITAL") {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    // Return existing order if this idempotency key was already processed for this product
     const existing = await db.order.findUnique({
       where: { idempotencyKey },
     });
     if (existing) {
+      if (existing.productId !== product.id) {
+        return NextResponse.json(
+          { error: "Idempotency key was already used for a different product" },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({
         orderId: existing.id,
         idempotencyReused: true,
@@ -91,15 +106,6 @@ export async function POST(
         asset: existing.asset,
         expiresAt: existing.expiresAt.toISOString(),
       });
-    }
-
-    const product = await db.product.findUnique({
-      where: { slug },
-      include: { merchant: true },
-    });
-
-    if (!product || product.type !== "DIGITAL") {
-      return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
     if (!product.active) {
       return NextResponse.json(

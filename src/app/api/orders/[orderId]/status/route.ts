@@ -74,7 +74,11 @@ export async function GET(
           // FNN daemon offline — fall through to demo/expiry handling below
         }
       }
-      if (!fnnChecked && process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT === "true" && order.paymentAttemptKey) {
+      const allowSimulatedSettlement =
+        process.env.NODE_ENV !== "production" &&
+        (process.env.FIBER_CURRENCY ?? "Fibt").trim() !== "Fibb" &&
+        process.env.CARTLY_ALLOW_SIMULATED_SETTLEMENT === "true";
+      if (!fnnChecked && allowSimulatedSettlement && order.paymentAttemptKey) {
         // Explicit fallback when running without live FNN nodes
         settledNow = true;
         paymentDetected = true;

@@ -175,7 +175,7 @@ start_fnn_container() {
   local dir="$2"
   local private_ip="$3"
   local p2p_port="$4"
-  local secret="$5"
+  local env_file="$5"
 
   sudo docker rm -f "$cname" >/dev/null 2>&1 || true
   sudo docker run -d \
@@ -184,7 +184,7 @@ start_fnn_container() {
     --network "$FNN_NET" \
     --ip "$private_ip" \
     -p "${p2p_port}:8228" \
-    -e "FIBER_SECRET_KEY_PASSWORD=${secret}" \
+    --env-file "$env_file" \
     -e "RUST_LOG=info" \
     -v "${dir}:/fiber" \
     "$FNN_IMAGE" \
@@ -211,8 +211,8 @@ cmd_init() {
   prepare_node_dir "Cartly-Demo-Buyer-FNN" "${FNN_DIR}/buyer" "${FNN_DIR}/testnet-base.yml" "$BUYER_IP"
 
   echo "=== [3/5] Starting both FNN containers on private Docker subnet ${FNN_SUBNET} ==="
-  start_fnn_container "$MERCHANT_CONTAINER" "${FNN_DIR}/merchant" "$MERCHANT_IP" "$MERCHANT_P2P_HOST_PORT" "$FIBER_SECRET_KEY_PASSWORD"
-  start_fnn_container "$BUYER_CONTAINER" "${FNN_DIR}/buyer" "$BUYER_IP" "$BUYER_P2P_HOST_PORT" "$FIBER_SECRET_KEY_PASSWORD"
+  start_fnn_container "$MERCHANT_CONTAINER" "${FNN_DIR}/merchant" "$MERCHANT_IP" "$MERCHANT_P2P_HOST_PORT" "${FNN_DIR}/.fnn.env"
+  start_fnn_container "$BUYER_CONTAINER" "${FNN_DIR}/buyer" "$BUYER_IP" "$BUYER_P2P_HOST_PORT" "${FNN_DIR}/.fnn.env"
 
   wait_node_rpc "Merchant FNN" "$MERCHANT_IP" || sudo docker logs --tail 30 "$MERCHANT_CONTAINER"
   wait_node_rpc "Demo Buyer FNN" "$BUYER_IP" || sudo docker logs --tail 30 "$BUYER_CONTAINER"
