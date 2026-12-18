@@ -10,14 +10,14 @@
 
 Selling digital products online today has four glaring problems:
 
-- **High platform fees** (up to 10–21% on indie digital products)
-- **Slow payouts** (multi-day or bi-weekly settlement holds)
-- **Fraudulent chargebacks** (buyers download the file, then dispute the card charge—costing creators up to $30 per dispute)
-- **Server-side file leaks** (platforms hold creators' unencrypted files in plaintext)
+- **High platform fees** - up to 10–21% on indie digital products
+- **Slow payouts** - multi-day or bi-weekly settlement holds
+- **Fraudulent chargebacks** - buyers download the file, then dispute the card charge—costing creators up to $30 per dispute.
+- **Server-side file leaks** - platforms hold creators' unencrypted files in plaintext.
 
 **Cartly** solves all four using **Nervos Fiber Network** and **2-of-2 Zero-Knowledge End-to-End Encryption (E2EE)**.
 
-Creators upload a digital file, their browser encrypts it locally with AES-256-GCM before upload, and Cartly immediately generates a shareable payment link (`/pay/[slug]#<linkKey>`). Buyers pay in **CKB**, **SUSD**, or **CUSD** over Nervos Fiber Network with sub-second finality. The moment the Fiber invoice settles, the payment preimage unlocks the server's key share so the buyer decrypts and SHA-256-verifies the file locally in their browser. Cartly never sees the plaintext file, and buyers can mint a permanent, verifiable **Spore V2 DOB receipt** on CKB L1.
+Creators upload a digital file, their browser encrypts it locally with AES-256-GCM before upload, and Cartly immediately generates a shareable payment link (`/pay/[slug]#<linkKey>`). Buyers pay in **CKB**, **SUSD**, or **CUSD** over Nervos Fiber Network with sub-second finality. The moment the Fiber invoice settles, the payment preimage unlocks the server's key share so the buyer decrypts and SHA-256-verifies the file locally in their browser. Cartly never sees the plaintext file, and buyers can mint a permanent verifiable **Spore V2 DOB receipt** on CKB L1.
 
 ---
 
@@ -27,8 +27,8 @@ Creators upload a digital file, their browser encrypts it locally with AES-256-G
 
 1. Open the **[Live Demo Store](https://cartly.incepture.dev/demo)**.
 2. Choose either the **CKB** or **CUSD (CartlyUSD stablecoin)** digital product and open its hosted checkout link (`/pay/[slug]#<linkKey>`).
-3. Click **Pay with Demo Wallet** (routes a real Fiber payment from our hosted Pudge Testnet Demo Buyer FNN to our Merchant FNN) or pay the BOLT-style Fiber invoice directly from any Pudge Fiber wallet.
-4. Watch the invoice settle in sub-second finality via live Fiber `get_invoice` polling, automatically unwrap the server share with the Fiber preimage, decrypt the AES-256-GCM ciphertext in-browser, and verify the SHA-256 digest.
+3. Click **Pay with Demo Wallet**. It routes a real Fiber payment from our hosted Pudge Testnet Demo Buyer FNN to our Merchant FNN or pay the Fiber invoice directly from any Pudge Fiber wallet.
+4. Watch the invoice settle in sub-second finality via live Fiber `get_invoice` polling, automatically unwrap the server share with the Fiber preimage, decrypt the AES-256-GCM ciphertext in your browser, and verify the SHA-256 digest.
 5. Download the decrypted file, download the **SHA-256 PDF receipt**, and optionally click **Mint Spore DOB Receipt** to mint a permanent on-chain receipt on CKB Pudge testnet.
 
 ### Option B: Full Merchant Flow
@@ -36,7 +36,7 @@ Creators upload a digital file, their browser encrypts it locally with AES-256-G
 1. Open the **[Merchant Dashboard](https://cartly.incepture.dev/app/overview)** and sign in with a **JoyID Passkey** (via Nervos CCC), an **EVM wallet**, or **Email + Password**.
 2. Go to **Products -> New Product**, select a file, choose **CKB**, **SUSD**, or **CUSD**, and publish. Notice encryption happens locally in your browser before the ciphertext blob uploads.
 3. Copy your short `/pay/[slug]#<22-char-key>` checkout link, download your offline `.txt` key card or `.json` E2EE Key Vault backup, and explore **Sales**, **CSV/PDF Statements**, **HMAC-SHA256 Webhooks**, **Payouts**, and **Bring-Your-Own FNN (BYO-FNN)** in **Settings**.
-4. Need testnet stablecoins? Claim free CartlyUSD on CKB Pudge testnet at **[cartly.incepture.dev/faucet](https://cartly.incepture.dev/faucet)**.
+4. You can claim free CartlyUSD on CKB Pudge testnet at **[cartly.incepture.dev/faucet](https://cartly.incepture.dev/faucet)**.
 
 ### Option C: One-Command Local Setup
 
@@ -107,17 +107,17 @@ Full interactive technical documentation is also hosted at **[cartly.incepture.d
 ### Additional Protocol & Security Highlights
 
 - **Custom Onion Records:** Every Fiber payment attaches deterministic metadata in the user-defined TLV range (`0x3e9` = `ORDER_ID`, `0x3ea` = `PRODUCT_TYPE`, `0x3eb` = `COMMITMENT` SHA-256 digest)—keeping buyer PII out of the onion.
-- **On-Chain Spore V2 DOB Receipts:** `POST /api/orders/[orderId]/mint-spore` mints a canonical `cartly-receipt-v1` JSON Spore DOB on CKB Pudge testnet via `@ckb-ccc/spore`, sponsoring CKB cell capacity and L1 fees directly to the buyer's CKB address.
-- **JoyID Passkey & Multi-Wallet Auth:** `@ckb-ccc/connector-react` (`ccc.Signer.verifyMessage()`) for JoyID passkeys & CKB wallets, EIP-6963 + `viem` for EVM wallets, and scrypt email/password auth—unified behind single-use 5-minute HMAC nonce challenges and HttpOnly versioned session cookies.
+- **Onchain Spore V2 DOB Receipts:** `POST /api/orders/[orderId]/mint-spore` mints a canonical `cartly-receipt-v1` JSON Spore DOB on CKB Pudge testnet via `@ckb-ccc/spore`, sponsoring CKB cell capacity and L1 fees directly to the buyer's CKB address.
+- **JoyID Passkey & Multi-Wallet Authentication:** `@ckb-ccc/connector-react` (`ccc.Signer.verifyMessage()`) for JoyID passkeys & CKB wallets, EIP-6963 + `viem` for EVM wallets, and scrypt email/password auth—unified behind single-use 5-minute HMAC nonce challenges and HttpOnly versioned session cookies.
 - **Self-Custodial BYO-FNN:** Merchants can plug their own HTTPS Fiber Node RPC URL (`customFnnRpcUrl`, SSRF-validated) into Settings so payouts route directly through their own channels.
-- **Security Hardening:** Hardened across 3 audit rounds (0 Semgrep findings) with socket-level DNS-pinned SSRF protection on webhooks & BYO-FNN, `X-Cartly-Signature` HMAC-SHA256 webhooks, 128-bit CSPRNG order IDs + hashed buyer tokens, atomic PostgreSQL idempotency locks, formula-neutralized CSV statements, and 150+ automated Vitest tests.
+- **Security Hardening:** Hardened across 3 audit rounds with socket-level DNS-pinned SSRF protection on webhooks & BYO-FNN, `X-Cartly-Signature` HMAC-SHA256 webhooks, 128-bit CSPRNG order IDs + hashed buyer tokens, atomic PostgreSQL idempotency locks, formula-neutralized CSV statements, and 150+ automated Vitest tests.
 
 ---
 
 ## 4. Target Users, Market Research & Product-Market Fit
 
 ### Target Users
-Independent digital creators, indie software developers, designers, researchers, and educators selling high-margin digital goods (UI kits, templates, codebases, ebooks, datasets, AI workflows)—especially the millions of skilled creators across **140+ non-Stripe countries** (APAC, LATAM, Africa, Eastern Europe) who face steep cross-border fees, payout freezes, and account bans.
+Independent digital creators, indie software developers, designers, researchers, and educators selling high-margin digital goods, especially the millions of skilled creators across **140+ non-Stripe countries** who face steep cross-border fees, payout freezes, and account bans.
 
 ### 2026 Market Context & Competitive Gap
 The global creator economy reached **$387.83B in 2026** and is projected to grow to **$2.12T by 2034 (23.63% CAGR)**, with ~42% of independent creators selling direct-to-consumer digital goods. Meanwhile, legacy rails have become more restrictive and expensive:
@@ -141,11 +141,11 @@ We keep our settlement architecture 100% transparent:
 | :--- | :--- | :--- |
 | **Fiber Invoice Creation & Settlement (`CKB`, `SUSD`, `CUSD`)** | **Live on Pudge Testnet** | Runs on dual Dockerized `nervos/fiber:0.10.1` nodes (`cartly-fnn-merchant` + `cartly-fnn-buyer`) |
 | **2-of-2 Zero-Knowledge E2EE Encryption & Decryption** | **Live** | 100% client-side Web Crypto AES-256-GCM, offline `.txt` key cards, `.json` & encrypted cloud Key Vault |
-| **Spore V2 DOB On-Chain Receipts & CUSD Faucet** | **Live on Pudge L1** | Real L1 transactions signed and broadcast via `@ckb-ccc/core` & `@ckb-ccc/spore` |
+| **Spore V2 DOB Onchain Receipts & CUSD Faucet** | **Live on Pudge L1** | Real L1 transactions signed and broadcast via `@ckb-ccc/core` & `@ckb-ccc/spore` |
 | **JoyID Passkey / CKB CCC / EVM / Email Auth** | **Live** | Server-verified signatures & versioned HttpOnly sessions |
 | **Webhooks, PDF Receipts, CSV/PDF Statements, BYO-FNN** | **Live** | HMAC-SHA256 webhooks, SSRF-hardened DNS pinning, accounting exports |
 | **One-Click "Pay with Demo Wallet" Relay** | **Hosted Testnet Relay** | Routes a real Fiber payment via Cartly's hosted Demo Buyer FNN because there is no shared public LSP during the hackathon; buyers can also pay any invoice directly from their own Fiber wallet |
-| **`RUSD` Stablecoin Channel** | **Disabled (UI greyed out)** | Pudge testnet RUSD faucet was unavailable; replaced by live `SUSD` and `CUSD` channels |
+| **`RUSD` Stablecoin Channel** | **Disabled** | Pudge testnet RUSD faucet was unavailable; replaced by live `SUSD` and `CUSD` channels |
 | **Local Dev Fallback (without local FNN containers)** | **Optional Dev Simulation** | Enabled only in local dev when `CARTLY_ALLOW_SIMULATED_SETTLEMENT=true` so judges can test locally without syncing a Fiber node |
 
 ---
@@ -167,7 +167,7 @@ We keep our settlement architecture 100% transparent:
 
 ## 7. Team & Development Checks
 
-Built by **Young John** ([@deyoungjohn](https://github.com/deyoungjohn)) for the **Show Me the Use Case: Fiber Network Product Hackathon**.
+Built by **Young John** ([@deyoungjohn](https://github.com/deyoungjohn)) and Ero Isaac for the **Show Me the Use Case: Fiber Network Product Hackathon**.
 
 ### Verification Commands
 
