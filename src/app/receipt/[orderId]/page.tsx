@@ -73,7 +73,10 @@ export default async function PublicReceiptPage({
       : null;
 
   const settledAtDisplay = formatSettledTime(order.paidAt);
-  const fulfillmentDisplay = order.fulfillmentStatus.replace(/_/g, " ");
+  const fulfillmentDisplay = (() => {
+    const cleaned = order.fulfillmentStatus.replace(/_/g, " ").toLowerCase();
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  })();
   const { explorerUrl } = await resolveOrderExplorerInfo({
     asset: order.asset,
     channelFundingTxHash: order.channelFundingTxHash,
@@ -198,7 +201,7 @@ export default async function PublicReceiptPage({
             {decodedRecords ? (
               <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <dt className="text-muted">
-                  Fiber custom_records Commitment (SHA-256)
+                  Fiber Receipt Commitment (SHA-256)
                 </dt>
                 <dd>
                   <CopyableHash value={decodedRecords.commitment} tone="teal" />

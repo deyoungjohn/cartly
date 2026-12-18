@@ -755,7 +755,7 @@ export function NewProductForm() {
                         label: "SUSD (Sapa USD Stablecoin)",
                         description: udtStatus.susdReady
                           ? "Live Pudge SUSD xUDT channel ready"
-                          : "Pudge community stablecoin (8 decimals) · 500 SUSD faucet",
+                          : "Pudge community stablecoin (8 decimals) | 500 SUSD faucet",
                         badge: udtStatus.susdReady ? "Live" : "Pudge xUDT",
                       },
                       {
@@ -768,15 +768,12 @@ export function NewProductForm() {
                       },
                       {
                         value: "RUSD",
-                        label: "RUSD (Legacy Stablecoin)",
+                        label: "RUSD (Stablecoin)",
                         description: udtStatus.rusdReady
                           ? "Live Pudge RUSD xUDT channel ready"
-                          : "Legacy testnet stablecoin (6 decimals)",
-                        badge: udtStatus.rusdReady
-                          ? "Live"
-                          : udtStatus.rusdConfigured
-                            ? "Configured"
-                            : "Legacy",
+                          : "Currently unavailable on testnet",
+                        badge: udtStatus.rusdReady ? "Live" : "Unavailable",
+                        disabled: !udtStatus.rusdReady,
                       },
                     ]}
                   />

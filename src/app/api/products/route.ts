@@ -219,14 +219,14 @@ export async function POST(req: NextRequest) {
       if (e2eeClientEncrypted) {
         if (!e2eeEncryptedBlob) {
           return NextResponse.json(
-            { error: "Zero-Knowledge E2EE upload requires an encryptedBlob" },
+            { error: "Encrypted file data is missing. Please re-select your file and try again." },
             { status: 400 }
           );
         }
         const serverShare = Buffer.from(e2eeServerShareB64, "base64");
         if (serverShare.byteLength !== 32) {
           return NextResponse.json(
-            { error: "Zero-Knowledge E2EE upload requires a 32-byte serverShare" },
+            { error: "Encryption key data is incomplete. Please refresh and try uploading again." },
             { status: 400 }
           );
         }
