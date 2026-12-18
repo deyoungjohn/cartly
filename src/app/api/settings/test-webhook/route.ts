@@ -4,10 +4,11 @@ import {
   isAuthError,
   requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   assertSafeWebhookUrl,
-  getSsrfSafeDispatcher,
   signWebhookPayload,
+  ssrfSafeFetch,
 } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
@@ -15,6 +16,19 @@ export const runtime = "nodejs";
 export async function POST() {
   try {
     const merchant = await requireAuthenticatedMerchant();
+    const rl = checkRateLimit({
+      namespace: "settings:test-webhook",
+      key: merchant.id,
+      limit: 10,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many webhook test requests. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     if (!merchant.webhookUrl) {
       return NextResponse.json(
         { error: "Save a Webhook URL first before sending a test event" },
@@ -22,9 +36,8 @@ export async function POST() {
       );
     }
 
-    let safeUrl: URL;
     try {
-      safeUrl = await assertSafeWebhookUrl(merchant.webhookUrl);
+      await assertSafeWebhookUrl(merchant.webhookUrl);
     } catch (err) {
       return NextResponse.json(
         {
@@ -52,7 +65,7 @@ export async function POST() {
     const rawBody = JSON.stringify(payload);
     const { header } = signWebhookPayload(merchant.webhookSecret, rawBody);
 
-    const res = await fetch(safeUrl.toString(), {
+    const res = await ssrfSafeFetch(merchant.webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -60,10 +73,7 @@ export async function POST() {
         "X-Cartly-Event": "order.paid",
       },
       body: rawBody,
-      redirect: "error",
-      signal: AbortSignal.timeout(8_000),
-      // @ts-expect-error Node fetch supports undici dispatcher
-      dispatcher: getSsrfSafeDispatcher(),
+      timeoutMs: 8_000,
     });
 
     return NextResponse.json({

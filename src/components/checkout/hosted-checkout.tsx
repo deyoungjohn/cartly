@@ -57,11 +57,13 @@ interface DigitalUnlockPayload {
 }
 
 function makeClientKey(prefix: string): string {
-  const rand =
-    typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID().replace(/-/g, "")
-      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
-  return `${prefix}_${rand}`;
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `${prefix}_${globalThis.crypto.randomUUID().replace(/-/g, "")}`;
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${prefix}_${hex}`;
 }
 
 function formatCountdown(msRemaining: number): string {
@@ -167,7 +169,11 @@ export function HostedCheckout({
       setSession(next);
       try {
         if (next) {
-          localStorage.setItem(storageKey, JSON.stringify(next));
+          // R2-M3: Never persist buyer downloadToken in localStorage;
+          // the order-scoped HttpOnly cookie authenticates reloads safely.
+          const { downloadToken: _omit, ...safeForStorage } = next;
+          void _omit;
+          localStorage.setItem(storageKey, JSON.stringify(safeForStorage));
         } else {
           localStorage.removeItem(storageKey);
         }

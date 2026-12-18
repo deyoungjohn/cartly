@@ -3,7 +3,7 @@ import {
   PUDGE_SUSD_UDT_SCRIPT,
   type SupportedAsset,
 } from "@/lib/assets";
-import { assertSafeWebhookUrl, getSsrfSafeDispatcher } from "@/lib/webhooks";
+import { assertSafeWebhookUrl, ssrfSafeFetch } from "@/lib/webhooks";
 import type {
   FiberCurrency,
   GetInvoiceResult,
@@ -121,27 +121,32 @@ export class FiberRpcClient {
     }
 
     const id = this.nextId++;
+    const body = JSON.stringify({
+      jsonrpc: "2.0",
+      id,
+      method,
+      params,
+    });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const init: RequestInit & { dispatcher?: unknown } = {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id,
-          method,
-          params,
-        }),
-        redirect: "error",
-        signal: controller.signal,
-      };
-      if (this.enforcePublicHttps && this.fetchImpl === fetch) {
-        init.dispatcher = getSsrfSafeDispatcher();
-      }
-
-      const response = await this.fetchImpl(this.rpcUrl, init);
+      const response =
+        this.enforcePublicHttps && this.fetchImpl === fetch
+          ? await ssrfSafeFetch(this.rpcUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+              timeoutMs: this.timeoutMs,
+              signal: controller.signal,
+            })
+          : await this.fetchImpl(this.rpcUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+              redirect: "error",
+              signal: controller.signal,
+            });
 
       if (!response.ok) {
         throw new Error(

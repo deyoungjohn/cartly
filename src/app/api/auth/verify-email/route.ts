@@ -43,10 +43,11 @@ export async function POST(req: NextRequest) {
     }
 
     const tokenHash = hashEmailVerificationToken(parsed.data.token);
+    const now = new Date();
     const merchant = await db.merchant.findFirst({
       where: {
         emailVerificationTokenHash: tokenHash,
-        emailVerificationExpiresAt: { gt: new Date() },
+        emailVerificationExpiresAt: { gt: now },
       },
     });
 
@@ -78,13 +79,20 @@ export async function POST(req: NextRequest) {
       committedEmail = merchant.pendingEmail;
     }
 
-    const now = new Date();
     const shouldSendWelcome = !merchant.welcomeEmailSentAt;
 
-    const updated = await db.merchant.update({
-      where: { id: merchant.id },
+    // R2-M5: Atomically consume the single-use verification token and rotate
+    // sessionVersion when an email address change is committed.
+    const claimed = await db.merchant.updateMany({
+      where: {
+        id: merchant.id,
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpiresAt: { gt: new Date() },
+      },
       data: {
-        ...(committedEmail ? { email: committedEmail } : {}),
+        ...(committedEmail
+          ? { email: committedEmail, sessionVersion: { increment: 1 } }
+          : {}),
         pendingEmail: null,
         emailVerified: true,
         emailVerifiedAt: now,
@@ -93,6 +101,26 @@ export async function POST(req: NextRequest) {
         ...(shouldSendWelcome ? { welcomeEmailSentAt: now } : {}),
       },
     });
+
+    if (claimed.count !== 1) {
+      return NextResponse.json(
+        {
+          error:
+            "This activation link has already been used or expired. Request a new activation email below.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db.merchant.findUnique({
+      where: { id: merchant.id },
+    });
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Unable to activate email right now." },
+        { status: 500 }
+      );
+    }
 
     if (shouldSendWelcome) {
       void sendMerchantWelcomeEmail({

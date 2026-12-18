@@ -1,10 +1,25 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { seedDemoStore } from "@/lib/demo-seed";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(req);
+    const rl = checkRateLimit({
+      namespace: "demo:seed",
+      key: clientIp,
+      limit: 5,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many demo seed requests. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const { merchant, digital, stablecoinDigital } = await seedDemoStore();
     return NextResponse.json({
       ok: true,

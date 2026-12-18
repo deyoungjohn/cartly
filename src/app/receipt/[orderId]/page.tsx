@@ -81,13 +81,14 @@ export default async function PublicReceiptPage({
     asset: order.asset,
     channelFundingTxHash: order.channelFundingTxHash,
   });
-  const initialSpore = order.sporeTxHash
-    ? {
-        explorerUrl: buildExplorerTxUrl(order.sporeTxHash),
-        ownerAddress: order.sporeOwnerAddress ?? null,
-        mintedAt: order.sporeMintedAt?.toISOString() ?? null,
-      }
-    : null;
+  const initialSpore =
+    order.sporeTxHash && order.sporeTxHash !== "PENDING" && order.sporeId
+      ? {
+          explorerUrl: buildExplorerTxUrl(order.sporeTxHash),
+          ownerAddress: order.sporeOwnerAddress ?? null,
+          mintedAt: order.sporeMintedAt?.toISOString() ?? null,
+        }
+      : null;
   const sporeConfigured = isSporeMintConfigured();
 
   if (effectiveStatus !== "PAID") {

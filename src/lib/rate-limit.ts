@@ -8,10 +8,10 @@ interface RateLimitBucket {
 }
 
 const buckets = new Map<string, RateLimitBucket>();
-const MAX_BUCKETS = 10_000;
+export const MAX_RATE_LIMIT_BUCKETS = 10_000;
 
 function pruneExpired(now: number): void {
-  if (buckets.size < MAX_BUCKETS) return;
+  if (buckets.size < MAX_RATE_LIMIT_BUCKETS) return;
   for (const [key, entry] of buckets.entries()) {
     if (entry.resetAt <= now) {
       buckets.delete(key);
@@ -36,6 +36,8 @@ export interface RateLimitObjectParams {
 
 /**
  * Lightweight sliding-window rate limiter keyed by endpoint + client identifier.
+ * Strictly bounds memory to MAX_RATE_LIMIT_BUCKETS via expired-entry pruning
+ * followed by oldest-entry eviction.
  */
 export function checkRateLimit(params: RateLimitObjectParams): RateLimitResult;
 export function checkRateLimit(
@@ -64,6 +66,12 @@ export function checkRateLimit(
   pruneExpired(now);
   const existing = buckets.get(bucketKey);
   if (!existing || existing.resetAt <= now) {
+    if (!existing && buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey !== undefined) {
+        buckets.delete(oldestKey);
+      }
+    }
     buckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
     const retry = Math.ceil(windowMs / 1000);
     return {
@@ -99,11 +107,17 @@ export function resetRateLimitBuckets(): void {
   buckets.clear();
 }
 
+/** Returns current in-memory bucket count (for testing bounded eviction). */
+export function getRateLimitBucketCount(): number {
+  return buckets.size;
+}
+
 /**
  * Extracts the trusted client IP behind our reverse proxy (Caddy/Nginx).
- * Prefers X-Real-IP (overwritten by the proxy from $remote_addr), then falls
- * back to the rightmost X-Forwarded-For hop (added by our proxy) — never the
- * leftmost client-spoofable entry.
+ * Prefers X-Real-IP (overwritten by the proxy from $remote_addr), trusts
+ * CF-Connecting-IP only when TRUST_CF_CONNECTING_IP=true, and falls back to
+ * the rightmost X-Forwarded-For hop (added by our proxy) — never the leftmost
+ * client-spoofable entry.
  */
 export function getTrustedClientIp(
   request: NextRequest | Request
@@ -111,8 +125,10 @@ export function getTrustedClientIp(
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
 
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+  if (process.env.TRUST_CF_CONNECTING_IP === "true") {
+    const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+  }
 
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {

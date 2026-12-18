@@ -34,15 +34,16 @@ export function verifyBuyerDownloadToken(
   return timingSafeEqual(a, b);
 }
 
+/**
+ * Extracts the buyer download token strictly from the `x-download-token` header
+ * or the order-scoped HttpOnly cookie — never from URL query parameters.
+ */
 export function extractDownloadTokenFromRequest(
   req: NextRequest,
   orderId: string
 ): string | null {
   const headerToken = req.headers.get("x-download-token")?.trim();
   if (headerToken) return headerToken;
-
-  const queryToken = req.nextUrl.searchParams.get("token")?.trim();
-  if (queryToken) return queryToken;
 
   const cookieToken = req.cookies.get(downloadTokenCookieName(orderId))?.value?.trim();
   if (cookieToken) return cookieToken;

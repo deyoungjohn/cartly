@@ -17,7 +17,8 @@ function scryptAsync(password: string, salt: string): Promise<Buffer> {
   });
 }
 
-// Pre-computed dummy salt/hash used to equalize timing when a login email does not exist.
+// Pre-computed dummy salt/hash used to equalize timing when a login email does not exist
+// or belongs to a wallet-only account without a scrypt password hash.
 const DUMMY_SALT = "00112233445566778899aabbccddeeff";
 
 export async function hashPasswordAsync(password: string): Promise<string> {
@@ -31,9 +32,15 @@ export async function verifyPasswordAsync(
   storedHash: string
 ): Promise<boolean> {
   const parts = storedHash.split(":");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  if (parts.length !== 3 || parts[0] !== "scrypt") {
+    await runDummyPasswordCheck(password);
+    return false;
+  }
   const [, salt, hexHash] = parts;
-  if (!salt || !/^[0-9a-f]+$/i.test(hexHash)) return false;
+  if (!salt || !/^[0-9a-f]+$/i.test(hexHash)) {
+    await runDummyPasswordCheck(password);
+    return false;
+  }
 
   const derived = await scryptAsync(password, salt);
   const expected = Buffer.from(hexHash, "hex");

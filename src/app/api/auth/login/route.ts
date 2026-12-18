@@ -44,16 +44,32 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailRl = checkRateLimit({
-      namespace: "auth:login:email",
-      key: parsed.data.email,
+    // Per-(IP, email) limit prevents single-IP brute force without letting one
+    // attacker IP lock out a legitimate merchant signing in from another IP.
+    const pairRl = checkRateLimit({
+      namespace: "auth:login:pair",
+      key: `${clientIp}:${parsed.data.email}`,
       limit: 8,
       windowMs: 15 * 60 * 1000,
     });
-    if (!emailRl.allowed) {
+    if (!pairRl.allowed) {
       return NextResponse.json(
         { error: "Too many sign-in attempts for this account. Please wait and try again." },
-        { status: 429, headers: { "Retry-After": String(emailRl.retryAfterSec) } }
+        { status: 429, headers: { "Retry-After": String(pairRl.retryAfterSec) } }
+      );
+    }
+
+    // Higher global per-email ceiling throttles distributed credential stuffing.
+    const globalEmailRl = checkRateLimit({
+      namespace: "auth:login:email-global",
+      key: parsed.data.email,
+      limit: 30,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!globalEmailRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts for this account. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(globalEmailRl.retryAfterSec) } }
       );
     }
 

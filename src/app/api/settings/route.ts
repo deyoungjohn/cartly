@@ -18,6 +18,7 @@ import {
   normalizeWalletAddress,
   requireAuthenticatedMerchant,
 } from "@/lib/merchant-session";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { assertSafeWebhookUrl } from "@/lib/webhooks";
 
 export const runtime = "nodejs";
@@ -190,7 +191,19 @@ export async function PATCH(req: NextRequest) {
 
     if (parsed.data.email !== undefined && parsed.data.email !== "") {
       const candidate = parsed.data.email;
-      if (candidate !== merchant.email) {
+      if (candidate !== merchant.email && candidate !== merchant.pendingEmail) {
+        const emailRl = checkRateLimit({
+          namespace: "settings:email-change",
+          key: merchant.id,
+          limit: 3,
+          windowMs: 60 * 60 * 1000,
+        });
+        if (!emailRl.allowed) {
+          return NextResponse.json(
+            { error: "Too many email change requests. Please wait before trying again." },
+            { status: 429, headers: { "Retry-After": String(emailRl.retryAfterSec) } }
+          );
+        }
         const taken = await db.merchant.findFirst({
           where: {
             OR: [{ email: candidate }, { pendingEmail: candidate }],

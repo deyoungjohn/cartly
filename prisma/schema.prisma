@@ -238,7 +238,7 @@ model FaucetClaim {
   createdAt     DateTime @default(now())
 
   @@index([address, createdAt])
-  @@index([asset, lockHash])
+  @@unique([asset, lockHash])
   @@index([ipHash, createdAt])
 }
 

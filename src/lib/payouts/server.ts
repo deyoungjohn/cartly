@@ -167,14 +167,15 @@ export function parsePayoutCsvLines(rawCsv: string): {
  */
 export async function getAvailableBalancesMinorUnits(
   merchantId: string,
-  excludePayoutId?: string
+  excludePayoutId?: string,
+  client: Pick<typeof db, "order" | "payout"> = db
 ): Promise<AssetMinorUnitTotals> {
   const [paidOrders, committedPayouts] = await Promise.all([
-    db.order.findMany({
+    client.order.findMany({
       where: { merchantId, status: "PAID" },
       select: { asset: true, amount: true },
     }),
-    db.payout.findMany({
+    client.payout.findMany({
       where: {
         merchantId,
         status: { in: ["WAITING", "PROCESSING", "COMPLETED"] },

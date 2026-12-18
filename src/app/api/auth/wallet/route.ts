@@ -15,6 +15,7 @@ import {
   findMerchantByWallet,
   findOrCreateWalletMerchant,
   getActiveMerchant,
+  getAppBaseUrl,
   isValidWalletAddress,
   normalizeWalletAddress,
   signMerchantSessionToken,
@@ -42,6 +43,22 @@ const ConnectWalletSchema = z.object({
     .optional(),
   cccSignature: CccSignatureSchema.optional(),
 });
+
+function resolveExpectedWalletOrigin(request: Request): string {
+  const configuredOrigin = new URL(getAppBaseUrl()).origin;
+  if (process.env.NODE_ENV === "production") {
+    return configuredOrigin;
+  }
+  const reqOrigin = request.headers.get("origin")?.trim();
+  if (reqOrigin) {
+    try {
+      return new URL(reqOrigin).origin;
+    } catch {
+      // fall through
+    }
+  }
+  return configuredOrigin;
+}
 
 export async function POST(request: Request) {
   try {
@@ -77,6 +94,21 @@ export async function POST(request: Request) {
       !active.isDemo &&
       (parsed.data.bindToCurrent || !active.merchant.walletAddress);
 
+    // R2-L2: Require email verification before linking a wallet to an email/password account
+    if (
+      isBindingToAuthenticatedAccount &&
+      active.merchant.passwordHash !== "wallet-authenticated" &&
+      !active.merchant.emailVerified
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Verify your email address before linking a wallet to your merchant account.",
+        },
+        { status: 403 }
+      );
+    }
+
     const cookieStore = await cookies();
     const nonceCookie = cookieStore.get(WALLET_NONCE_COOKIE_NAME)?.value;
 
@@ -107,18 +139,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const expectedOrigin = resolveExpectedWalletOrigin(request);
+
     const valid = hasCccProof
       ? await verifyCccWalletSignature({
           address: normalized,
           message: parsed.data.message!,
           cccSignature: parsed.data.cccSignature!,
           expectedNonce,
+          expectedOrigin,
         })
       : await verifyEvmWalletSignature({
           address: normalized,
           message: parsed.data.message!,
           signature: parsed.data.signature!,
           expectedNonce,
+          expectedOrigin,
         });
 
     if (!valid) {
