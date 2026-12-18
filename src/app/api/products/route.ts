@@ -25,12 +25,17 @@ import {
   MAX_PRODUCT_IMAGES,
   resolveProductImageUrls,
 } from "@/lib/product-images";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  deleteEncryptedBlob,
+  deleteProductImage,
   generateBlobKey,
   generateProductImageKey,
   putEncryptedBlob,
   putProductImage,
 } from "@/lib/storage";
+
+const MAX_PRODUCTS_PER_MERCHANT = 100;
 
 export const runtime = "nodejs";
 const MAX_DIGITAL_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -84,6 +89,28 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const merchant = await requireAuthenticatedMerchant();
+    const rl = checkRateLimit({
+      namespace: "products:create",
+      key: merchant.id,
+      limit: 20,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many product creations. Please wait before adding more products." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
+    const existingCount = await db.product.count({
+      where: { merchantId: merchant.id },
+    });
+    if (existingCount >= MAX_PRODUCTS_PER_MERCHANT) {
+      return NextResponse.json(
+        { error: `Maximum of ${MAX_PRODUCTS_PER_MERCHANT} products per store reached.` },
+        { status: 400 }
+      );
+    }
     if (!merchant.walletAddress && merchant.slug !== "nusantara-studio") {
       return NextResponse.json(
         {
@@ -308,48 +335,60 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // All validation passed — now write images and encrypted blob to disk
+    // All validation passed — write images and encrypted blob, cleaning up orphans on failure
     const savedImageKeys: string[] = [];
-    for (const img of validatedImages) {
-      const key = generateProductImageKey(slug, img.ext);
-      await putProductImage(key, img.bytes);
-      savedImageKeys.push(key);
+    let blobKeyWritten: string | null = null;
+    let savedImageUrls: string[] = [];
+    let created;
+    try {
+      for (const img of validatedImages) {
+        const key = generateProductImageKey(slug, img.ext);
+        await putProductImage(key, img.bytes);
+        savedImageKeys.push(key);
+      }
+      savedImageUrls = savedImageKeys.map(buildProductImageUrl);
+      const savedImageKeysJson = JSON.stringify(savedImageKeys);
+      const coverImageUrl = savedImageUrls[0] ?? null;
+
+      // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR mask).
+      // Cartly never receives plaintext, FEK, or linkKey.
+      const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
+      const blobKey = generateBlobKey(slug);
+      await putEncryptedBlob(blobKey, encryptedBlob);
+      blobKeyWritten = blobKey;
+
+      created = await db.product.create({
+        data: {
+          merchantId: merchant.id,
+          slug: parsed.data.slug,
+          type: "DIGITAL",
+          title: parsed.data.title,
+          description: parsed.data.description,
+          imageUrl: coverImageUrl,
+          imageKeys: savedImageKeysJson,
+          priceDisplay: parsed.data.priceDisplay,
+          priceAmount: parsed.data.priceAmount,
+          asset: parsed.data.asset,
+          encryptedBlobKey: blobKey,
+          encryptedFek,
+          e2eeClientEncrypted,
+          e2eeKeyCommitment,
+          fileName: parsed.data.fileName,
+          fileSizeBytes: parsed.data.fileSizeBytes,
+          fileMimeType: parsed.data.fileMimeType,
+          fileSha256: parsed.data.fileSha256,
+          stockCount: null,
+          showInventory: false,
+          collectShippingAddress: false,
+        },
+      });
+    } catch (persistErr) {
+      await Promise.all([
+        ...savedImageKeys.map((k) => deleteProductImage(k)),
+        ...(blobKeyWritten ? [deleteEncryptedBlob(blobKeyWritten)] : []),
+      ]);
+      throw persistErr;
     }
-    const savedImageUrls = savedImageKeys.map(buildProductImageUrl);
-    const savedImageKeysJson = JSON.stringify(savedImageKeys);
-    const coverImageUrl = savedImageUrls[0] ?? null;
-
-    // For E2EE products, encryptedFek wraps ONLY serverShare (FEK XOR mask).
-    // Cartly never receives plaintext, FEK, or linkKey.
-    const encryptedFek = wrapFekForStorage(keyMaterialToWrap, masterKey);
-    const blobKey = generateBlobKey(slug);
-    await putEncryptedBlob(blobKey, encryptedBlob);
-
-    const created = await db.product.create({
-      data: {
-        merchantId: merchant.id,
-        slug: parsed.data.slug,
-        type: "DIGITAL",
-        title: parsed.data.title,
-        description: parsed.data.description,
-        imageUrl: coverImageUrl,
-        imageKeys: savedImageKeysJson,
-        priceDisplay: parsed.data.priceDisplay,
-        priceAmount: parsed.data.priceAmount,
-        asset: parsed.data.asset,
-        encryptedBlobKey: blobKey,
-        encryptedFek,
-        e2eeClientEncrypted,
-        e2eeKeyCommitment,
-        fileName: parsed.data.fileName,
-        fileSizeBytes: parsed.data.fileSizeBytes,
-        fileMimeType: parsed.data.fileMimeType,
-        fileSha256: parsed.data.fileSha256,
-        stockCount: null,
-        showInventory: false,
-        collectShippingAddress: false,
-      },
-    });
 
     return NextResponse.json(
       {

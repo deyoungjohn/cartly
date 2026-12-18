@@ -159,6 +159,17 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: unknown }).code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: "That email address is already linked to another merchant account." },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/auth/verify-email failed:", err);
     return NextResponse.json(
       { error: "Unable to activate email right now." },

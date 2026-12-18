@@ -204,6 +204,15 @@ function hasExactLine(message: string, expectedLine: string): boolean {
   return lines.some((line) => line.trim() === expectedLine);
 }
 
+function hasExactLineCaseInsensitive(
+  message: string,
+  expectedLine: string
+): boolean {
+  const target = expectedLine.toLowerCase();
+  const lines = message.split(/\r?\n/);
+  return lines.some((line) => line.trim().toLowerCase() === target);
+}
+
 function getCkbClientForAddress(address: string): ccc.Client {
   return address.toLowerCase().startsWith("ckb1")
     ? new ccc.ClientPublicMainnet()
@@ -387,7 +396,9 @@ export async function verifyEvmWalletSignature(params: {
   ) {
     return false;
   }
-  if (!params.message.toLowerCase().includes(params.address.toLowerCase())) {
+  if (
+    !hasExactLineCaseInsensitive(params.message, `Address: ${params.address}`)
+  ) {
     return false;
   }
 
@@ -429,7 +440,12 @@ export async function verifyCccWalletSignature(params: {
     return false;
   }
 
-  if (!params.message.toLowerCase().includes(params.address.toLowerCase())) {
+  const addressMatched = params.expectedNonce
+    ? hasExactLineCaseInsensitive(params.message, `Address: ${params.address}`)
+    : hasExactLineCaseInsensitive(params.message, `Address: ${params.address}`) ||
+      hasExactLineCaseInsensitive(params.message, `Payer: ${params.address}`) ||
+      params.message.toLowerCase().includes(params.address.toLowerCase());
+  if (!addressMatched) {
     return false;
   }
 

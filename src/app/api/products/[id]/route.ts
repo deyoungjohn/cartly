@@ -13,7 +13,8 @@ import {
   resolveProductImageUrls,
 } from "@/lib/product-images";
 import { decimalPriceToMinorUnits } from "@/lib/slug";
-import { generateProductImageKey, putProductImage } from "@/lib/storage";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { deleteProductImage, generateProductImageKey, putProductImage } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -38,6 +39,18 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const merchant = await requireAuthenticatedMerchant();
+    const rl = checkRateLimit({
+      namespace: "products:update",
+      key: merchant.id,
+      limit: 60,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many product updates. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
     const existing = await db.product.findFirst({
       where: { id, merchantId: merchant.id },
     });
@@ -121,6 +134,8 @@ export async function PATCH(
 
     let nextImageKeysJson: string | undefined;
     let nextImageUrl: string | null | undefined;
+    let addedImageKeys: string[] = [];
+    let removedImageKeys: string[] = [];
 
     if (keepImageUrls !== null || uploadedImages.length > 0) {
       const existingKeys = parseProductImageKeys(existing.imageKeys);
@@ -173,35 +188,45 @@ export async function PATCH(
         validatedImages.push({ bytes, ext: detectedExt });
       }
 
-      const addedKeys: string[] = [];
+      removedImageKeys = existingKeys.filter((k) => !keptKeys.includes(k));
       for (const img of validatedImages) {
         const key = generateProductImageKey(existing.slug, img.ext);
         await putProductImage(key, img.bytes);
-        addedKeys.push(key);
+        addedImageKeys.push(key);
       }
 
-      const finalKeys = [...keptKeys, ...addedKeys];
+      const finalKeys = [...keptKeys, ...addedImageKeys];
       nextImageKeysJson = JSON.stringify(finalKeys);
       nextImageUrl = finalKeys[0] ? buildProductImageUrl(finalKeys[0]) : null;
     }
 
-    const updated = await db.product.update({
-      where: { id: existing.id },
-      data: {
-        active: parsed.data.active,
-        title: parsed.data.title,
-        description: parsed.data.description,
-        priceDisplay: parsed.data.priceDisplay,
-        priceAmount: nextPriceAmount,
-        asset: parsed.data.asset,
-        ...(parsed.data.e2eeKeyCommitment && existing.e2eeClientEncrypted && !existing.e2eeKeyCommitment
-          ? { e2eeKeyCommitment: parsed.data.e2eeKeyCommitment.toLowerCase() }
-          : {}),
-        ...(nextImageKeysJson !== undefined
-          ? { imageKeys: nextImageKeysJson, imageUrl: nextImageUrl }
-          : {}),
-      },
-    });
+    let updated;
+    try {
+      updated = await db.product.update({
+        where: { id: existing.id },
+        data: {
+          active: parsed.data.active,
+          title: parsed.data.title,
+          description: parsed.data.description,
+          priceDisplay: parsed.data.priceDisplay,
+          priceAmount: nextPriceAmount,
+          asset: parsed.data.asset,
+          ...(parsed.data.e2eeKeyCommitment && existing.e2eeClientEncrypted && !existing.e2eeKeyCommitment
+            ? { e2eeKeyCommitment: parsed.data.e2eeKeyCommitment.toLowerCase() }
+            : {}),
+          ...(nextImageKeysJson !== undefined
+            ? { imageKeys: nextImageKeysJson, imageUrl: nextImageUrl }
+            : {}),
+        },
+      });
+    } catch (updateErr) {
+      await Promise.all(addedImageKeys.map((k) => deleteProductImage(k)));
+      throw updateErr;
+    }
+
+    if (removedImageKeys.length > 0) {
+      void Promise.all(removedImageKeys.map((k) => deleteProductImage(k)));
+    }
 
     // Never return internal key material (encryptedFek, encryptedBlobKey) in API responses
     return NextResponse.json({

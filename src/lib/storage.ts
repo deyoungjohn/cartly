@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -53,6 +53,18 @@ export async function getEncryptedBlob(
   return readFile(targetPath);
 }
 
+export async function deleteEncryptedBlob(
+  key: string,
+  baseDir = DEFAULT_LOCAL_DIR
+): Promise<void> {
+  try {
+    const targetPath = resolveSafeBlobPath(key, baseDir);
+    await unlink(targetPath);
+  } catch {
+    // Best-effort cleanup (ignore ENOENT or already-deleted blobs)
+  }
+}
+
 // Store product images inside DEFAULT_LOCAL_DIR ("storage/blobs/product-images")
 // so they persist across container rebuilds on the mounted cartly_blobs volume.
 const DEFAULT_IMAGES_DIR = path.join(DEFAULT_LOCAL_DIR, "product-images");
@@ -90,5 +102,17 @@ export async function getProductImage(
       return readFile(legacyPath);
     }
     throw err;
+  }
+}
+
+export async function deleteProductImage(
+  key: string,
+  baseDir = DEFAULT_IMAGES_DIR
+): Promise<void> {
+  try {
+    const targetPath = resolveSafeBlobPath(key, baseDir);
+    await unlink(targetPath);
+  } catch {
+    // Best-effort cleanup (ignore ENOENT)
   }
 }

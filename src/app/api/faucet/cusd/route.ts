@@ -22,7 +22,7 @@ import {
   normalizePudgeAddress,
   resolvePudgeLockHash,
 } from "@/lib/faucet/cusd";
-import { getTrustedClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getTrustedClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,11 +49,40 @@ async function withFaucetLock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function GET() {
+let cachedTreasuryInfo: {
+  value: Awaited<ReturnType<typeof getCusdFaucetTreasuryInfo>>;
+  expiresAt: number;
+} | null = null;
+const TREASURY_CACHE_TTL_MS = 30_000;
+
+async function getCachedTreasuryInfo() {
+  const now = Date.now();
+  if (cachedTreasuryInfo && cachedTreasuryInfo.expiresAt > now) {
+    return cachedTreasuryInfo.value;
+  }
+  const value = await getCusdFaucetTreasuryInfo();
+  cachedTreasuryInfo = { value, expiresAt: now + TREASURY_CACHE_TTL_MS };
+  return value;
+}
+
+export async function GET(req: NextRequest) {
+  const clientIp = getTrustedClientIp(req);
+  const rl = checkRateLimit({
+    namespace: "faucet:status",
+    key: clientIp,
+    limit: 60,
+    windowMs: 60 * 1000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many faucet status requests. Please wait a moment." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   try {
     const dailySince = new Date(Date.now() - FAUCET_DAILY_WINDOW_MS);
     const [treasury, totalClaims, dailyClaims, recentClaims] = await Promise.all([
-      getCusdFaucetTreasuryInfo(),
+      getCachedTreasuryInfo(),
       db.faucetClaim.count({ where: { asset: "CUSD" } }),
       db.faucetClaim.count({
         where: { asset: "CUSD", createdAt: { gte: dailySince } },
@@ -147,6 +176,15 @@ export async function POST(req: NextRequest) {
     }
 
     const lockHash = await resolvePudgeLockHash(address);
+    if (!lockHash) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not derive a valid Nervos CKB lock script for that testnet address.",
+        },
+        { status: 400 }
+      );
+    }
     const ipHash = hashClientIp(getTrustedClientIp(req));
 
     return await withFaucetLock(async () => {
@@ -248,6 +286,19 @@ export async function POST(req: NextRequest) {
       );
     });
   } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: unknown }).code === "P2002"
+    ) {
+      return NextResponse.json(
+        {
+          error: `This wallet address has already claimed its permanent ${CUSD_WALLET_HARD_CAP_TOKENS} CUSD lifetime cap.`,
+        },
+        { status: 429 }
+      );
+    }
     console.error("POST /api/faucet/cusd failed:", err);
     const isUnconfigured =
       err instanceof Error && err.message.includes("not configured");
