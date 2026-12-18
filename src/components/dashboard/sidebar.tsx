@@ -447,7 +447,7 @@ function SidebarBody({
           <form role="search" onSubmit={handleSubmit} className="relative">
             <FloatingLabelInput
               id="sidebar-nav-search"
-              label="Search everything..."
+              label="Search"
               aria-label="Search pages, settings, products, and cards"
               value={query}
               onFocus={() => {
@@ -497,7 +497,7 @@ function SidebarBody({
                     return (
                       <div key={entry.id}>
                         {showHeader ? (
-                          <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted first:pt-1">
+                          <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold text-muted first:pt-1">
                             {entry.category}
                           </p>
                         ) : null}
@@ -558,7 +558,7 @@ function SidebarBody({
               collapsed ? "justify-center" : ""
             }`}
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-container font-heading text-xs font-bold text-accent-text">
+            <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent-container font-heading text-xs font-semibold text-accent-text">
               {getInitials(session.merchant.name)}
             </span>
             {collapsed ? null : (
@@ -615,7 +615,7 @@ function FloatingMobileDock() {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 py-2 text-[10.5px] font-semibold transition-all duration-150 ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 py-2 text-[10.5px] font-semibold transition-colors duration-150 ${
                 active
                   ? "bg-accent text-accent-ink shadow-xs"
                   : "text-muted hover:bg-surface-2/70 hover:text-fg"

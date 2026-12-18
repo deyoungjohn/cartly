@@ -599,7 +599,7 @@ export function NewProductForm() {
           <Card className="p-5 sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
-                  <span className="text-[12px] font-semibold uppercase tracking-wider text-accent-text">
+                  <span className="text-[12px] font-semibold text-accent-text">
                     Zero-Knowledge Digital Product
                   </span>
                   <h2 className="mt-1 font-heading text-lg font-semibold text-fg">
@@ -675,7 +675,7 @@ export function NewProductForm() {
                           className="size-full object-cover"
                         />
                         {idx === 0 ? (
-                          <span className="absolute left-1.5 top-1.5 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink shadow-xs">
+                          <span className="absolute left-1.5 top-1.5 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink shadow-xs">
                             Cover
                           </span>
                         ) : (

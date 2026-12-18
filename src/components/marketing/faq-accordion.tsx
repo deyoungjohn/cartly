@@ -133,7 +133,7 @@ export function FaqAccordion({
 
                     <span
                       aria-hidden="true"
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-300 ${
                         isOpen
                           ? "rotate-45 border-accent/40 bg-accent-container text-accent-text"
                           : "rotate-0 border-line bg-transparent text-muted"

@@ -622,7 +622,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
 
       <div className="mt-5 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+          <span className="text-[11.5px] font-semibold text-muted">
             Vault unlock method
           </span>
           <div
@@ -639,7 +639,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                 setPendingWalletAction(null);
                 setError(null);
               }}
-              className={`flex-1 cursor-pointer rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 ${
+              className={`flex-1 cursor-pointer rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-colors duration-200 ${
                 keyMode === "wallet"
                   ? "border border-line bg-surface text-fg shadow-xs"
                   : "border border-transparent text-muted hover:text-fg"
@@ -663,7 +663,7 @@ export function E2eeVaultCard({ embedded = false }: { embedded?: boolean }) {
                 setPendingWalletAction(null);
                 setError(null);
               }}
-              className={`flex-1 rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`flex-1 rounded-[9px] px-3.5 py-2 text-[13px] font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-45 ${
                 keyMode === "passphrase"
                   ? "border border-line bg-surface text-fg shadow-xs"
                   : "cursor-pointer border border-transparent text-muted hover:text-fg"

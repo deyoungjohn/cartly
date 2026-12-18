@@ -1008,7 +1008,7 @@ export function HostedCheckout({
                 type="button"
                 onClick={() => setActiveImageIdx(idx)}
                 aria-label={`View product image ${idx + 1}`}
-                className={`relative size-14 shrink-0 overflow-hidden rounded-[10px] border-2 transition-all ${
+                className={`relative size-14 shrink-0 overflow-hidden rounded-[10px] border-2 transition-colors ${
                   idx === activeImageIdx
                     ? "border-accent ring-2 ring-accent/25"
                     : "border-line opacity-70 hover:opacity-100"
@@ -1073,15 +1073,15 @@ export function HostedCheckout({
             </button>
           </div>
           {/* Two-tone Theme-Aware Product + Amount Card */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_20px_44px_-22px_rgba(0,0,0,0.28)]">
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-[20px] border border-line bg-surface shadow-card">
             <div className="flex min-w-0 items-center gap-3.5 bg-surface px-4 py-4 text-fg sm:px-5">
               <CartlyLogo className="size-10 shrink-0 rounded-[11px] shadow-sm" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate font-heading text-[18px] font-bold tracking-tight text-fg sm:text-[21px]">
+                  <h1 className="truncate font-heading text-[18px] font-semibold tracking-tight text-fg sm:text-[21px]">
                     {product.title}
                   </h1>
-                  <span className="rounded-full bg-accent-container px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-text">
+                  <span className="rounded-full bg-accent-container px-2.5 py-0.5 text-[10px] font-semibold text-accent-text">
                     {product.type}
                   </span>
                 </div>
@@ -1092,10 +1092,10 @@ export function HostedCheckout({
             </div>
 
             <div className="flex flex-col items-end justify-center border-l border-line bg-surface-2 px-4 py-3.5 text-fg sm:px-6">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              <span className="text-[11px] font-medium text-muted">
                 Amount due
               </span>
-              <p className="mt-0.5 font-heading text-2xl font-bold leading-none tracking-tight tabular-nums text-fg sm:text-[30px]">
+              <p className="mt-0.5 font-heading text-2xl font-semibold leading-none tracking-tight tabular-nums text-fg sm:text-[30px]">
                 {product.priceDisplay}
                 <span className="ml-1 text-[0.45em] font-semibold text-accent-text">
                   {product.asset}
@@ -1365,7 +1365,7 @@ export function HostedCheckout({
                       productGalleryBlock
                     ) : (
                       <div className="w-full rounded-[16px] border border-line bg-surface-2/35 p-5 text-left">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        <p className="text-[11px] font-semibold text-muted">
                           {product.merchantName}
                         </p>
                         <h2 className="mt-1 font-heading text-xl font-semibold text-fg">
@@ -1385,10 +1385,10 @@ export function HostedCheckout({
 
                     {/* Single-chain Fiber PayHero */}
                     <div className="my-auto flex flex-col items-center gap-2 py-2">
-                      <span className="font-heading text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
+                      <span className="font-heading text-[11px] font-semibold text-muted">
                         Send exact amount on Nervos Fiber
                       </span>
-                      <p className="font-heading text-4xl font-bold tracking-tight tabular-nums text-fg sm:text-5xl">
+                      <p className="font-heading text-4xl font-semibold tracking-tight tabular-nums text-fg sm:text-5xl">
                         {product.priceDisplay}{" "}
                         <span className="text-[0.45em] font-semibold text-muted">
                           {product.asset}

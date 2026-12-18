@@ -545,7 +545,7 @@ export function WalletConnectModal({
         {session.authenticated ? (
           <div className="mt-5 space-y-4">
             <div className="rounded-xl border border-line bg-surface-2/60 p-3.5 text-[13px]">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              <p className="text-[11px] font-medium text-muted">
                 Active Store
               </p>
               <p className="mt-1 font-heading text-[15px] font-semibold text-fg">
@@ -608,7 +608,7 @@ export function WalletConnectModal({
                 {showEvmPicker && evmProviders.length > 1 ? (
                   <div className="space-y-1.5 rounded-xl border border-line bg-surface-2/60 p-2.5">
                     <div className="flex items-center justify-between px-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <span className="text-[11px] font-semibold text-muted">
                         Choose EVM Wallet
                       </span>
                       <button
@@ -945,7 +945,7 @@ export function WalletConnectModal({
                 {showEvmPicker && evmProviders.length > 1 ? (
                   <div className="space-y-1.5 rounded-xl border border-line bg-surface-2/60 p-2.5">
                     <div className="flex items-center justify-between px-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <span className="text-[11px] font-semibold text-muted">
                         Choose EVM Wallet
                       </span>
                       <button

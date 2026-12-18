@@ -99,7 +99,7 @@ export function PayoutWalletGate({
           {busy ? "Linking wallet..." : "Connect Browser Wallet (MetaMask / EVM)"}
         </button>
 
-        <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted">
+        <div className="flex items-center gap-3 text-[11px] text-muted">
           <span className="h-px flex-1 bg-line" />
           <span>or enter payout address</span>
           <span className="h-px flex-1 bg-line" />

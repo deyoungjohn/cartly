@@ -392,14 +392,14 @@ export function AnimatedToastStack({
     >
       <div
         className={cn(
-          "pointer-events-auto w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[20px] border border-line bg-surface/95 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.55)] backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          "pointer-events-auto w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[20px] border border-line bg-surface/95 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.55)] backdrop-blur-md transition-[transform,opacity,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         )}
       >
         <div className="flex flex-col divide-y divide-line/80">
           {displayed.map((toast) => (
             <div
               key={toast.id}
-              className="flex items-start gap-3 px-3.5 py-3 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              className="flex items-start gap-3 px-3.5 py-3 transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
             >
               <div className="mt-0.5">
                 <ToastStatusIcon status={toast.status} />

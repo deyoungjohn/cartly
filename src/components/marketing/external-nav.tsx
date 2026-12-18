@@ -122,7 +122,7 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
           className="flex shrink-0 items-center gap-2.5"
         >
           <CartlyLogo className="size-8" />
-          <span className="font-heading text-[18px] font-bold tracking-tight text-fg">
+          <span className="font-heading text-[18px] font-semibold tracking-tight text-fg">
             Cartly
           </span>
         </Link>
@@ -259,7 +259,7 @@ export function ExternalNav({ extra }: { extra?: React.ReactNode } = {}) {
           <div className="absolute inset-x-0 top-[72px] rounded-2xl border border-line bg-surface p-4 shadow-card lg:hidden">
             {MENUS.map((m) => (
               <div key={m.label} className="mb-3">
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <p className="mb-1 text-[11px] font-semibold text-muted">
                   {m.label}
                 </p>
                 <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">

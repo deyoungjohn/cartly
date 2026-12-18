@@ -335,7 +335,7 @@ export function MorphingTabs<T extends string = string>({
               disabled={item.disabled}
               onClick={() => onValueChange(item.id)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-200",
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[12.5px] font-semibold transition-colors duration-200",
                 isActive
                   ? "border-accent bg-accent text-accent-ink shadow-xs"
                   : "border-line bg-surface text-muted hover:border-muted/50 hover:text-fg"
