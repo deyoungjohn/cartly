@@ -178,9 +178,14 @@ export async function ssrfSafeFetch(
 
   return new Promise<SsrfSafeResponse>((resolve, reject) => {
     let settled = false;
+    let wallTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = (err: Error | null, res?: SsrfSafeResponse) => {
       if (settled) return;
       settled = true;
+      if (wallTimer) {
+        clearTimeout(wallTimer);
+        wallTimer = null;
+      }
       if (err) reject(err);
       else resolve(res!);
     };
@@ -193,6 +198,7 @@ export async function ssrfSafeFetch(
         path: `${safeUrl.pathname}${safeUrl.search}`,
         method: options.method ?? "POST",
         headers,
+        agent: false,
         lookup: createSsrfSafeLookup(dnsLookup),
         timeout: timeoutMs,
         signal: options.signal,
@@ -233,6 +239,11 @@ export async function ssrfSafeFetch(
         });
       }
     );
+
+    // R3-M1: Enforce total wall-clock timeout (prevents Slowloris trickle attacks)
+    wallTimer = setTimeout(() => {
+      req.destroy(new Error(`Outbound HTTPS request timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
 
     req.on("timeout", () => {
       req.destroy(new Error(`Outbound HTTPS request timed out after ${timeoutMs}ms`));

@@ -447,8 +447,13 @@ cmd_setup_stablecoin() {
   buyer_key_b64="$(base64 -w0 "$buyer_key_file" 2>/dev/null || base64 "$buyer_key_file" | tr -d '\n')"
 
   echo "=== [1/4] Issuing Pudge testnet CUSD xUDT stablecoin (${mint_amount} CUSD, 8 decimals) via CCC ==="
+  local tmp_issue_env
+  tmp_issue_env="$(mktemp)"
+  chmod 600 "$tmp_issue_env"
+  printf 'ISSUER_KEY_B64=%s\nFIBER_SECRET_KEY_PASSWORD=%s\n' "$buyer_key_b64" "$FIBER_SECRET_KEY_PASSWORD" > "$tmp_issue_env"
   local issue_json
-  issue_json="$(sudo docker exec -e "ISSUER_KEY_B64=${buyer_key_b64}" -e "FIBER_SECRET_KEY_PASSWORD=${FIBER_SECRET_KEY_PASSWORD}" cartly-web npx tsx scripts/issue-testnet-xudt.ts --amount "$mint_amount" --json | tail -n 1)"
+  issue_json="$(sudo docker exec --env-file "$tmp_issue_env" cartly-web npx tsx scripts/issue-testnet-xudt.ts --amount "$mint_amount" --json | tail -n 1)"
+  rm -f "$tmp_issue_env"
   echo "Issuance result: ${issue_json}"
 
   local udt_json code_hash hash_type args dep_ch dep_ht dep_args

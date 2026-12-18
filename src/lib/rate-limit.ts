@@ -7,14 +7,26 @@ interface RateLimitBucket {
   resetAt: number;
 }
 
-const buckets = new Map<string, RateLimitBucket>();
+const namespaceBuckets = new Map<string, Map<string, RateLimitBucket>>();
 export const MAX_RATE_LIMIT_BUCKETS = 10_000;
+export const MAX_BUCKETS_PER_NAMESPACE = 2_000;
+const PRUNE_INTERVAL_MS = 30_000;
 
-function pruneExpired(now: number): void {
-  if (buckets.size < MAX_RATE_LIMIT_BUCKETS) return;
-  for (const [key, entry] of buckets.entries()) {
-    if (entry.resetAt <= now) {
-      buckets.delete(key);
+let totalBuckets = 0;
+let lastPruneAt = 0;
+
+function pruneExpired(now: number, force = false): void {
+  if (!force && now - lastPruneAt < PRUNE_INTERVAL_MS) return;
+  lastPruneAt = now;
+  for (const [ns, map] of namespaceBuckets.entries()) {
+    for (const [key, entry] of map.entries()) {
+      if (entry.resetAt <= now) {
+        map.delete(key);
+        totalBuckets = Math.max(0, totalBuckets - 1);
+      }
+    }
+    if (map.size === 0) {
+      namespaceBuckets.delete(ns);
     }
   }
 }
@@ -35,9 +47,10 @@ export interface RateLimitObjectParams {
 }
 
 /**
- * Lightweight sliding-window rate limiter keyed by endpoint + client identifier.
- * Strictly bounds memory to MAX_RATE_LIMIT_BUCKETS via expired-entry pruning
- * followed by oldest-entry eviction.
+ * Lightweight sliding-window rate limiter partitioned by namespace so floods in
+ * one namespace (e.g., distinct emails) cannot evict active per-IP or payout
+ * buckets in another namespace. Throttles expired-entry scans to avoid O(N)
+ * work on every call under saturation.
  */
 export function checkRateLimit(params: RateLimitObjectParams): RateLimitResult;
 export function checkRateLimit(
@@ -50,10 +63,18 @@ export function checkRateLimit(
   options?: { limit: number; windowMs: number },
   nowArg?: number
 ): RateLimitResult {
-  const bucketKey =
+  const namespace =
     typeof keyOrParams === "string"
-      ? keyOrParams
-      : `${keyOrParams.namespace}:${keyOrParams.key}`;
+      ? (keyOrParams.includes(":")
+          ? keyOrParams.slice(0, keyOrParams.lastIndexOf(":"))
+          : "default")
+      : keyOrParams.namespace;
+  const key =
+    typeof keyOrParams === "string"
+      ? (keyOrParams.includes(":")
+          ? keyOrParams.slice(keyOrParams.lastIndexOf(":") + 1)
+          : keyOrParams)
+      : keyOrParams.key;
   const limit =
     typeof keyOrParams === "string" ? options!.limit : keyOrParams.limit;
   const windowMs =
@@ -63,16 +84,46 @@ export function checkRateLimit(
       ? (nowArg ?? Date.now())
       : (keyOrParams.now ?? Date.now());
 
-  pruneExpired(now);
-  const existing = buckets.get(bucketKey);
+  if (totalBuckets >= MAX_RATE_LIMIT_BUCKETS) {
+    pruneExpired(now);
+  }
+
+  let map = namespaceBuckets.get(namespace);
+  if (!map) {
+    map = new Map<string, RateLimitBucket>();
+    namespaceBuckets.set(namespace, map);
+  }
+
+  const existing = map.get(key);
   if (!existing || existing.resetAt <= now) {
-    if (!existing && buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
-      const oldestKey = buckets.keys().next().value;
-      if (oldestKey !== undefined) {
-        buckets.delete(oldestKey);
+    if (!existing) {
+      // Enforce per-namespace isolation cap first so one namespace cannot evict others
+      if (map.size >= MAX_BUCKETS_PER_NAMESPACE) {
+        const oldestKey = map.keys().next().value;
+        if (oldestKey !== undefined) {
+          map.delete(oldestKey);
+          totalBuckets = Math.max(0, totalBuckets - 1);
+        }
       }
+      // Enforce global memory cap across namespaces by evicting from the largest namespace
+      if (totalBuckets >= MAX_RATE_LIMIT_BUCKETS) {
+        let largestMap: Map<string, RateLimitBucket> | null = null;
+        for (const candidate of namespaceBuckets.values()) {
+          if (!largestMap || candidate.size > largestMap.size) {
+            largestMap = candidate;
+          }
+        }
+        if (largestMap && largestMap.size > 0) {
+          const oldestKey = largestMap.keys().next().value;
+          if (oldestKey !== undefined) {
+            largestMap.delete(oldestKey);
+            totalBuckets = Math.max(0, totalBuckets - 1);
+          }
+        }
+      }
+      totalBuckets += 1;
     }
-    buckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
+    map.set(key, { count: 1, resetAt: now + windowMs });
     const retry = Math.ceil(windowMs / 1000);
     return {
       allowed: true,
@@ -104,12 +155,14 @@ export function checkRateLimit(
 
 /** Clears in-memory rate-limit buckets (for deterministic unit tests). */
 export function resetRateLimitBuckets(): void {
-  buckets.clear();
+  namespaceBuckets.clear();
+  totalBuckets = 0;
+  lastPruneAt = 0;
 }
 
 /** Returns current in-memory bucket count (for testing bounded eviction). */
 export function getRateLimitBucketCount(): number {
-  return buckets.size;
+  return totalBuckets;
 }
 
 /**

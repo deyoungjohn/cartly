@@ -84,7 +84,14 @@ export async function executeL1PayoutTransfer(params: {
 
   const client = new ccc.ClientPublicTestnet({ url: getCkbTestnetRpcUrl() });
   const signer = new ccc.SignerCkbPrivateKey(client, privKey);
-  const recipientAddrObj = await ccc.Address.fromString(recipient, client);
+  let recipientAddrObj: ccc.Address;
+  try {
+    recipientAddrObj = await ccc.Address.fromString(recipient, client);
+  } catch (err) {
+    throw new L1PreBroadcastError(
+      err instanceof Error ? err.message : "Could not parse recipient CKB address."
+    );
+  }
 
   if (params.asset === "CKB") {
     if (amountBigInt < MIN_CKB_CELL_SHANNONS) {
@@ -120,11 +127,18 @@ export async function executeL1PayoutTransfer(params: {
   }
 
   if (params.asset === "CUSD") {
-    const typeScript = await ccc.Script.fromKnownScript(
-      client,
-      ccc.KnownScript.XUdt,
-      PUDGE_CUSD_UDT_SCRIPT.args as ccc.Hex
-    );
+    let typeScript: ccc.Script;
+    try {
+      typeScript = await ccc.Script.fromKnownScript(
+        client,
+        ccc.KnownScript.XUdt,
+        PUDGE_CUSD_UDT_SCRIPT.args as ccc.Hex
+      );
+    } catch (err) {
+      throw new L1PreBroadcastError(
+        err instanceof Error ? err.message : "Could not resolve CUSD xUDT script."
+      );
+    }
 
     const tx = ccc.Transaction.from({
       outputs: [
@@ -156,11 +170,18 @@ export async function executeL1PayoutTransfer(params: {
   }
 
   if (params.asset === "SUSD") {
-    const typeScript = await ccc.Script.fromKnownScript(
-      client,
-      ccc.KnownScript.XUdt,
-      PUDGE_SUSD_UDT_SCRIPT.args as ccc.Hex
-    );
+    let typeScript: ccc.Script;
+    try {
+      typeScript = await ccc.Script.fromKnownScript(
+        client,
+        ccc.KnownScript.XUdt,
+        PUDGE_SUSD_UDT_SCRIPT.args as ccc.Hex
+      );
+    } catch (err) {
+      throw new L1PreBroadcastError(
+        err instanceof Error ? err.message : "Could not resolve SUSD xUDT script."
+      );
+    }
 
     const tx = ccc.Transaction.from({
       outputs: [

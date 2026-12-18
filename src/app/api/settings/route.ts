@@ -149,6 +149,18 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const merchant = await requireAuthenticatedMerchant();
+    const generalRl = checkRateLimit({
+      namespace: "settings:update",
+      key: merchant.id,
+      limit: 30,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!generalRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many settings updates. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(generalRl.retryAfterSec) } }
+      );
+    }
     const body = await req.json();
     const parsed = updateSettingsSchema.safeParse(body);
     if (!parsed.success) {

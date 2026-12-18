@@ -121,6 +121,7 @@ export async function sendTransactionalEmail(
         subject: input.subject,
         html: input.html,
       }),
+      signal: AbortSignal.timeout(10_000),
     });
 
     const data = (await res.json().catch(() => ({}))) as {
