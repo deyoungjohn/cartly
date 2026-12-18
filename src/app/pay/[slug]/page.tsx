@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { HostedCheckout } from "@/components/checkout/hosted-checkout";
 import { resolveProductImageUrls } from "@/lib/product-images";
+import { isSporeMintConfigured } from "@/lib/spore/receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function PayProductPage({
   return (
     <HostedCheckout
       embedded={embed === "true"}
+      sporeConfigured={isSporeMintConfigured()}
       product={{
         id: product.id,
         slug: product.slug,

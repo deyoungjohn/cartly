@@ -23,8 +23,10 @@ import {
   importMerchantKeyBackupJson,
 } from "@/lib/crypto/browser";
 
-const DEMO_DIGITAL_SLUG = "sea-fintech-ui-kit";
-const DEMO_DIGITAL_LINK_KEY = "Y2FydGx5LWRlbW8temswMQ";
+const DEMO_LINK_KEYS: Record<string, string> = {
+  "sea-fintech-ui-kit": "Y2FydGx5LWRlbW8temswMQ",
+  "fiber-commerce-playbook": "Y2FydGx5LWRlbW8temswMg",
+};
 
 export interface ProductListItem {
   id: string;
@@ -255,7 +257,7 @@ export function ProductsView() {
     void vaultVersion;
     const localKey = getMerchantLinkKey(item.slug);
     if (localKey) return localKey;
-    if (item.slug === DEMO_DIGITAL_SLUG) return DEMO_DIGITAL_LINK_KEY;
+    if (DEMO_LINK_KEYS[item.slug]) return DEMO_LINK_KEYS[item.slug];
     return null;
   };
 
@@ -299,13 +301,13 @@ export function ProductsView() {
 
   const handleExportVault = () => {
     const keys = { ...getAllMerchantLinkKeys() };
-    if (
-      products.some(
-        (p) => p.slug === DEMO_DIGITAL_SLUG && p.e2eeClientEncrypted
-      ) &&
-      !keys[DEMO_DIGITAL_SLUG]
-    ) {
-      keys[DEMO_DIGITAL_SLUG] = DEMO_DIGITAL_LINK_KEY;
+    for (const [slug, demoKey] of Object.entries(DEMO_LINK_KEYS)) {
+      if (
+        products.some((p) => p.slug === slug && p.e2eeClientEncrypted) &&
+        !keys[slug]
+      ) {
+        keys[slug] = demoKey;
+      }
     }
     const count = Object.keys(keys).length;
     if (count === 0) {

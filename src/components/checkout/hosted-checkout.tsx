@@ -5,6 +5,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckoutStatusTrack } from "@/components/checkout/status-track";
+import { MintSporeCard } from "@/components/receipt/mint-spore-card";
 import { DotMatrixLoader } from "@/components/ui/dot-matrix-loader";
 import { Icon } from "@/components/ui/icons";
 import { FloatingLabelInput } from "@/components/spectrumui/floating-label-input";
@@ -76,9 +77,11 @@ function formatCountdown(msRemaining: number): string {
 export function HostedCheckout({
   product,
   embedded = false,
+  sporeConfigured = false,
 }: {
   product: CheckoutProductData;
   embedded?: boolean;
+  sporeConfigured?: boolean;
 }) {
   const storageKey = checkoutStorageKey(product.slug);
 
@@ -1494,15 +1497,20 @@ export function HostedCheckout({
 
                         {product.isDemoProduct ? (
                           /* Demo Store ONLY: 1-Click Demo Wallet CTA */
-                          <button
-                            type="button"
-                            onClick={handleDemoWalletPay}
-                            disabled={busy}
-                            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
-                          >
-                            <Icon name="wallet" className="size-4" />
-                            Pay {product.priceDisplay} {product.asset} with Demo Wallet
-                          </button>
+                          <div className="flex w-full flex-col gap-2">
+                            <button
+                              type="button"
+                              onClick={handleDemoWalletPay}
+                              disabled={busy}
+                              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-accent px-5 text-[14px] font-semibold text-accent-ink shadow-sm transition-colors hover:bg-accent-hover disabled:opacity-50"
+                            >
+                              <Icon name="wallet" className="size-4" />
+                              Pay {product.priceDisplay} {product.asset} with Demo Wallet
+                            </button>
+                            <p className="text-[11.5px] leading-relaxed text-muted">
+                              Clicking <strong>Pay with Demo Wallet</strong> dispatches a real Nervos Fiber payment from Cartly&apos;s hosted testnet Buyer Node to the Merchant Node.
+                            </p>
+                          </div>
                         ) : (
                           /* Live Merchant Checkout: JoyID Passkey / CKB Wallet (CCC) + EVM Wallet + Native Fiber QR */
                           <div className="flex w-full flex-col gap-2">
@@ -1636,6 +1644,15 @@ export function HostedCheckout({
                       </dd>
                     </div>
                   </dl>
+
+                  <div className="w-full text-left">
+                    <MintSporeCard
+                      orderId={session.orderId}
+                      initialSpore={null}
+                      sporeConfigured={sporeConfigured}
+                      embedded
+                    />
+                  </div>
 
                   <div className="flex w-full flex-col gap-2.5 sm:flex-row">
                     <Link
