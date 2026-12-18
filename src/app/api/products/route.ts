@@ -356,6 +356,7 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
+    console.error("POST /api/products failed:", err);
     const message = err instanceof Error ? err.message : "Failed to create product";
     return NextResponse.json({ error: message }, { status: 400 });
   }

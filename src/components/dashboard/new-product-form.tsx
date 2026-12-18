@@ -86,11 +86,38 @@ function formatEta(seconds: number | null): string | null {
   return `~${mins}m ${secs}s left`;
 }
 
+function formatUploadError(
+  status: number,
+  data: Record<string, unknown>
+): string {
+  if (typeof data.error === "string" && data.error) {
+    return data.error;
+  }
+  if (status === 413) {
+    return "This upload is too large. Try a smaller file or fewer product images.";
+  }
+  if (status === 408 || status === 504) {
+    return "The upload timed out before finishing. Check your connection and try again.";
+  }
+  if (status === 502 || status === 503) {
+    return "We couldn't save your product right now. Please try again in a moment.";
+  }
+  if (status === 0) {
+    return "Your connection dropped during the upload. Please try again.";
+  }
+  return "We couldn't create your product right now. Please try again.";
+}
+
 function uploadFormWithProgress(
   url: string,
   form: FormData,
   onProgress: (state: UploadProgressState) => void
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: Record<string, unknown>;
+  rawText: string;
+}> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const startedAt = performance.now();
@@ -154,6 +181,7 @@ function uploadFormWithProgress(
         ok: xhr.status >= 200 && xhr.status < 300,
         status: xhr.status,
         data: parsed,
+        rawText: (xhr.responseText || "").slice(0, 300),
       });
     });
 
@@ -343,7 +371,7 @@ export function NewProductForm() {
     setUploadProgress(null);
 
     try {
-      let uploadRes: { ok: boolean; status: number; data: Record<string, unknown> };
+      let uploadRes: { ok: boolean; status: number; data: Record<string, unknown>; rawText: string };
       let linkKeyForCreated: string | null = null;
 
       if (!file) {
@@ -396,11 +424,12 @@ export function NewProductForm() {
 
       const data = uploadRes.data;
       if (!uploadRes.ok) {
-        throw new Error(
-          typeof data.error === "string" && data.error
-            ? data.error
-            : "Failed to create product"
-        );
+        console.error("[cartly] POST /api/products failed", {
+          status: uploadRes.status,
+          data,
+          rawText: uploadRes.rawText,
+        });
+        throw new Error(formatUploadError(uploadRes.status, data));
       }
 
       const product = data.product as CreatedProductResult;
