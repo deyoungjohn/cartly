@@ -8,6 +8,7 @@ export interface MorphSelectOption<T extends string = string> {
   label: string;
   description?: string;
   badge?: string;
+  disabled?: boolean;
 }
 
 export interface MorphSelectProps<T extends string = string> {
@@ -88,14 +89,26 @@ export function MorphSelect<T extends string = string>({
         setOpen(false);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActiveIdx((i) => (i + 1) % options.length);
+        setActiveIdx((i) => {
+          for (let step = 1; step <= options.length; step++) {
+            const next = (i + step) % options.length;
+            if (!options[next]?.disabled) return next;
+          }
+          return i;
+        });
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setActiveIdx((i) => (i - 1 + options.length) % options.length);
+        setActiveIdx((i) => {
+          for (let step = 1; step <= options.length; step++) {
+            const next = (i - step + options.length) % options.length;
+            if (!options[next]?.disabled) return next;
+          }
+          return i;
+        });
       } else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         const opt = options[activeIdx];
-        if (opt) {
+        if (opt && !opt.disabled) {
           onChange(opt.value);
           setOpen(false);
         }
@@ -180,22 +193,32 @@ export function MorphSelect<T extends string = string>({
       >
         {options.map((opt, idx) => {
           const isSelected = opt.value === value;
-          const isActive = idx === activeIdx;
+          const isDisabled = Boolean(opt.disabled);
+          const isActive = idx === activeIdx && !isDisabled;
           return (
             <button
               key={opt.value}
               type="button"
               role="option"
+              disabled={isDisabled}
               aria-selected={isSelected}
-              onMouseEnter={() => setActiveIdx(idx)}
+              aria-disabled={isDisabled || undefined}
+              onMouseEnter={() => {
+                if (!isDisabled) setActiveIdx(idx);
+              }}
               onClick={() => {
+                if (isDisabled) return;
                 onChange(opt.value);
                 setOpen(false);
               }}
               className={cn(
                 "flex w-full items-center justify-between gap-3 rounded-[11px] px-3 py-2.5 text-left transition-colors duration-150",
-                isActive ? "bg-surface-2" : "bg-transparent",
-                isSelected && "bg-accent-container/60"
+                isDisabled
+                  ? "cursor-not-allowed opacity-45"
+                  : isActive
+                    ? "bg-surface-2"
+                    : "bg-transparent",
+                isSelected && !isDisabled && "bg-accent-container/60"
               )}
             >
               <span className="min-w-0 flex-1">

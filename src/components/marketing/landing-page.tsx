@@ -684,7 +684,7 @@ export function LandingPage() {
                   {
                     title: "Verifiable Receipt Issued",
                     badge: "SHA-256",
-                    meta: "custom_records anchored on Fiber onion",
+                    meta: "Receipt commitment anchored on Fiber",
                     tone: "bg-crypto-bg text-crypto-accent",
                   },
                 ].map((ev) => (

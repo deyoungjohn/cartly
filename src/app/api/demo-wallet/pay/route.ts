@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
     if (order.status !== "PENDING") {
       return NextResponse.json(
-        { error: `Order is already ${order.status}` },
+        { error: `Order is already ${order.status.toLowerCase()}.` },
         { status: 409 }
       );
     }

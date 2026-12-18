@@ -31,8 +31,12 @@ describe("CRITICAL-1: Wallet Challenge Nonce & EIP-191 Verification", () => {
       verifySignedWalletNonce(challenge.cookieToken, now + 301_000)
     ).toBeNull();
     // Tampered
+    const tamperedSuffix = challenge.cookieToken.endsWith("00") ? "ff" : "00";
     expect(
-      verifySignedWalletNonce(`${challenge.cookieToken.slice(0, -2)}00`, now)
+      verifySignedWalletNonce(
+        `${challenge.cookieToken.slice(0, -2)}${tamperedSuffix}`,
+        now
+      )
     ).toBeNull();
   });
 
