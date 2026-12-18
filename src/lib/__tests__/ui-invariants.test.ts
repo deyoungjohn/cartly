@@ -103,4 +103,16 @@ describe("Cartly UI invariants (FloatingLabelInput + MorphSelect + DateRangePick
 
     expect(violations).toEqual([]);
   });
+
+  it("ships an automated local setup script that generates secrets via openssl rand and keeps Resend optional", () => {
+    const script = readFileSync(
+      path.join(process.cwd(), "scripts", "local-setup.sh"),
+      "utf8"
+    );
+    expect(script).toContain("openssl rand -hex 32");
+    expect(script).toContain("openssl rand -hex 24");
+    expect(script).toContain("RESEND_API_KEY");
+    expect(script).toContain("CARTLY_MASTER_KEY");
+    expect(script).toContain("POSTGRES_PASSWORD");
+  });
 });
